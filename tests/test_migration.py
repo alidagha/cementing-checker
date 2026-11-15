@@ -422,20 +422,16 @@ def test_w2_source_origin_is_pinned_component_contained_and_not_an_alias(tmp_pat
         if link.exists():link.unlink()
 
 
-def test_w2_posix_private_primitives_remain_exclusive_and_private(tmp_path):
+def test_w2_standard_exclusive_creation_preserves_existing_bytes(tmp_path):
     import os
-    from private_files import exclusive_create,private_permissions,create_private_directory,_filename,UnsupportedSecurity
-    folder=tmp_path/'private';create_private_directory(folder);assert private_permissions(folder)
+    from g07_report import exclusive_create
+    folder=tmp_path/'ordinary permissions';folder.mkdir()
     p=folder/'original';fd=exclusive_create(p)
     with os.fdopen(fd,'wb') as out:out.write(b'unchanged')
-    assert private_permissions(p)
     with pytest.raises(FileExistsError):exclusive_create(p)
-    assert p.read_bytes()==b'unchanged'
     alias=folder/'alias';alias.symlink_to(p)
     with pytest.raises(FileExistsError):exclusive_create(alias)
     assert p.read_bytes()==b'unchanged'
-    for bad in ['NUL.docx','CON.docx','file:stream.docx','trailing.']:
-        with pytest.raises(UnsupportedSecurity):_filename(bad)
 
 
 def test_w2_setup_rejects_git_private_destination_before_any_environment_write(tmp_path,monkeypatch):
@@ -465,19 +461,81 @@ def test_w2_setup_rejects_git_private_destination_before_any_environment_write(t
     assert touched and (clean/'CementingCheckerW2').is_dir()
 
 
-def test_w2_windows_remote_volume_is_refused_before_open(monkeypatch):
-    """Pure Windows-path/API protocol model; genuine native UAT remains required."""
-    import types
-    from pathlib import PureWindowsPath
-    import private_files
-    monkeypatch.setattr(private_files,'Path',PureWindowsPath)
-    for kind in (0,1,4,5,6,2,3):
-        backend=object.__new__(private_files._Windows);opened=[]
-        backend.k=types.SimpleNamespace(GetDriveTypeW=lambda anchor:kind)
-        def opener(*args):
-            opened.append(True);raise RuntimeError('PATH_OPEN_REACHED')
-        backend.open=opener
-        expected=RuntimeError if kind in (2,3) else private_files.UnsupportedSecurity
-        with pytest.raises(expected):
-            with backend.parents(PureWindowsPath('M:/private/runtime')):pass
-        assert bool(opened)==(kind in (2,3))
+@pytest.mark.parametrize('interruption',['existing-runtime','failed-seed'])
+def test_w2_incomplete_setup_recovers_without_deleting_data(tmp_path,monkeypatch,interruption):
+    """Bootstrap simulation with real spaced paths; pinned-source guards are separate."""
+    from tools import windows_checker as w
+    source=tmp_path/'Checker source with spaces';source.mkdir()
+    (source/'checker_ui.py').write_bytes(b'current checked source')
+    files={'checker_ui.py':hashlib.sha256((source/'checker_ui.py').read_bytes()).hexdigest(),
+           'checker_engine/pinned.tar.gz':'locked archive identity'}
+    (source/'upstream.lock.json').write_text('{}')
+    install=tmp_path/'Local App Data'/'Checker install';install.mkdir(parents=True)
+    old=install/'runtime';old.mkdir();(old/'user document.docx').write_bytes(b'preserve user data')
+    python=install/'python/Scripts/python.exe';python.parent.mkdir(parents=True);python.write_bytes(b'existing interpreter')
+    monkeypatch.setattr(w,'ROOT',source);monkeypatch.setattr(w,'location',lambda:(install.parent,install,files))
+    monkeypatch.setattr(provision,'verify_candidate',lambda root:None)
+    monkeypatch.setattr(provision,'bundled_source',lambda root,lock:({},'verified by separate source controls'))
+    calls=[];fail=[interruption=='failed-seed']
+    def checked(args,code,**kwargs):
+        calls.append((args,kwargs));assert not kwargs.get('shell',False)
+        assert args[0]==str(python) and python.is_file()
+        if '--destination' in args:
+            runtime=Path(args[-1]);runtime.mkdir();(runtime/'checker_ui.py').write_bytes((source/'checker_ui.py').read_bytes())
+        if '--seed' in args and fail[0]:
+            fail[0]=False;raise ValueError('SOURCE_SEED_FAILED')
+    monkeypatch.setattr(w,'run_checked',checked)
+    if interruption=='failed-seed':
+        with pytest.raises(ValueError,match='SOURCE_SEED_FAILED'):w.setup()
+        assert not (install/'installation.json').exists()
+        failed={p for p in install.glob('runtime-*')};assert len(failed)==1
+    else:failed=set()
+    w.setup();state=json.loads((install/'installation.json').read_text());runtime=Path(state['runtime'])
+    assert state['schema']=='w2.2' and runtime!=old and runtime.parent==install
+    assert not runtime in failed and all(p.exists() for p in failed)
+    assert (old/'user document.docx').read_bytes()==b'preserve user data'
+    assert w.preflight(install,files)==(python,runtime)
+    state_bytes=(install/'installation.json').read_bytes();calls.clear();w.setup()
+    assert (install/'installation.json').read_bytes()==state_bytes
+    assert not any('pip' in args for args,_ in calls)  # Completed setup never reinstalls.
+    calls.clear();w.preflight(install,files);assert len(calls)==1 and 'pip' not in calls[0][0]
+    (runtime/'checker_ui.py').write_bytes(b'changed')
+    with pytest.raises(ValueError,match='RUNTIME_CODE_DRIFT'):w.preflight(install,files)
+
+
+def test_w2_daily_launch_is_offline_and_space_safe(tmp_path,monkeypatch):
+    """Subprocess/health/browser simulation, not native CMD or Windows proof."""
+    import subprocess,urllib.request
+    from tools import windows_checker as w
+    runtime=tmp_path/'runtime with spaces';runtime.mkdir()
+    python=tmp_path/'python with spaces'/'python.exe';calls=[];opened=[]
+    monkeypatch.setattr(w,'location',lambda:(tmp_path,tmp_path,{}))
+    monkeypatch.setattr(w,'preflight',lambda install,files:(python,runtime))
+    monkeypatch.setattr(subprocess,'CREATE_NEW_PROCESS_GROUP',512,raising=False)
+    class Child:
+        done=False
+        def poll(self):return 0 if self.done else None
+        def wait(self,**kwargs):self.done=True;return 0
+    def popen(args,**kwargs):
+        calls.append((args,kwargs));assert not kwargs.get('shell',False);return Child()
+    monkeypatch.setattr(subprocess,'Popen',popen)
+    class Health:
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
+        def read(self):return b'ok'
+    class LocalOnly:
+        def open(self,url,**kwargs):
+            assert url=='http://127.0.0.1:8502/_stcore/health';return Health()
+    monkeypatch.setattr(urllib.request,'build_opener',lambda *args:LocalOnly())
+    monkeypatch.setattr(w.webbrowser,'open',opened.append)
+    # Use a real bind probe; no server or internet connection is opened by this control.
+    w.launch();w.launch()
+    assert len(calls)==2 and opened==['http://127.0.0.1:8502']*2
+    for args,kwargs in calls:
+        assert args[:6]==[str(python),'-B','-m','streamlit','run','c10_delivery.py']
+        assert args[args.index('--server.address')+1]=='127.0.0.1'
+        assert args[args.index('--server.port')+1]=='8502'
+        assert args[args.index('--server.maxUploadSize')+1]=='32'
+        assert args[args.index('--browser.gatherUsageStats')+1]=='false'
+        assert not any(v in args for v in ('pip','git','install'))
+        assert kwargs['cwd']==runtime and kwargs['env']['TMPDIR']==str(runtime/'tmp')

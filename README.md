@@ -127,8 +127,9 @@ This is partial functional checking, not authentic Golden UAT or whole-program P
 **WINDOWS_NATIVE_NOT_VERIFIED — OWNER MACHINE UAT REQUIRED.**
 `Setup_Checker_Windows.cmd` proposes a one-time separate Checker environment;
 `Run_Checker_Windows.cmd` uses the approved C10 entrypoint on 127.0.0.1:8502.
-Final-byte Linux regression/security controls passed, but native Windows setup,
-offline restart and NTFS security/session parity remain unverified. Do not treat
-this candidate as Windows-ready or deploy it.
+The Owner revision removes bespoke Windows ACL/Win32 checks and automatically
+recovers incomplete setup while preserving previous runtimes/documents. Native
+Windows setup, offline restart and session parity still require Owner-machine UAT;
+do not treat this candidate as Windows-ready or deploy it.
 See [W2 verification, protected hash chain and exact-head Windows UAT checklist](docs/coverage/W2-windows-native-offline.md).
 Cementing App, its installed packages and its port must remain untouched.

@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 from io import BytesIO
 import subprocess
-from private_files import exclusive_create, private_permissions
 import sys
 import tempfile
 from threading import RLock
@@ -29,6 +28,11 @@ BLOCKED = {
     'G06-A/B': 'NOT_RUN in this baseline check. G06-A and G06-B proposals use separate explicit previews. Inferred DV is not a measured heel.',
     'C10': 'NOT_RUN in this baseline check. Optional selective-copy transactions have separate receipts; no dependent program correction is credited.',
     'Advanced domains': 'NOT_VERIFIABLE: automatic Summary/Procedure, placement/excess/geothermal, complete measured Lab/rheology, Spacer formulation and CT stage cascades require further independent context.'}
+
+
+def exclusive_create(path):
+    """Ordinary exclusive creation; existing files are never overwritten."""
+    return os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o600)
 
 
 def cement_admission(inputs, source_catalog):
@@ -258,7 +262,7 @@ class PrivateSession:
 
     def folder_check(self):
         if (self.folder.resolve(strict=True) != self.folder or self.folder.parent != ROOT/'c04/tmp'
-                or self.folder.is_symlink() or not private_permissions(self.folder)):
+                or self.folder.is_symlink() or not self.folder.is_dir()):
             raise Refusal('Private session directory unavailable')
         identities()
 
@@ -291,7 +295,7 @@ class PrivateSession:
                 or digest(expected)!=key):
             self.well_choices=None;return None
         file=self.folder/('well-choices-'+key+'.json')
-        if file.is_symlink() or not private_permissions(file) or json.loads(file.read_text())!=value:
+        if file.is_symlink() or not file.is_file() or json.loads(file.read_text())!=value:
             self.well_choices=None;raise Refusal('Hardware choice receipt rejected')
         return value
 
@@ -331,7 +335,7 @@ class PrivateSession:
         self.folder_check(); baseline = self.current()
         if baseline is None or baseline['run_outcome'] != 'PARTIAL_FINDINGS_ONLY':
             raise Refusal('CURRENT_ADMITTED_BASELINE_REQUIRED')
-        if self.document.parent != self.folder or self.document.is_symlink() or not private_permissions(self.document):
+        if self.document.parent != self.folder or self.document.is_symlink() or not self.document.is_file():
             raise Refusal('OWNING_PRIVATE_BASELINE_DOCUMENT_REQUIRED')
         receipt = baseline['receipt']; operator = receipt['inputs_snapshot'].get('cement')
         c03 = baseline['results']['C03']; c02 = c03['c02']
@@ -382,7 +386,7 @@ class PrivateSession:
         identity = (folder.stat().st_dev, folder.stat().st_ino)
         source, output = folder/'input.docx', folder/'selected-copy.docx'
         try:
-            if folder.resolve() != folder or folder.is_symlink() or not private_permissions(folder):
+            if folder.resolve() != folder or folder.is_symlink() or not folder.is_dir():
                 raise Refusal('PRIVATE_C10_DIRECTORY_REQUIRED')
             private_path(source, existing=False)
             descriptor = exclusive_create(source)
@@ -714,7 +718,7 @@ class PrivateSession:
         folder_identity = (folder.stat().st_dev, folder.stat().st_ino)
         copy_path = folder/'input.docx'
         try:
-            if folder.resolve() != folder or not private_permissions(folder):
+            if folder.resolve() != folder or not folder.is_dir():
                 raise Refusal('PRIVATE_PREVIEW_DIRECTORY_REQUIRED')
             private_path(copy_path, existing=False)
             descriptor = exclusive_create(copy_path)

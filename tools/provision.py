@@ -83,7 +83,7 @@ def create(destination):
         raise ValueError('Runtime cannot be inside a Git worktree')
     lock = json.loads((ROOT/'upstream.lock.json').read_text())
     files, bundle_sha = bundled_source(ROOT, lock)
-    destination.mkdir(mode=0o700)
+    destination.mkdir()
     for directory, directories, names in os.walk(ROOT, followlinks=False):
         for name in directories+names:
             if alias(Path(directory)/name):

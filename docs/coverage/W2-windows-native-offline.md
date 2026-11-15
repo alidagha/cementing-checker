@@ -1,3 +1,83 @@
+# W2 Owner revision — ordinary Windows user filesystem behavior
+
+**WINDOWS_NATIVE_NOT_VERIFIED — OWNER MACHINE UAT REQUIRED.**
+This 15 November 2026 revision deliberately removes the W2-only NTFS/Win32
+security framework. The dated report below is retained as historical evidence;
+its custom ACL requirements and adversarial NTFS acceptance policy are superseded
+by the Owner's single-user, local/offline deployment specification.
+
+## Verified cause and bounded repair
+
+Owner-machine UAT on NTFS C:, Python 3.12.10, exact head
+`2449db71869219a9db2e5fd78bbc70cae524d81f` created the environment/runtime but
+failed `UNSUPPORTED_WINDOWS_SECURITY`: BASE/INSTALL and runtime-path/NTFS passed,
+RUNTIME_ACL failed (WinError 0), and installation.json was absent. This is
+Owner-supplied native failure evidence, not a new Linux reproduction of Win32.
+The installer created the runtime using ordinary pathlib permissions while
+private_files.py required a bespoke owner-only DACL. The Owner rejected that
+policy; no permission changes, administrator access, WSL or cleanup are required.
+
+The entire private_files.py framework is removed. G07 uses ordinary exclusive
+creation and retains session, revision, source/document hashes, directory bounds
+and current-receipt checks. Windows C10 uses an exclusive temporary file, the
+unchanged source-backed reparse/recompare, current input/source hashes and a
+standard-library atomic no-clobber hard link into a **new** destination. It cleans
+its temporary file on failure; it never edits the original or an existing output.
+The pre-W2 POSIX descriptor-relative path is unchanged. No custom ACL, SID,
+CreateFileW, filesystem permission gate or substitute platform-security framework
+remains. This intentionally does not promise protection from a malicious process
+running as the same Windows account or adversarial filesystem substitution races.
+
+Setup reuses an existing partial venv when available and preserves every old
+runtime/document. Without installation.json it provisions a fresh uniquely named
+runtime, seeds and verifies it, then exclusively writes completion metadata.
+A completed installation is verified/reused without reinstalling or silently
+overwriting it. Source-bound install identities may differ across Checker
+versions; older incomplete installations remain preserved and need no manual
+cleanup. Failed attempts can leave preserved runtime directories; setup can be
+run again without deleting them. Daily Run checks locked bytes/packages and only
+starts approved c10_delivery.py at 127.0.0.1:8502, max upload 32 MB, telemetry off;
+it does not install packages, invoke Git or fetch source.
+
+All eleven accepted identities, upstream 143 resources/template, requirements51,
+CI and schedule are unchanged relative to the reviewed W2 head. The three-wrapper
+hash chain recorded in the historical note remains unchanged in this revision.
+Ledger changes only mechanically align the changed G07 producer hashes/AST lines;
+all scope, maturity and authentic-Golden counters remain unchanged.
+
+## Local verification and simple Owner retest
+
+Focused controls cover ordinary exclusive no-clobber creation, Windows-branch
+stdlib correction/recheck failure/collision/changed-stage cleanup, interrupted
+setup recovery without losing an old document, completed-setup reuse, code-drift
+refusal, and offline repeated launch using subprocess argument lists with spaces.
+These are Linux-hosted tests/simulations, **not native Windows success evidence**.
+Final executed commands, actual root/phase counts, failures and durations are
+reported against the new exact commit in the PR handoff. Historical passes below
+are not substituted for this revision's required final Linux three-shard gates.
+
+After obtaining the revised exact PR head in a separate Checker directory,
+with CPython 3.12 installed, double-click in this order:
+
+1. `Setup_Checker_Windows.cmd` — initial dependency setup may use internet.
+   It automatically handles incomplete setup and preserves previous data.
+2. Disconnect internet, then `Run_Checker_Windows.cmd` — confirm browser at
+   `http://127.0.0.1:8502`, independent inputs/receipt and source findings.
+
+Repeat offline Run after shutdown/reboot. Verify G06 previews and selected C10
+Yield/Sacks copy, original-file invariance, current own-session download and
+foreign/stale denial. No App environment, installation or port is changed.
+No READY_OFFLINE, native Windows success or full feature acceptance is asserted
+before Owner-machine UAT. Genuine J01–J15/X01–X22 Goldens/native Word parity remain
+NOT_RUN; `whole_program_certification=false`. Seven exclusions remain zero credit.
+
+All previous STOPs, clock overruns and unexplained gaps below remain historical
+facts; this Owner revision does not retroactively make them compliant.
+
+---
+
+## Historical W2 verification report (superseded filesystem policy)
+
 # W2 — WINDOWS_NATIVE_NOT_VERIFIED — OWNER MACHINE UAT REQUIRED
 
 This is a compatibility **review candidate**, not a Windows-ready installation,
