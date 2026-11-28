@@ -16,13 +16,9 @@ PORT=8502
 
 
 def source_files(root):
-    ignored={'.git','__pycache__','.pytest_cache'}
-    result={}
-    for path in sorted(root.rglob('*')):
-        if any(part in ignored for part in path.relative_to(root).parts):continue
-        if path.is_symlink() or path.resolve()!=path.absolute():raise ValueError('SOURCE_PATH_ALIAS_REJECTED')
-        if path.is_file():result[str(path.relative_to(root))]=hashlib.sha256(path.read_bytes()).hexdigest()
-    return result
+    from tools.provision import candidate_paths
+    return {path.relative_to(root).as_posix():hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in candidate_paths(root)}
 
 
 def location():
@@ -40,10 +36,23 @@ def product_env(runtime):
 
 
 def run_checked(args,code,**kwargs):
-    # Package diagnostics stay in the private install directory, never in the UI.
-    result=subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,**kwargs)
-    if result.returncode:raise ValueError(code)
+    # Captured details stay in the private install/runtime, never in console/Git.
+    try:
+        result=subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,**kwargs)
+    except subprocess.TimeoutExpired as error:
+        failure_diagnostic(code,'TIMEOUT',error.output,kwargs['cwd'])
+    if result.returncode:
+        failure_diagnostic(code,str(result.returncode),result.stdout,kwargs['cwd'])
     return result
+
+
+def failure_diagnostic(phase,status,output,directory):
+    log=Path(directory)/('setup-diagnostic-'+uuid.uuid4().hex+'.log')
+    raw=output.encode('utf-8',errors='replace') if isinstance(output,str) else output or b''
+    with log.open('xb') as handle:
+        handle.write((phase+'; exit='+status+'\n').encode('ascii')+raw[-65536:])
+    raise ValueError(phase+'; exit='+status+'; private diagnostic: '+str(log)
+                     +'; inspect locally, then rerun Setup; preserve existing files')
 
 
 def setup(wheelhouse=None):

@@ -81,7 +81,7 @@ def source_proof(root=ROOT):
         raise ValueError('Snapshot manifest mismatch')
     snapshot=root/'snapshot'
     expected={item['path'] for item in lock['files']}
-    if {str(p.relative_to(snapshot)) for p in snapshot.rglob('*') if p.is_file()}!=expected:
+    if {p.relative_to(snapshot).as_posix() for p in snapshot.rglob('*') if p.is_file()}!=expected:
         raise ValueError('Snapshot file-set mismatch')
     for item in lock['files']:
         path=snapshot/item['path']

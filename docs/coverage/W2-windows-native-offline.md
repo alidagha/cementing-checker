@@ -1,3 +1,149 @@
+# W2-WIN-01 continuation — cache policy and portable source membership
+
+**WINDOWS_NATIVE_NOT_VERIFIED — native Windows acceptance HOLD.**
+Owner-authorized continuation dated 28 November 2026; existing PR #33 and branch
+`feat/checker/w2-windows-offline-compatibility`. This section supersedes only the
+current bootstrap diagnosis/instructions. Every older failure and cost record
+below remains historical. No merge, READY_OFFLINE, authentic Golden, native Word
+or whole-program certification is granted (`whole_program_certification=false`).
+
+## Two distinct reproduced mechanisms
+
+The authentic Owner traceback was `PROVISION_IDENTITY_OR_ISOLATION_FAILURE`,
+then `tools/provision.py:100`, `ValueError: Private/generated candidate content`.
+Its literal offending Owner-machine path remains **NOT_VERIFIABLE**.
+
+On baseline `3e5914af930499e15e88642b4153e67815eaaf67`, actual provisioning of
+the unchanged 143-object bundle passed from a clean source archive under a path
+containing spaces and Unicode. Ordinary Python compilation, after inventory,
+then reproduced the exception for `__pycache__/checker_parser.cpython-312.pyc`
+and separately `tools/__pycache__/provision.cpython-312.pyc`. Source inventory
+was unchanged: inventory ignored caches, whereas copy traversal entered them.
+Linux CI's clean checkout and disabled bytecode/cache generation missed this
+cache-bearing setup condition. These are equivalent RED controls, not recovery
+of the historical Owner path.
+
+A second actual `source_proof()` RED used the genuine snapshot with only its
+relative-name spelling supplied as `PureWindowsPath`: 102 nested lock paths
+use `/`, while Windows `str(relative_path)` uses `\`. This is a Linux platform
+semantic control, **not native Windows execution**. The sole approved CI-tool
+change is `.as_posix()` on relative snapshot membership; exact membership,
+manifest SHA256, file SHA256/Git blobs and alias/escape refusals remain intact.
+
+Inventory and provisioning now share `candidate_paths()`. Its fixed path list
+contains exactly the existing 98 public candidate paths, not additional files.
+It prunes only real `__pycache__`/`.pytest_cache` directory subtrees, checking
+aliases before pruning. Root Git metadata is excluded; the exact verified engine
+archive is inventory input but is not duplicated in the runtime. Unknown files
+and directories, even empty directories or a cache-named regular file, refuse
+before runtime creation. `.runtime`, private DOCX, extra Python, missing source,
+altered accepted/engine identities and aliases are negative controls. Ignored
+cache contents are never read/copied or treated as source. Future approved
+release-path additions must explicitly update this list and its fixed test digest.
+
+Setup failures now show the phase, child exit status or TIMEOUT, and a unique
+private `setup-diagnostic-*.log` path under the install/runtime. At most the last
+64 KiB of captured child output is retained, with no raw output echoed. Inspect
+that trace locally; it may contain private machine/package diagnostics. Keep it
+outside Git and do not paste customer data or credentials. A failed phase stays
+nonzero and cannot publish completion metadata. Rerun Setup after resolving the
+reported cause; preserve all partial runtimes, venvs, documents and logs.
+
+## Evidence boundaries and targeted audit
+
+Linux controls cover clean/cache-bearing provisioning and stable manifests,
+post-inventory caches, source path/integrity negatives, bounded diagnostics,
+partial/completed setup simulation, localhost/offline-launch simulation, and
+existing selected-copy/no-clobber and session-bound delivery protections. The
+final handoff and exact-head Hosted artifacts give the actual fresh commands,
+results, timing and hashes; this document does not predeclare an unrun PASS.
+
+CPython 3.12 selection, quoted CMD paths, LOCALAPPDATA/venv layout, local bundle
+extraction, seed imports/temp/cache variables, exclusive installation metadata,
+source/package drift, port 8502/health/browser/cleanup and C10's staged same-volume
+`os.link()` were traced. No speculative ACL, launcher, UI or correction redesign
+was added. Linux filesystem/model controls cannot settle native drive/case,
+junction, wheel availability, CMD/browser/CTRL_BREAK, offline reboot or Word
+behavior: each remains **NOT_VERIFIABLE** until the following native check.
+
+## Owner-machine UAT (native Windows 10/11, Python 3.12)
+
+Use a new folder, preserving `C:\Checker-W2-New` and all old installs/documents.
+The Git commands below require Git only to acquire the source; daily Run does not.
+Alternatively extract the exact reviewed GitHub commit ZIP into a new folder.
+Do not CRLF-convert locked files. Compare `git rev-parse HEAD` with the exact
+published SHA in the final handoff before continuing.
+
+```bat
+git clone -c core.autocrlf=false --single-branch --branch feat/checker/w2-windows-offline-compatibility https://github.com/alidagha/cementing-checker.git "%USERPROFILE%\Checker W2 UAT é"
+cd /d "%USERPROFILE%\Checker W2 UAT é"
+git rev-parse HEAD
+ver
+py -3.12 -c "import platform,sys; print(platform.platform(), platform.machine()); print(sys.version)"
+py -3.12 -m py_compile checker_parser.py tools\provision.py
+call Setup_Checker_Windows.cmd
+echo Setup exit: %errorlevel%
+py -3.12 -B -c "from tools.windows_checker import location,preflight; b,i,f=location(); p,r=preflight(i,f); print('install:',i); print('python:',p); print('runtime:',r)"
+call Setup_Checker_Windows.cmd
+```
+
+Expected: first Setup completes only after Provision, Seed, runtime/source and
+exact package verification, with exit 0; second Setup says SETUP_ALREADY_COMPLETE
+and performs no dependency reinstall. Inventory/copy ignore the generated caches.
+The diagnostic preflight command independently reruns source/package proof using
+the installed interpreter. Record OS, Python architecture, reviewed SHA, output
+and exit codes. The success marker retains WINDOWS_NATIVE_NOT_VERIFIED until the
+Owner records acceptance; successful code execution does not certify itself.
+
+For failure/retry acceptance, interrupt the first incomplete Setup with Ctrl+C
+before completion, retain its files, then run Setup again. Record that prior
+documents and partial runtime contents remain unchanged and the retry publishes
+one verified installation.json pointing at a fresh runtime. Do not delete an
+install or modify a lock to simulate recovery. If already completed, record
+recovery NOT RUN rather than damaging it to obtain a test case.
+
+Disconnect internet (including Wi-Fi/VPN) after setup, then:
+
+```bat
+call Run_Checker_Windows.cmd
+```
+
+In a second CMD window:
+
+```bat
+curl.exe --noproxy "*" --fail http://127.0.0.1:8502/_stcore/health
+```
+
+Expected health `ok`, browser at `http://127.0.0.1:8502`, no pip/Git/download or
+Cementing App changes. Ctrl+C stops this Checker. Restart/reboot, remain offline,
+repeat Run and health. Check that starting another instance refuses occupied port
+8502 without stopping another program.
+
+Use a synthetic independently sourced DOCX and complete independent inputs first.
+Record the committed input review/current source receipt. Select only one proved
+ordinary Yield or Sacks correction, give consent, and create/download a new copy.
+Verify only the selected claim changed, the unselected discrepancy remains and
+the original SHA256 is identical before/after:
+
+```bat
+certutil -hashfile "C:\path\to\synthetic-original.docx" SHA256
+certutil -hashfile "C:\path\to\selected-new-copy.docx" SHA256
+```
+
+Use a fresh filename; never overwrite the original or another output. In browser
+developer tools record the owning session's actual `/c10-copy/` POST 200. Replay
+its proof from a distinct browser profile/session: 403 with no DOCX bytes. Change
+the independent inputs/selection/consent, then replay the original request: 403.
+Keep tokens/documents private. Do not replace this with a visible button check
+or claim backend/Linux ASGI tests prove native browser delivery. Native Word,
+authentic J01–J15/X01–X22 Goldens and untested configurations remain uncertified.
+
+After exact-head Hosted A/B/C/regression review and recorded Owner-machine UAT,
+the Independent Architect must review acceptance. PR remains open/unmerged;
+any merge/release requires its separate decision.
+
+---
+
 # W2 Owner revision — ordinary Windows user filesystem behavior
 
 **WINDOWS_NATIVE_NOT_VERIFIED — OWNER MACHINE UAT REQUIRED.**

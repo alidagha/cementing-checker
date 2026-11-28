@@ -163,6 +163,30 @@ def test_provision_never_overwrites_or_uses_candidate(tmp_path):
     with pytest.raises(ValueError,match='new'):provision.create(tmp_path)
     with pytest.raises(ValueError,match='separate'):provision.create(provision.ROOT/'new-child')
 
+
+def copy_public_candidate(checkout):
+    """Copy only the reviewed release paths out of the generated private runtime."""
+    import shutil
+    original=Path(__file__).resolve().parents[1]
+    for name in sorted(provision.CANDIDATE_FILES):
+        if name.startswith('checker_engine/'):continue
+        target=checkout/name;target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(original/name,target)
+
+
+def add_actual_source_bundle(checkout):
+    """All 143 unchanged locked bytes; fresh transport, never historical RED."""
+    original=Path(__file__).resolve().parents[1]
+    lock=json.loads((checkout/'upstream.lock.json').read_text());stream=io.BytesIO()
+    with tarfile.open(fileobj=stream,mode='w:gz') as transport:
+        for row in lock['files']:
+            raw=(original/'snapshot'/row['path']).read_bytes()
+            member=tarfile.TarInfo('pinned/'+row['path']);member.size=len(raw)
+            transport.addfile(member,io.BytesIO(raw))
+    path=checkout/'checker_engine'/(lock['commit']+'.tar.gz')
+    path.parent.mkdir();path.write_bytes(stream.getvalue())
+    return path
+
 def test_provision_from_actual_git_checkout_excludes_only_git(tmp_path,monkeypatch):
     import shutil
     import subprocess
@@ -171,10 +195,7 @@ def test_provision_from_actual_git_checkout_excludes_only_git(tmp_path,monkeypat
     subprocess.run(['git','init','-q','--template='+str(template),'--initial-branch=fixture',str(checkout)],check=True)
     (checkout/'.git/private-marker').write_text('metadata must never be copied')
     original=Path(__file__).resolve().parents[1]
-    accepted=json.loads((original/'accepted.lock.json').read_text())
-    for item in [*accepted['files'],{'path':'accepted.lock.json'}]:
-        target=checkout/item['path'];target.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copyfile(original/item['path'],target)
+    copy_public_candidate(checkout)
     # A tiny independently hashed transport fixture exercises the real verifier;
     # hosted provisioning separately verifies every one of the 143 pinned files.
     data=b'original';manifest=hashlib.sha256(data).hexdigest()+'  snapshot/file.py\n'
@@ -206,6 +227,10 @@ def test_provision_from_actual_git_checkout_excludes_only_git(tmp_path,monkeypat
     assert not (destination/'checker_engine').exists()
     assert result['source_transport']=='LOCAL_VERIFIED_BUNDLE'
     provision.verify_candidate(destination)
+    foreign=tmp_path/'foreign-worktree';(foreign/'.git').mkdir(parents=True)
+    with pytest.raises(ValueError,match='Git worktree'):
+        provision.create(foreign/'runtime')
+    assert not (foreign/'runtime').exists()
     # Missing template/source, changed bytes, extra member, traversal and links
     # refuse before a destination is created, with no network fallback.
     original_bundle=bundle.read_bytes()
@@ -439,8 +464,7 @@ def test_w2_setup_rejects_git_private_destination_before_any_environment_write(t
     from tools import windows_checker
     root=Path(__file__).resolve().parents[1]
     source=tmp_path/'source';source.mkdir()
-    for name in ['accepted.lock.json','upstream.lock.json',*[x['path'] for x in json.loads((root/'accepted.lock.json').read_text())['files']]]:
-        target=source/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes((root/name).read_bytes())
+    copy_public_candidate(source)
     lock=json.loads((source/'upstream.lock.json').read_text());bundle=io.BytesIO()
     with tarfile.open(fileobj=bundle,mode='w:gz') as archive:
         for row in lock['files']:
@@ -539,3 +563,147 @@ def test_w2_daily_launch_is_offline_and_space_safe(tmp_path,monkeypatch):
         assert args[args.index('--browser.gatherUsageStats')+1]=='false'
         assert not any(v in args for v in ('pip','git','install'))
         assert kwargs['cwd']==runtime and kwargs['env']['TMPDIR']==str(runtime/'tmp')
+
+
+@pytest.mark.parametrize('cache',['__pycache__','tools/__pycache__',
+                                 '.pytest_cache','tools/.pytest_cache'])
+def test_w2_cache_after_inventory_keeps_exact_source_and_manifest(tmp_path,monkeypatch,cache):
+    import py_compile
+    import subprocess
+    from tools import windows_checker as w
+    checkout=tmp_path/'Checker source é with spaces';checkout.mkdir()
+    copy_public_candidate(checkout);add_actual_source_bundle(checkout)
+    monkeypatch.setattr(provision,'ROOT',checkout)
+    files=w.source_files(checkout)
+    assert len(files)==98
+    assert hashlib.sha256(''.join(n+'\n' for n in sorted(files)).encode()).hexdigest()==(
+        '162bdab6ba676a16e561806137b701d424fd496398d19af394dc402dde6b6941')
+    clean=tmp_path/'clean';assert provision.create(clean)['verified_source_files']==143
+    template=tmp_path/'empty-template';template.mkdir()
+    subprocess.run(['git','init','-q','--template='+str(template),
+                    '--initial-branch=fixture',str(checkout)],check=True)
+    (checkout/'.git/private-marker').write_text('never copy checkout metadata')
+    folder=checkout/cache
+    if folder.name=='__pycache__':
+        module=checkout/('tools/provision.py' if folder.parent.name=='tools' else 'checker_parser.py')
+        py_compile.compile(str(module),doraise=True)
+    else:
+        (folder/'v/cache').mkdir(parents=True)
+        (folder/'v/cache/nodeids').write_text('[]')
+    assert folder.is_dir() and any(folder.rglob('*'))
+    assert w.source_files(checkout)==files  # Cache appeared after inventory.
+    cached=tmp_path/'cached';assert provision.create(cached)['verified_source_files']==143
+    assert (cached/'evidence/snapshot.sha256').read_bytes()==(clean/'evidence/snapshot.sha256').read_bytes()
+    for name in files:
+        if not name.startswith('checker_engine/'):
+            assert hashlib.sha256((cached/name).read_bytes()).hexdigest()==files[name]
+            assert (cached/name).read_bytes()==(clean/name).read_bytes()
+    assert not any(p.name in provision.CACHE_DIRECTORIES for p in cached.rglob('*'))
+    assert not (cached/'.git').exists()
+    assert folder.exists()  # Never clean up the candidate to force success.
+    assert ci.source_proof(cached)['verified_files']==143
+
+
+@pytest.mark.parametrize('unsafe',['.runtime/private','user document.docx','extra.py',
+                                  'unrelated/secret.txt','empty-directory',
+                                  '__pycache__','.pytest_cache','cache-link','source-link',
+                                  'accepted-mutation','accepted-lock-mutation',
+                                  'upstream-pin-mutation','bundle-mutation','missing-source'])
+def test_w2_candidate_inverse_controls_fail_before_copy(tmp_path,monkeypatch,unsafe):
+    from tools import windows_checker as w
+    checkout=tmp_path/'candidate';checkout.mkdir()
+    copy_public_candidate(checkout);bundle=add_actual_source_bundle(checkout)
+    monkeypatch.setattr(provision,'ROOT',checkout)
+    if unsafe=='empty-directory':(checkout/unsafe).mkdir()
+    elif unsafe=='cache-link':
+        outside=tmp_path/'outside';outside.mkdir()
+        (checkout/'__pycache__').symlink_to(outside,target_is_directory=True)
+    elif unsafe=='source-link':
+        original=checkout/'checker_parser.py';outside=tmp_path/'outside.py'
+        original.rename(outside);original.symlink_to(outside)
+    elif unsafe=='accepted-mutation':
+        name=json.loads((checkout/'accepted.lock.json').read_text())['files'][0]['path']
+        with (checkout/name).open('ab') as out:out.write(b'\n# modified pinned source\n')
+    elif unsafe=='accepted-lock-mutation':
+        path=checkout/'accepted.lock.json';lock=json.loads(path.read_text())
+        lock['files'][0]['sha256']='0'*64;path.write_text(json.dumps(lock))
+    elif unsafe=='upstream-pin-mutation':
+        path=checkout/'upstream.lock.json';lock=json.loads(path.read_text())
+        lock['commit']='0'*40;path.write_text(json.dumps(lock))
+    elif unsafe=='bundle-mutation':bundle.write_bytes(archive(data=b'changed'))
+    elif unsafe=='missing-source':(checkout/'checker_ui.py').rename(tmp_path/'preserved-source.py')
+    else:
+        path=checkout/unsafe;path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_bytes(b'private synthetic data')
+    destination=tmp_path/'rejected-runtime'
+    with pytest.raises(ValueError):provision.create(destination)
+    assert not destination.exists()
+    if unsafe not in ('accepted-mutation','accepted-lock-mutation','upstream-pin-mutation','bundle-mutation'):
+        with pytest.raises(ValueError):w.source_files(checkout)
+
+
+def test_w2_source_proof_portable_membership_and_integrity_negatives(tmp_path,monkeypatch):
+    """Windows path semantics on Linux, explicitly not native Windows acceptance."""
+    from pathlib import PureWindowsPath
+    checkout=tmp_path/'source';checkout.mkdir()
+    copy_public_candidate(checkout);add_actual_source_bundle(checkout)
+    monkeypatch.setattr(provision,'ROOT',checkout)
+    runtime=tmp_path/'runtime';provision.create(runtime)
+    assert ci.source_proof(runtime)['verified_files']==143
+    snapshot=runtime/'snapshot';native_rglob=Path.rglob
+    class WindowsRelativeFile:
+        def __init__(self,path):self.path=path
+        def is_file(self):return self.path.is_file()
+        def relative_to(self,root):return PureWindowsPath(self.path.relative_to(root).as_posix())
+    def windows_relative_names(path,pattern):
+        paths=native_rglob(path,pattern)
+        return (WindowsRelativeFile(p) for p in paths) if path==snapshot else paths
+    nested=next(x['path'] for x in json.loads((runtime/'upstream.lock.json').read_text())['files'] if '/' in x['path'])
+    assert str(PureWindowsPath(nested))!=nested and PureWindowsPath(nested).as_posix()==nested
+    with monkeypatch.context() as model:
+        model.setattr(Path,'rglob',windows_relative_names)
+        assert ci.source_proof(runtime)['verified_files']==143
+    # Independent mutations retain membership, manifest, SHA, blob and alias checks.
+    lock_path=runtime/'upstream.lock.json';lock_raw=lock_path.read_bytes()
+    for kind in ('missing','extra','bytes','manifest','blob','symlink'):
+        path=snapshot/nested;raw=path.read_bytes();path.chmod(0o644)
+        manifest=runtime/'evidence/snapshot.sha256';manifest_raw=manifest.read_bytes()
+        extra=snapshot/'unexpected.py'
+        if kind=='missing':path.rename(tmp_path/'preserved')
+        elif kind=='extra':extra.write_text('unexpected')
+        elif kind=='bytes':path.write_bytes(raw+b'\n')
+        elif kind=='manifest':manifest.write_bytes(manifest_raw+b'\n')
+        elif kind=='blob':
+            lock=json.loads(lock_raw)
+            next(x for x in lock['files'] if x['path']==nested)['git_blob']='0'*40
+            lock_path.write_text(json.dumps(lock))
+        else:
+            path.rename(tmp_path/'preserved');path.symlink_to(tmp_path/'preserved')
+        with pytest.raises(ValueError):ci.source_proof(runtime)
+        if kind in ('missing','symlink'):
+            if path.is_symlink():path.unlink()
+            (tmp_path/'preserved').rename(path)
+        elif kind=='extra':extra.unlink()
+        elif kind=='bytes':path.write_bytes(raw)
+        manifest.write_bytes(manifest_raw);lock_path.write_bytes(lock_raw)
+        assert ci.source_proof(runtime)['verified_files']==143
+
+
+@pytest.mark.parametrize('failure',['exit','timeout'])
+def test_w2_failed_subprocess_exposes_private_bounded_diagnostic(tmp_path,failure):
+    import subprocess,sys
+    from tools import windows_checker as w
+    secret='SYNTHETIC_PRIVATE_CONTENT_NOT_FOR_CONSOLE'
+    script="import sys,time;print('x'*100000);print("+repr(secret)+",flush=True);"+(
+        "sys.exit(7)" if failure=='exit' else 'time.sleep(30)')
+    with pytest.raises(ValueError) as caught:
+        w.run_checked([sys.executable,'-B','-c',script],'SOURCE_SEED_FAILED',cwd=tmp_path,
+                      timeout=5 if failure=='exit' else .5)
+    reason=str(caught.value)
+    assert 'SOURCE_SEED_FAILED' in reason and 'private diagnostic:' in reason
+    assert ('exit=7' if failure=='exit' else 'exit=TIMEOUT') in reason
+    assert secret not in reason and 'rerun Setup' in reason
+    logs=list(tmp_path.glob('setup-diagnostic-*.log'));assert len(logs)==1
+    assert secret.encode() in logs[0].read_bytes() and logs[0].stat().st_size<66000
+    result=w.run_checked([sys.executable,'-B','-c','pass'],'SOURCE_SEED_FAILED',cwd=tmp_path)
+    assert result.returncode==0 and list(tmp_path.glob('setup-diagnostic-*.log'))==logs
