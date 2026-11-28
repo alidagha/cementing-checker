@@ -120,3 +120,16 @@ cement Yield/Sacks cell replacements to a new private DOCX, then re-parse/recomp
 Original bytes and unselected discrepancies remain intact; unsupported dependencies
 remain manual/unverified. See [C10 contract](docs/specifications/C10-safe-copy.md).
 This is partial functional checking, not authentic Golden UAT or whole-program PASS.
+
+
+## Windows W2 review candidate — native UAT required
+
+**WINDOWS_NATIVE_NOT_VERIFIED — OWNER MACHINE UAT REQUIRED.**
+`Setup_Checker_Windows.cmd` proposes a one-time separate Checker environment;
+`Run_Checker_Windows.cmd` uses the approved C10 entrypoint on 127.0.0.1:8502.
+The Owner revision removes bespoke Windows ACL/Win32 checks and automatically
+recovers incomplete setup while preserving previous runtimes/documents. Native
+Windows setup, offline restart and session parity still require Owner-machine UAT;
+do not treat this candidate as Windows-ready or deploy it.
+See [W2 verification, protected hash chain and exact-head Windows UAT checklist](docs/coverage/W2-windows-native-offline.md).
+Cementing App, its installed packages and its port must remain untouched.

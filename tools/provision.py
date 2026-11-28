@@ -12,6 +12,146 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# Exact reviewed public path set, shared by ZIP/checkout inventory and copying.
+# ponytail: adding a release file requires updating this list; no Git is needed.
+CANDIDATE_FILES = frozenset("""
+.codex/skills/streamlit-browser-testing/SKILL.md
+.github/workflows/checker-regression.yml
+.gitignore
+AGENTS.md
+README.md
+Run_Checker_Windows.cmd
+Setup_Checker_Windows.cmd
+accepted.lock.json
+c02/c02_compare.py
+c02/c02_engine.py
+c02/test_c02.py
+c03/c03_source.py
+c03/c03_water.py
+c03/conftest.py
+c03/test_c03.py
+c04/c04_preview.py
+c04/c04_runtime.py
+c04/conftest.py
+c04/test_c04.py
+c05_fluids.py
+c06_well.py
+c07_lab.py
+c08_summary.py
+c09_procedure.py
+c09_source.py
+c10_corrections.py
+c10_delivery.py
+checker_engine/60dffefb8c941ad90cb7caba0992126a35803717.tar.gz
+checker_parser.py
+checker_ui.py
+comparison_records.py
+conftest.py
+docs/architecture/local-engine-bundle.md
+docs/checkpoints/recovery-reference.md
+docs/ci/native-test-runtime-policy.md
+docs/codex_operative_card_v5_4_rev1.md
+docs/coverage/R2A-inventory.md
+docs/coverage/R2B-input-binding.md
+docs/coverage/R2C-fluid-spacer.md
+docs/coverage/R2D-lab-recipe.md
+docs/coverage/R2E-hardware-placement.md
+docs/coverage/R2F-ct-special-stage.md
+docs/coverage/R2G-claim-reconciliation.md
+docs/coverage/R2G2-narrative-proof.md
+docs/coverage/W2-windows-native-offline.md
+docs/coverage/claim-coverage-ledger.v1.json
+docs/governance/authority.md
+docs/handoffs/M00.md
+docs/specifications/C10-safe-copy.md
+docs/specifications/CI01-event-policy.md
+docs/specifications/bounded-contract.md
+docs/specifications/c05.md
+docs/specifications/c06.md
+docs/specifications/c07.md
+docs/specifications/c08-narrative.md
+docs/specifications/c09-narrative.md
+docs/specifications/g06a-client-volume.md
+docs/specifications/g06b-dead-volume.md
+docs/specifications/g07-ui-report.md
+docs/uat/G03-admission-contract.md
+docs/uat/cross-case-matrix.json
+docs/uat/job-manifest.json
+engineering_source.py
+g06a_client_volume.py
+g06b_dead_volume.py
+g07_report.py
+golden_admission.py
+golden_source.py
+narrative_source.py
+pytest.ini
+requirements.txt
+test_checker_parser.py
+tests/test_c05.py
+tests/test_c06.py
+tests/test_c07.py
+tests/test_c08.py
+tests/test_c09.py
+tests/test_c10.py
+tests/test_g03_admission.py
+tests/test_g06a.py
+tests/test_g06b.py
+tests/test_g07.py
+tests/test_g08a4_preview.py
+tests/test_g08a5_dv_preview.py
+tests/test_g08a6_c10_ui.py
+tests/test_g08a7_delivery.py
+tests/test_migration.py
+tests/test_r2a_coverage.py
+tools/ci.py
+tools/ci_progress.py
+tools/provision.py
+tools/public_scan.py
+tools/test-schedule.json
+tools/test-schedule.sha256
+tools/tmp_factory.py
+tools/windows_checker.py
+upstream.lock.json
+zero_regression_contract.md
+""".strip().splitlines())
+CACHE_DIRECTORIES = frozenset(('__pycache__', '.pytest_cache'))
+
+
+def candidate_paths(root):
+    """Prune ephemeral cache directories, never aliases or unknown content."""
+    root = Path(root)
+    if alias(root):
+        raise ValueError('Candidate symlink prohibited')
+    directories_expected = {str(parent) for name in CANDIDATE_FILES
+                            for parent in PurePosixPath(name).parents if str(parent) != '.'}
+    found = {}
+    for directory, directories, names in os.walk(root, followlinks=False):
+        for name in directories + names:
+            if alias(Path(directory)/name):
+                raise ValueError('Candidate symlink prohibited')
+        for name in list(directories):
+            relative = (Path(directory)/name).relative_to(root).as_posix()
+            if name in CACHE_DIRECTORIES or relative == '.git':
+                directories.remove(name)  # Exclude the complete subtree before entry.
+            elif relative not in directories_expected:
+                raise ValueError('Private/generated or unexpected candidate directory')
+        for name in names:
+            path = Path(directory)/name
+            relative = path.relative_to(root).as_posix()
+            if relative == '.git':
+                continue  # A real worktree marker, checked for aliases above.
+            if relative not in CANDIDATE_FILES or not path.is_file():
+                raise ValueError('Private/generated or unexpected candidate file')
+            found[relative] = path
+    if set(found) != CANDIDATE_FILES:
+        raise ValueError('Incomplete candidate source inventory')
+    return [found[name] for name in sorted(found)]
+
+
+def alias(path):
+    path=Path(path)
+    return path.is_symlink() or path.resolve()!=path.absolute()
+
 
 def sha(raw):
     return hashlib.sha256(raw).hexdigest()
@@ -55,10 +195,10 @@ def bundled_source(root, lock):
         raise ValueError('Invalid bundled source pin')
     folder = Path(root)/'checker_engine'
     name = commit+'.tar.gz'
-    if folder.is_symlink() or not folder.is_dir() or {p.name for p in folder.iterdir()}!={name}:
+    if alias(folder) or not folder.is_dir() or {p.name for p in folder.iterdir()}!={name}:
         raise ValueError('Missing/extra/symlinked local engine bundle')
     path = folder/name
-    if path.is_symlink() or not path.is_file() or path.stat().st_size>32*1024*1024:
+    if alias(path) or not path.is_file() or path.stat().st_size>32*1024*1024:
         raise ValueError('Invalid local engine bundle')
     raw = path.read_bytes()
     return verify_members(raw, lock), sha(raw)
@@ -78,24 +218,17 @@ def create(destination):
         raise ValueError('Runtime cannot be inside a Git worktree')
     lock = json.loads((ROOT/'upstream.lock.json').read_text())
     files, bundle_sha = bundled_source(ROOT, lock)
-    destination.mkdir(mode=0o700)
-    for directory, directories, names in os.walk(ROOT, followlinks=False):
-        for name in directories+names:
-            if (Path(directory)/name).is_symlink():
-                raise ValueError('Candidate symlink prohibited')
-        # A checkout's real Git directory/worktree marker is metadata, not input.
-        # The archive is a build input, not a second copy inside the runtime.
-        directories[:]=[name for name in directories if name not in ('.git','checker_engine')]
-        for name in names:
-            if name=='.git':
-                continue
-            source=Path(directory)/name
-            relative=source.relative_to(ROOT)
-            if any(x in ('.runtime','__pycache__','.pytest_cache') for x in relative.parts):
-                raise ValueError('Private/generated candidate content')
-            target=destination/relative
-            target.parent.mkdir(parents=True,exist_ok=True)
-            target.write_bytes(source.read_bytes())
+    sources = candidate_paths(ROOT)
+    destination.mkdir()
+    for source in sources:
+        relative = source.relative_to(ROOT)
+        if relative.parts[0] == 'checker_engine':
+            continue  # Verified build input, not a second runtime source copy.
+        if alias(source):
+            raise ValueError('Candidate symlink prohibited')
+        target = destination/relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.read_bytes())
     for name, data in files.items():
         target = destination/'snapshot'/name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -105,7 +238,7 @@ def create(destination):
     if sha(inventory.encode()) != lock['snapshot_manifest_sha256']:
         raise ValueError('Accepted inventory ordering mismatch')
     (destination/'evidence').mkdir()
-    (destination/'evidence/snapshot.sha256').write_text(inventory)
+    (destination/'evidence/snapshot.sha256').write_bytes(inventory.encode('utf-8'))
     for group in ('', 'c02', 'c03', 'c04'):
         for folder in ('tmp','cache','fixtures','output','evidence'):
             (destination/group/folder).mkdir(parents=True, exist_ok=True)

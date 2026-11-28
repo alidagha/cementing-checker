@@ -258,3 +258,35 @@ def test_special_roles_are_not_selectable(case,job,fluid):
     p=c10.propose(path,op)
     assert p['status']=='INPUT_REJECTED' or not any(x['action']=='SELECTABLE' for x in p['proposals'])
     assert not out.exists()
+
+
+@pytest.mark.parametrize('failure',['none','collision','changed-stage','recheck-error'])
+def test_w2_standard_windows_copy_no_clobber_and_error_cleanup(case,monkeypatch,failure):
+    """Actual stdlib filesystem operations on Linux; not native Windows UAT."""
+    import os
+    from types import SimpleNamespace
+    path,out,op=case;original=path.read_bytes();p=c10.propose(path,op)
+    native_link=os.link;actual_recheck=c10.recheck
+    def link(source,destination):
+        if failure=='collision':out.write_bytes(b'keep existing output')
+        return native_link(source,destination)
+    # Select the Windows branch without changing pathlib's host OS implementation.
+    monkeypatch.setattr(c10,'os',SimpleNamespace(**dict(vars(os),name='nt',link=link)))
+    def recheck(stage,*args):
+        if failure=='recheck-error':raise c10.Refusal('CONTROLLED_RECHECK_FAILURE')
+        result=actual_recheck(stage,*args)
+        if failure=='changed-stage':
+            changed=Document(stage);changed.add_paragraph('Controlled candidate mutation');changed.save(stage)
+        return result
+    monkeypatch.setattr(c10,'recheck',recheck)
+    if failure=='none':
+        result=c10.execute(path,op,selection(p),out)
+        assert result['transaction_status']=='COPY_CREATED'
+        assert findings(result['comparison_after'])['yield']['result']=='MATCH'
+        assert findings(result['comparison_after'])['sacks']['result']=='DISCREPANCY'
+        assert hashlib.sha256(out.read_bytes()).hexdigest()==result['new_document_sha256']
+    else:
+        with pytest.raises((ValueError,OSError)):c10.execute(path,op,selection(p),out)
+        if failure=='collision':assert out.read_bytes()==b'keep existing output'
+        else:assert not out.exists()
+    assert path.read_bytes()==original and not list(out.parent.glob('.c10-*'))
