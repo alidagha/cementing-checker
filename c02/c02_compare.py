@@ -124,19 +124,26 @@ def compare_document(path, operator):
                     if raw is not None:
                         display=match[0]['lbs or gal'];unit='gal' if display.endswith(' gal') else ''
                         bind(3,'field_additive',unit,display.removesuffix(' gal'),raw,0,'phase_5_cement.build_cement_tables',texts[1])
-            elif anchor=='Conventional' and section=='lab' and s['lab_report_supported'] and len(texts)==6 and ordered[5][1]['column_label']=='Mass (g/600 mL)':
+            elif (anchor=='Conventional' and section=='lab' and s['lab_report_supported'] and len(texts)==6
+                  and tuple(r['column_label'] for _,r in ordered)==('Material Type','Code','Lot Number','Concentration','Design Unit','Mass (g/600 mL)')
+                  and all(r['locator']['column']==n and r['locator']['column_span']==1 for n,(_,r) in enumerate(ordered))):
                 match=[r for r in s['lab'] if r['Code'].casefold()==texts[1].casefold() and r['Material Type']==texts[0] and r['Code']]
-                raw=s['raw_lab'].get(texts[1].casefold())
-                inputs=[r for r in s['operator_additives'] if r['Name'].casefold()==texts[1].casefold()]
-                if len(match)==1 and raw is not None:
-                    if texts[1].casefold() in (s['base_cement'].casefold(),'base water'):
+                if len(match)!=1:continue
+                # Printed Code/Type prove the physical row; only its unique
+                # source Name owns raw mass and dosage (not a water alias).
+                name=match[0]['Name'].casefold()
+                if not name or sum(r['Name'].casefold()==name for r in s['lab'])!=1:continue
+                raw=s['raw_lab'].get(name)
+                inputs=[r for r in s['operator_additives'] if r['Name'].casefold()==name]
+                if raw is not None:
+                    if name in (s['base_cement'].casefold(),'base water'):
                         tol='1'
                     elif len(inputs)==1:
                         additive=inputs[0]
                         dose=Decimal(str(additive['User Input']))
                         tol='.3' if additive['Physical State']=='Liquid' or Decimal('.01')<=dose<=1 else '1' if dose>1 else '0'
                     else:continue
-                    bind(5,'lab_mass','',match[0]['Mass'],raw,tol,'phase_7_lab.build_lab_df_from_phase5 / phase_10_procedure.separate_lab_tables',texts[1].casefold())
+                    bind(5,'lab_mass','',match[0]['Mass'],raw,tol,'phase_7_lab.build_lab_df_from_phase5 / phase_10_procedure.separate_lab_tables',name)
     counts=Counter(key for _,key,*_ in mapped)
     for i,key,unit,expected,raw,tolerance,function in mapped:
         f=findings[i]

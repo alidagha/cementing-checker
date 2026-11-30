@@ -9,11 +9,11 @@ import sys
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
 PIN='f25267d139d7ff5dd518280bfe8db2bbde4fe39e'
-PINS={'c03/c03_source.py':'8a7eede2ede4006020778ccfc0c5826ca085c0acebd93554f0cb16e30508a6a3',
+PINS={'c03/c03_source.py':'da38dd2f40021f69c43274cb41b5407d60069796518a11cd313811e15ab4c4f3',
       'c03/c03_water.py':'c3b0c63eae178c94ed5a9b531bbba1cce4dd99fbdd7b3dd3ea3f83d1dce0e09d',
       'checker_parser.py':'d1265e61d7b62164942e47e04d24b6ce82ef7218ea0d724e92de1d08f30ebcb7',
       'c02/c02_engine.py':'c2a3b422ebbc870a30390c401e3634a889763a2842a41f1a7ba9aab24eb85031',
-      'c02/c02_compare.py':'3c416fa4d3ec7f4ba9f606cb3b8698d52391e85cde28b7295d2ebbed5d671e0d'}
+      'c02/c02_compare.py':'2365e54e418d57f057f933c4b035b13e1ca576b08dcf0053b31f06cfad8294a6'}
 
 
 def verify_parents():

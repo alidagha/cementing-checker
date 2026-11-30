@@ -30897,7 +30897,7 @@
         "path": "c02/c02_compare.py",
         "symbol": "compare_document",
         "line": 54,
-        "sha256": "3c416fa4d3ec7f4ba9f606cb3b8698d52391e85cde28b7295d2ebbed5d671e0d",
+        "sha256": "2365e54e418d57f057f933c4b035b13e1ca576b08dcf0053b31f06cfad8294a6",
         "field": "yield"
       },
       "reference": {
@@ -31006,7 +31006,7 @@
         "path": "c02/c02_compare.py",
         "symbol": "compare_document",
         "line": 54,
-        "sha256": "3c416fa4d3ec7f4ba9f606cb3b8698d52391e85cde28b7295d2ebbed5d671e0d",
+        "sha256": "2365e54e418d57f057f933c4b035b13e1ca576b08dcf0053b31f06cfad8294a6",
         "field": "sacks"
       },
       "reference": {
@@ -31115,7 +31115,7 @@
         "path": "c02/c02_compare.py",
         "symbol": "compare_document",
         "line": 54,
-        "sha256": "3c416fa4d3ec7f4ba9f606cb3b8698d52391e85cde28b7295d2ebbed5d671e0d",
+        "sha256": "2365e54e418d57f057f933c4b035b13e1ca576b08dcf0053b31f06cfad8294a6",
         "field": "density"
       },
       "reference": {
@@ -31224,7 +31224,7 @@
         "path": "c02/c02_compare.py",
         "symbol": "compare_document",
         "line": 54,
-        "sha256": "3c416fa4d3ec7f4ba9f606cb3b8698d52391e85cde28b7295d2ebbed5d671e0d",
+        "sha256": "2365e54e418d57f057f933c4b035b13e1ca576b08dcf0053b31f06cfad8294a6",
         "field": "field_additive"
       },
       "reference": {
@@ -31331,7 +31331,7 @@
         "path": "c02/c02_compare.py",
         "symbol": "compare_document",
         "line": 54,
-        "sha256": "3c416fa4d3ec7f4ba9f606cb3b8698d52391e85cde28b7295d2ebbed5d671e0d",
+        "sha256": "2365e54e418d57f057f933c4b035b13e1ca576b08dcf0053b31f06cfad8294a6",
         "field": "lab_mass"
       },
       "reference": {
@@ -31438,7 +31438,7 @@
         "path": "c02/c02_compare.py",
         "symbol": "compare_document",
         "line": 54,
-        "sha256": "3c416fa4d3ec7f4ba9f606cb3b8698d52391e85cde28b7295d2ebbed5d671e0d",
+        "sha256": "2365e54e418d57f057f933c4b035b13e1ca576b08dcf0053b31f06cfad8294a6",
         "field": "client_requested_volume_printed"
       },
       "reference": {
@@ -31535,7 +31535,7 @@
         "path": "c02/c02_compare.py",
         "symbol": "compare_document",
         "line": 54,
-        "sha256": "3c416fa4d3ec7f4ba9f606cb3b8698d52391e85cde28b7295d2ebbed5d671e0d",
+        "sha256": "2365e54e418d57f057f933c4b035b13e1ca576b08dcf0053b31f06cfad8294a6",
         "field": "solution_printed"
       },
       "reference": {
@@ -31632,7 +31632,7 @@
         "path": "c02/c02_compare.py",
         "symbol": "compare_document",
         "line": 54,
-        "sha256": "3c416fa4d3ec7f4ba9f606cb3b8698d52391e85cde28b7295d2ebbed5d671e0d",
+        "sha256": "2365e54e418d57f057f933c4b035b13e1ca576b08dcf0053b31f06cfad8294a6",
         "field": "pure_mix_water_direct_field"
       },
       "reference": {

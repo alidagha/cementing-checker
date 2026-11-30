@@ -27,17 +27,20 @@ belong to the deferred private exact-App R5 export prerequisite.
 
 ## Compatibility and protection
 
-C02/C03/C04 source and parent pins change in dependency order, with only those
-three accepted-lock entries revised. The other eight accepted entries retain
-exact bytes. Numeric/water/DV authority still comes from original source APIs.
+C02/C03/C04 source and parent pins, plus the authorized C02 comparator/test
+identities, change in dependency order: five accepted-lock entries differ from
+the migration base; the other six retain exact bytes. The PR #34 correction binds
+raw Lab mass and dosage through the unique source Name after proving printed
+Code/Type, slurry context and physical headers. Cup water is not an operational
+Fresh Water alias. Numeric/water/DV authority still comes from original source APIs.
 Client Requested Volume remains independent of geometry capacity and preview
 proposals. No formula or source rounding is implemented in Checker.
 
 Current Word fluid density/rate/ranges and allocated HH:MM come from strict
 `phase_10_procedure._word_quantity_context`, retaining raw input/reference values
 separately. Lab recipe logical Name binds source raw masses/inputs, while printed
-Code binds the physical Word cell (including Base Water / Fresh Water); duplicate
-Codes stay ambiguous. Current and previous Tie Back Lap use original source
+Code/Type bind the physical Word cell (including Base Water / Fresh Water);
+repeated canonical material claims stay ambiguous. Current and previous Tie Back Lap use original source
 point-depth validation, including a measured zero. J16 extends the existing
 catalog, without renumbering J01–J15. Source-owned hardening wording and current
 full-export postprocessing arguments are reconciled without bypassing admission.

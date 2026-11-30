@@ -83,21 +83,38 @@ def test_untrusted_procedure_mutations_never_false_match(case,monkeypatch,mutati
 @pytest.mark.parametrize('mutation',['duplicate','omit','renumber','tank','water','hours','cross-section','break-group'])
 def test_note_identity_order_and_source_group_negatives(case,monkeypatch,mutation):
     p,op,source=case;monkeypatch.setattr('c09_procedure.request',lambda *a:source)
-    d=Document(p);para=next(p for p in d.paragraphs if 'Mix above Additives in' in p.text)
+    original=p.read_bytes();inputs=deepcopy(op);d=Document(p);before=d._element.xml
+    matches=[q for q in d.paragraphs if 'Mix above Additives in' in q.text]
+    assert len(matches)==1;para=matches[0]
     if mutation=='duplicate':para._p.addnext(deepcopy(para._p))
     elif mutation=='omit':para._p.getparent().remove(para._p)
-    elif mutation=='renumber':para.text=para.text.replace('NOTE 5:','NOTE 55:')
+    elif mutation=='renumber':
+        label,body=para.text.split(':',1);assert label.startswith('NOTE ')
+        para.text='NOTE '+str(int(label.removeprefix('NOTE '))+50)+':'+body
     elif mutation=='tank':para.text=para.text.replace('Mud Reserve Tanks','Cement Unit Tanks')
     elif mutation=='water':para.text=para.text.replace(' bbl','0 bbl',1)
     elif mutation=='hours':
-        para=next(p for p in d.paragraphs if 'Surface Sample:' in p.text);para.text=para.text.replace('8 Hours','80 Hours')
+        wording='The Surface Sample Exhibited Hardening After 8 Hours'
+        matches=[q for q in d.paragraphs if q.text.startswith('NOTE ') and q.text.endswith(wording)]
+        assert len(matches)==1;para=matches[0];expected_note=para.text
+        assert op['preparation']['Main']['surface_hardened_hours']==8
+        assert sum(r['raw_text']==expected_note for r in source['reference']['expected_note_records'])==1
+        para.text=expected_note.removesuffix(wording)+wording.replace('8 Hours','80 Hours')
+        changed_note=para.text;assert changed_note!=expected_note and changed_note.endswith('After 80 Hours')
     elif mutation=='cross-section':
         proc=next(p for p in d.paragraphs if p.text.endswith('Cementing Procedure'));proc._p.addnext(deepcopy(para._p));para._p.getparent().remove(para._p)
     else:
         para.insert_paragraph_before('Unrelated unproved paragraph')
+    assert d._element.xml!=before
     target=p.parent/('note-'+mutation+'.docx');d.save(target);r=compare_document(target,op)
     assert not any(f['field']=='ordered_notes.sequence' and f['result']=='MATCH' for f in r['findings'])
     assert any(f['result'] in ('DISCREPANCY','NOT_VERIFIABLE') for f in r['findings'])
+    if mutation=='hours':
+        actual=[x for x in r['records'] if x['raw_text']==changed_note and x['note'] is not None]
+        wrong=[f for f in r['findings'] if f['field']=='ordered_notes' and f['raw_reported_text']==changed_note and f['source_wording']==expected_note]
+        assert len(actual)==len(wrong)==1
+        assert wrong[0]['result']=='DISCREPANCY' and wrong[0]['locator']==actual[0]['locator']
+    assert p.read_bytes()==original and op==inputs
 
 
 @pytest.mark.parametrize('bad',['missing','duplicate-role','negative','nan','tank','lab','ct','squeeze-incomplete','preflush','spacer'])
