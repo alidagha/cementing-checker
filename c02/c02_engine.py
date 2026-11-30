@@ -2,13 +2,14 @@
 import hashlib
 import json
 import math
+import dis
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT = ROOT / 'snapshot'
-SOURCE_SHA = '60dffefb8c941ad90cb7caba0992126a35803717'
-MANIFEST_SHA = '89e2a97d8932c0f965be8ffc640c235d9583b5172ad8a589d7000247e5f541b5'
+SOURCE_SHA = 'f25267d139d7ff5dd518280bfe8db2bbde4fe39e'
+MANIFEST_SHA = 'f0b608efff529d23b83a8eafa820c4e23aa3b6c402efdb3a5794d906ff2e0cf9'
 
 
 def verify_source():
@@ -38,22 +39,80 @@ def source_origin(filename):
     except (OSError,ValueError,RuntimeError,TypeError):return None
 
 
+class ProjectionIsolation:
+    """Only the exact pinned projection can use pre-instruction state refusal."""
+    def __init__(self):
+        self.failed = False
+        self.code = None
+        self.blocked_offsets = set()
+
+    def refuse(self):
+        self.failed = True
+        raise RuntimeError('Detached source state-isolation violation')
+
+    def check(self, frame, event):
+        if self.failed:
+            self.refuse()
+        if event == 'call' and ('session_state' in frame.f_code.co_names
+                                or frame.f_code.co_name == '_word_fluid_rows'):
+            path = SNAPSHOT/'phase_10_procedure.py'
+            if (sys.implementation.name != 'cpython' or sys.version_info[:2] != (3,12)
+                    or SOURCE_SHA != 'f25267d139d7ff5dd518280bfe8db2bbde4fe39e'
+                    or source_origin(frame.f_code.co_filename) != path
+                    or hashlib.sha256(path.read_bytes()).hexdigest() !=
+                    'c2d02035598ed56c762f9d92786f9b44b0a2faf55a6571c1f9c3bd800de9c0ea'):
+                self.refuse()
+            if self.code is None:
+                module = compile(path.read_bytes(), str(path), 'exec')
+                matches = [c for c in module.co_consts if hasattr(c, 'co_name')
+                           and c.co_name == '_word_fluid_rows']
+                if len(matches) != 1:
+                    self.refuse()
+                self.code = matches[0]
+                instructions = list(dis.get_instructions(self.code))
+                accesses = [i for i in instructions if i.argval == 'session_state']
+                if len(accesses) != 1 or accesses[0].opname != 'LOAD_ATTR':
+                    self.refuse()
+                self.blocked_offsets = {i.offset for i in accesses}
+            if (frame.f_code != self.code
+                    or frame.f_code.co_filename != self.code.co_filename
+                    or sys.gettrace() is None):
+                self.refuse()
+            frame.f_trace_opcodes = True
+        if frame.f_code is self.code or (self.code is not None and frame.f_code == self.code):
+            if not frame.f_trace_opcodes:
+                self.refuse()
+            if event == 'opcode' and frame.f_lasti in self.blocked_offsets:
+                self.refuse()
+
+    def finish(self, active):
+        if self.failed or not active:
+            self.refuse()
+
+
 def reference(operator):
     verify_source()
     # Sibling imports must resolve only in the immutable snapshot, never checkout.
     sys.path.insert(0, str(SNAPSHOT))
     calls = set(); origins_cache = {}
+    previous_trace = sys.gettrace()
+    guard = getattr(previous_trace, '_projection_guard', None) or ProjectionIsolation()
 
     def trace(frame, event, arg):
         name=frame.f_code.co_filename
         if name not in origins_cache:origins_cache[name]=source_origin(name)
         inside=origins_cache[name] is not None
+        if inside or (event == 'call' and frame.f_code.co_name == '_word_fluid_rows'):
+            guard.check(frame,event)
         if event == 'call' and inside:
-            if 'session_state' in frame.f_code.co_names:
-                raise RuntimeError('Stateful source call prohibited: ' + frame.f_code.co_name)
             calls.add(Path(frame.f_code.co_filename).name + ':' + frame.f_code.co_name)
         return trace if inside else None
 
+    trace._projection_guard = guard
+    # CPython 3.12 enables opcode events only when armed before settrace().
+    trace_frame = sys._getframe()
+    previous_opcodes = trace_frame.f_trace_opcodes
+    trace_frame.f_trace_opcodes = True
     sys.settrace(trace)
     try:
         import pandas as pd
@@ -151,7 +210,10 @@ def reference(operator):
                 'operator_inputs': operator,
                 'job_applicability': 'NOT_VERIFIED', 'unimplemented_fluids': [x for x in active if x not in cement]}
     finally:
-        sys.settrace(None)
+        active = sys.gettrace() is trace
+        trace_frame.f_trace_opcodes = previous_opcodes
+        sys.settrace(previous_trace)
+        guard.finish(active)
 
 
 def strict_pairs(pairs):

@@ -43,7 +43,7 @@ def test_actual_source_state_signature_and_independent_wording_oracles(case):
     assert 'Add TA-47 to Fresh Water and allow mixing for 10 min.' in text
     assert 'Add Synthetic Powder and allow mixing until the cement operation will finish.' in text
     assert 'NOTE 1: The Calculated Temperature is based on True Vertical Depth.' in ref['all_source_notes']
-    assert any('Surface Sample: Hardened Condition Observed After 8 Hours' in n for n in ref['all_source_notes'])
+    assert any('The Surface Sample Exhibited Hardening After 8 Hours' in n for n in ref['all_source_notes'])
     result=compare_document(p,op)
     assert result['status']=='PARTIAL_FINDINGS_ONLY' and result['findings']
     assert any(f['result']=='MATCH' and f['field']=='procedure' for f in result['findings'])
@@ -206,7 +206,7 @@ def test_r2f_special_fluid_blocks_all_unadmitted_stage_credit(case,fluid):
     p,op,_=case;op=deepcopy(op);op['program']['fluids'][fluid]={'volume':5,'density':70,'pump_rate':2}
     r=compare_document(p,op);a=r['availability']
     assert r['status']=='NOT_VERIFIABLE' and not a['source_reference_admitted']
-    assert a['source_sha']=='60dffefb8c941ad90cb7caba0992126a35803717'
+    assert a['source_sha']=='f25267d139d7ff5dd518280bfe8db2bbde4fe39e'
     assert {s['stage'] for s in a['stages']}=={'procedure','ordered_notes'}
     assert all(s['state']=='SOURCE_BLOCKED' and not s['sequence_complete'] and s['physical_findings']==0 for s in a['stages'])
     assert {(s['stage'],s['fluid']) for s in a['role_stages']}=={(stage,role) for stage in ('procedure','ordered_notes') for role in op['program']['fluids']}
@@ -301,7 +301,10 @@ def test_r2f_factorized_matrix_covers_original_jobs_roles_and_stage_boundaries()
             name=n.targets[0].id
             if name=='CT_JOB':values[name]=ast.literal_eval(n.value)
             if name=='JOB_TYPES':values[name]=[v.value if isinstance(v,ast.Constant) else values[v.id] for v in n.value.elts]
-    assert [j['job_type'] for j in d['jobs']]==values['JOB_TYPES'] and [j['id'] for j in d['jobs']]==[f'J{i:02}' for i in range(1,16)]
+    # This immutable R2F matrix describes the old pin; current J16 coverage is
+    # explicitly tracked without inherited credit in the migrated ledger.
+    assert [j['job_type'] for j in d['jobs']]==values['JOB_TYPES'][:15] and [j['id'] for j in d['jobs']]==[f'J{i:02}' for i in range(1,16)]
+    assert values['JOB_TYPES'][15:]==['TIE BACK LNR 4 1/2"']
     assert [r['fluid'] for r in d['roles']]==['Diesel','Pre Flush','Spacer','Spacer Ahead','Scavenger','Main','Lead','Lead #1','Lead #2','Tail','Spacer Behind','Displacement Fluid']
     assert {s['stage'] for s in d['stages']}=={'summary','procedure','ordered_notes'}
     assert len({(j['job_type'],r['fluid'],s['stage']) for j in d['jobs'] for r in d['roles'] for s in d['stages']})==540

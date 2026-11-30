@@ -173,9 +173,9 @@ def compare_document(docx, operator):
         for fluid,s in cement['slurries'].items():
             if ref['fluids'][fluid]['role']!='ordinary_lab':continue
             for material in s['lab']:
-                name=material['Code']
+                name=material['Name']
                 if not name:continue
-                same=[m for m in s['lab'] if m['Code'].casefold()==name.casefold()]
+                same=[m for m in s['lab'] if m['Code'].casefold()==material['Code'].casefold()]
                 locations=[]
                 for anchor in ('Conventional',):
                     table=fluid_table(parsed,anchor,fluid);headers=ref['mass_headers'].get(anchor)
@@ -183,7 +183,7 @@ def compare_document(docx, operator):
                     header=[r for r in candidates if [norm(c['raw_text']) for c in r]==[norm(x) for x in headers]]
                     all_headers=[r for r in candidates if r and norm(r[0]['raw_text'])=='material type']
                     if header and len(header)==len(all_headers):
-                        locations += [r[5] for r in candidates if len(r)==6 and r[1]['raw_text'].casefold()==name.casefold() and r[0]['raw_text']==material['Material Type']
+                        locations += [r[5] for r in candidates if len(r)==6 and r[1]['raw_text'].casefold()==material['Code'].casefold() and r[0]['raw_text']==material['Material Type']
                             and all(norm(c['column_label'] or '')==norm(h) for c,h in zip(r,headers))]
                 inputs=[a for a in s['operator_additives'] if a['Name'].casefold()==name.casefold()]
                 if name.casefold() in (s['base_cement'].casefold(),'base water'):tolerance=Decimal(1)
@@ -194,7 +194,8 @@ def compare_document(docx, operator):
                 record=locations[0] if len(locations)==len(same)==1 and tolerance is not None and s['raw_lab'].get(name.casefold()) is not None else None
                 f=finding(record,'lab.recipe_mass',material['Mass'],s['raw_lab'].get(name.casefold()),'',
                     'c02_engine.reference / phase_7_lab.build_lab_df_from_phase5 / phase_10_procedure.separate_lab_tables',tolerance=tolerance or 0)
-                f.update(slurry=fluid,material=name,unit='g/600 mL',reference_kind='AUTOMATIC_SOURCE_FORMULATION',
+                f.update(slurry=fluid,material=s['base_cement'] if name.casefold()==s['base_cement'].casefold() else name,
+                    unit='g/600 mL',reference_kind='AUTOMATIC_SOURCE_FORMULATION',
                     tolerance_rule='Owner C02 lab-mass thresholds; original source-displayed expected value')
                 if f['result'] in ('MATCH','DISCREPANCY'):f['reason']='Original automatic source recipe comparison; no measured Lab prediction'
                 findings.append(f)

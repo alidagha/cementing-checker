@@ -127,7 +127,7 @@ def test_only_supplied_compatible_sections_execute_and_original_statuses_remain(
 
 
 def test_runtime_and_source_catalog_and_app_initial_state(monkeypatch):
-    cat=g.catalog();assert len(cat['jobs'])==15 and cat['cement_names']
+    cat=g.catalog();assert len(cat['jobs'])==16 and cat['cement_names']
     assert 'Main' in cat['eligible']['CSG 20"']['WBM']
     monkeypatch.setenv('STREAMLIT_BROWSER_GATHER_USAGE_STATS','false')
     from streamlit.testing.v1 import AppTest
@@ -1100,6 +1100,8 @@ def test_r2d_main_and_lead_independent_observations_and_recipes(r2d_lab_control)
 def test_r2d_spacer_sample_requires_current_c05_identity(r2d_lab_control, monkeypatch):
     from engineering_source import request
     _,original,_=r2d_lab_control;lab=deepcopy(original);lab['active_fluids'].append('Spacer')
+    # Target-source hydraulic Lab applicability; shallow casing prints no Spacer rheology.
+    lab['job_type']=lab['cement_operator']['job_type']='CSG 7"'
     lab['cement_operator']['active_fluids'].append('Spacer')
     lab['measurements']['Spacer']={'rheology':{'bhct_down':deepcopy(lab['measurements']['Main']['rheology']['bhct_down'])}}
     fop={'job_type':lab['job_type'],'mud_type':'WBM','fluids':{'Main':{'volume':50,'density':104,'pump_rate':2},

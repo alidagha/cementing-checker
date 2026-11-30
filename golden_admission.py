@@ -13,7 +13,7 @@ from c08_summary import section_records
 from c02_engine import read_json, SOURCE_SHA
 
 JOBS=('CSG 30"','CSG 24"','CSG 20"','CSG 18 5/8"','CSG 13 3/8"','CSG 9 5/8"','CSG 7"',
-    'LNR 7"','LNR 5"','LNR 4 1/2"','CMT PLUG','CMT PLUG WITH CT','CMT SQUEEZE','TIE BACK LNR 7"','TIE BACK LNR 5"')
+    'LNR 7"','LNR 5"','LNR 4 1/2"','CMT PLUG','CMT PLUG WITH CT','CMT SQUEEZE','TIE BACK LNR 7"','TIE BACK LNR 5"','TIE BACK LNR 4 1/2"')
 STATUSES=('UNAVAILABLE','INPUT_INCOMPLETE','GENERATION_BLOCKED','SOURCE_GENERATED_SYNTHETIC',
     'SOURCE_GENERATED_CANDIDATE','PARTIAL_VERIFIED','GOLDEN_PASS','NOT_RUN')
 PIPELINE=('phase_10_procedure.py:build_master_context','docxtpl.template:DocxTemplate.render',
@@ -95,7 +95,7 @@ def generate(reference):
             private_gate_details=result['error'],last_stage=result.get('last_stage'))
     # A successful worker still earns generation only, never parity or Golden PASS.
     path=Path(result['docx']).resolve(strict=True)
-    if record['source_files_verified']!=143 or not path.is_relative_to(ROOT/'tmp') or path.is_symlink() or set(PIPELINE)-set(record['pipeline_calls']):
+    if record['source_files_verified']!=170 or not path.is_relative_to(ROOT/'tmp') or path.is_symlink() or set(PIPELINE)-set(record['pipeline_calls']):
         raise ValueError('Production path/call provenance incomplete')
     if digest(path)!=result['document_sha256'] or result['template_sha256']!=TEMPLATE_SHA256:
         raise ValueError('Production document/template identity mismatch')

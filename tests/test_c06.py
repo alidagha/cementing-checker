@@ -59,7 +59,7 @@ def test_well_hardware_and_independent_geometry_oracles(case):
 
 def test_source_matrix_has_all_fifteen_jobs_without_golden_claim(case):
     _,_,source=case;matrix=source['reference']['job_support_matrix']
-    assert len(matrix)==15
+    assert len(matrix)==16
     assert {j for j,s in matrix.items() if s['chart_geometry']=='NOT_VERIFIABLE'}=={'CMT PLUG','CMT SQUEEZE','CMT PLUG WITH CT'}
     assert all(s['golden_parity']=='NOT_RUN' for s in matrix.values())
     assert {s['chart_geometry'] for s in matrix.values()}=={'casing','liner','tieback','NOT_VERIFIABLE'}
@@ -88,13 +88,13 @@ def test_source_exceptional_installed_paths(kind):
     op=operator();op.pop('well_geometry');op.pop('geothermal_config')
     if kind=='liner':
         op['job_type']='LNR 5"'
-        op['hardware']=[hardware('Drill Pipes','500','5',4),hardware('Liner Hanger','500','5',4),
-            hardware('Liner','500-1000','5',4),hardware('Previous Casing','600','9.625',8.535),hardware('Open Hole Size','600-1000','8.5',8.5)]
+        op['hardware']=[hardware('Drill Pipes','500','5',4),hardware('Liner Lap','500','5',4),
+            hardware('Liner Shoe','500-1000','5',4),hardware('Previous Casing','600','9.625',8.535),hardware('Open Hole Size','600-1000','8.5',8.5)]
         op['placement_config'].update(job_type=op['job_type'])
     else:
         op['job_type']='TIE BACK LNR 7"'
-        op['hardware']=[hardware('Tie Back','0-700','7',6),hardware('Previous Casing','800','9.625',8.535),
-            hardware('Previous Liner','700-1200','7',6),hardware('Open Hole Size','800-1200','8.5',8.5)]
+        op['hardware']=[hardware('Tie Back Liner Shoe','0-700','7',6),hardware('Previous Casing','800','9.625',8.535),
+            hardware('Previous Liner Shoe','700-1200','7',6),hardware('Open Hole Size','800-1200','8.5',8.5)]
         op.pop('placement_config')
         choices=request('well',op)['reference']['source_hardware_choices']
         host=next(k for k,v in choices.items() if v['description']=='Previous Casing')
@@ -168,7 +168,7 @@ def test_cli_determinism_and_input_source_parent_preservation(case):
     assert hashlib.sha256(p.read_bytes()).hexdigest()==digest
     from tools.provision import verify_candidate
     from tools.ci import source_proof
-    verify_candidate(ROOT);assert source_proof()['verified_files']==143
+    verify_candidate(ROOT);assert source_proof()['verified_files']==170
 
 
 @pytest.mark.parametrize('raw,state',[('', 'MISSING'),('0','ZERO'),('-','DASH'),('N/A','NA_PRINTED'),('bad','MALFORMED_OR_UNIT_UNPROVEN')])
@@ -219,6 +219,72 @@ def test_ct_zero_dimensions_remain_explicitly_unmeasured(case):
     assert next(f for f in result['findings'] if f['field']=='hardware.MD (m)')['result']=='MATCH'
     assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings'] if f['field'].startswith('hardware.') and f['field'] not in ('hardware.MD (m)','hardware.Grade'))
     assert next(f for f in result['findings'] if f['field']=='hardware.ID (in)')['reported_state']=='ZERO'
+
+
+def test_sync_j16_measured_tieback_and_conflicting_lap():
+    op={'job_type':'TIE BACK LNR 4 1/2"','hardware':[
+        hardware('Previous Casing','1200','7',6.276),
+        hardware('Tie Back Liner Shoe','200-700','4.5',4),
+        hardware('Tie Back Liner Lap','200','4.5',4),
+        hardware('Previous Liner Shoe','700-1200','4.5',4),
+        hardware('Drill Pipes','200','3.5',2.764)]}
+    choices=request('well',op)['reference']['source_hardware_choices']
+    host=next(k for k,v in choices.items() if v['description']=='Previous Casing')
+    op['placement_config']={'job_type':op['job_type'],'target_row':'__manual__',
+        'manual_depth_m':700,'chart_excess_mode':'ignore','host_row':host}
+    before=deepcopy(op);reference=request('well',op)['reference']
+    assert reference['geometry']['status']=='INFORMATIONAL'
+    assert reference['geometry']['model']['kind']=='tieback'
+    assert op==before
+    bad=deepcopy(op);bad['hardware'][2]['MD (m)']='250'
+    refused=request('well',bad)['reference']['geometry']
+    assert refused['status']=='NOT_VERIFIABLE' and refused['source_input_error']
+
+
+@pytest.mark.parametrize('label',['Tie Back Liner Lap','Previous Tie Back Liner Lap'])
+@pytest.mark.parametrize('depth',[0,200])
+def test_sync_measured_lap_point_depth_and_printed_identity(tmp_path,label,depth):
+    op={'job_type':'TIE BACK LNR 4 1/2"','hardware':[hardware(label,str(depth),'4.5',4)]}
+    original=deepcopy(op);target=tmp_path/'measured-lap.docx'
+    request('render_well',op,docx=str(target))
+    result=compare_document(target,op)
+    md=next(f for f in result['findings'] if f['field']=='hardware.MD (m)')
+    assert md['result']=='MATCH' and md['hardware']==label
+    assert op==original
+    bad=deepcopy(op);bad['hardware'][0]['MD (m)']='-1'
+    with pytest.raises(ValueError):request('well',bad)
+
+
+@pytest.mark.parametrize('previous_top',[0,100])
+def test_sync_previous_tieback_measured_body_and_host_refusals(previous_top):
+    # Independent measured inputs aligned with target r18b_previous_state;
+    # original installed_geometry owns the receiving-string interpretation.
+    op={'job_type':'TIE BACK LNR 5"','hardware':[
+        hardware('Previous Casing','500','9.625',8.535),
+        hardware('Previous Liner Shoe','300-1000','7',6.094),
+        hardware('Previous Liner Shoe','700-1200','5',4.276),
+        hardware('Previous Tie Back Liner Lap',str(previous_top),'7',6.094),
+        hardware('Previous Tie Back Liner Shoe','300','7',6.094),
+        hardware('Tie Back Liner Lap','400','5',4.276),
+        hardware('Drill Pipes','400','3.5',2.764),
+        hardware('Tie Back Liner Shoe','700','5',4.276),
+        hardware('Open Hole Size','1000-1200','6',6)]}
+    choices=request('well',op)['reference']['source_hardware_choices']
+    host=next(k for k,v in choices.items() if v['description']=='Previous Liner Shoe')
+    op['placement_config']={'job_type':op['job_type'],'target_row':'__manual__',
+        'manual_depth_m':700,'chart_excess_mode':'ignore','host_row':host}
+    before=deepcopy(op);source=request('well',op);geometry=source['reference']['geometry']
+    assert geometry['status']=='INFORMATIONAL'
+    expected=([(0,previous_top,8.535)] if previous_top else [])+[(previous_top,300,6.094),(300,700,6.094)]
+    assert [(r['top_md'],r['bottom_md'],r['id_in']) for r in geometry['model']['enclosing_string']]==expected
+    assert 'installed_geometry.py:previous_tieback' in source['source_calls'] and op==before
+    for fault in ('missing-lap','crossed-lap','foreign-host'):
+        bad=deepcopy(op)
+        if fault=='missing-lap':bad['hardware'].pop(3)
+        elif fault=='crossed-lap':bad['hardware'][3]['MD (m)']='350'
+        else:bad['placement_config']['host_row']='fabricated'
+        refused=request('well',bad)['reference']['geometry']
+        assert refused['status']=='NOT_VERIFIABLE' and refused['source_input_error']
 
 
 def test_scalar_column_grid_must_be_proven():
@@ -272,7 +338,7 @@ def test_r2e_physical_masks_and_grid_remain_unverified(case,monkeypatch,mutation
 def test_r2e_original_target_host_and_lap_rejections(case,field,value):
     _,original,_=case;op=deepcopy(original)
     if field in ('host_row','tie_back_liner_lap_m'):
-        op['job_type']='TIE BACK LNR 7"';op['hardware']=[hardware('Tie Back','0-700','7',6),hardware('Previous Casing','800','9.625',8.535),hardware('Previous Liner','700-1200','7',6),hardware('Open Hole Size','800-1200','8.5',8.5)]
+        op['job_type']='TIE BACK LNR 7"';op['hardware']=[hardware('Tie Back Liner Shoe','0-700','7',6),hardware('Previous Casing','800','9.625',8.535),hardware('Previous Liner Shoe','700-1200','7',6),hardware('Open Hole Size','800-1200','8.5',8.5)]
         op.pop('placement_config');choices=request('well',{'job_type':op['job_type'],'hardware':op['hardware']})['reference']['source_hardware_choices']
         host=next(k for k,v in choices.items() if v['description']=='Previous Casing')
         op['placement_config']={'job_type':op['job_type'],'target_row':'__manual__','manual_depth_m':700,'chart_excess_mode':'ignore','host_row':host}
