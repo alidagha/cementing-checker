@@ -43,7 +43,7 @@ def test_actual_source_state_signature_and_independent_wording_oracles(case):
     assert 'Add TA-47 to Fresh Water and allow mixing for 10 min.' in text
     assert 'Add Synthetic Powder and allow mixing until the cement operation will finish.' in text
     assert 'NOTE 1: The Calculated Temperature is based on True Vertical Depth.' in ref['all_source_notes']
-    assert any('Surface Sample: Hardened Condition Observed After 8 Hours' in n for n in ref['all_source_notes'])
+    assert any('The Surface Sample Exhibited Hardening After 8 Hours' in n for n in ref['all_source_notes'])
     result=compare_document(p,op)
     assert result['status']=='PARTIAL_FINDINGS_ONLY' and result['findings']
     assert any(f['result']=='MATCH' and f['field']=='procedure' for f in result['findings'])
@@ -83,21 +83,38 @@ def test_untrusted_procedure_mutations_never_false_match(case,monkeypatch,mutati
 @pytest.mark.parametrize('mutation',['duplicate','omit','renumber','tank','water','hours','cross-section','break-group'])
 def test_note_identity_order_and_source_group_negatives(case,monkeypatch,mutation):
     p,op,source=case;monkeypatch.setattr('c09_procedure.request',lambda *a:source)
-    d=Document(p);para=next(p for p in d.paragraphs if 'Mix above Additives in' in p.text)
+    original=p.read_bytes();inputs=deepcopy(op);d=Document(p);before=d._element.xml
+    matches=[q for q in d.paragraphs if 'Mix above Additives in' in q.text]
+    assert len(matches)==1;para=matches[0]
     if mutation=='duplicate':para._p.addnext(deepcopy(para._p))
     elif mutation=='omit':para._p.getparent().remove(para._p)
-    elif mutation=='renumber':para.text=para.text.replace('NOTE 5:','NOTE 55:')
+    elif mutation=='renumber':
+        label,body=para.text.split(':',1);assert label.startswith('NOTE ')
+        para.text='NOTE '+str(int(label.removeprefix('NOTE '))+50)+':'+body
     elif mutation=='tank':para.text=para.text.replace('Mud Reserve Tanks','Cement Unit Tanks')
     elif mutation=='water':para.text=para.text.replace(' bbl','0 bbl',1)
     elif mutation=='hours':
-        para=next(p for p in d.paragraphs if 'Surface Sample:' in p.text);para.text=para.text.replace('8 Hours','80 Hours')
+        wording='The Surface Sample Exhibited Hardening After 8 Hours'
+        matches=[q for q in d.paragraphs if q.text.startswith('NOTE ') and q.text.endswith(wording)]
+        assert len(matches)==1;para=matches[0];expected_note=para.text
+        assert op['preparation']['Main']['surface_hardened_hours']==8
+        assert sum(r['raw_text']==expected_note for r in source['reference']['expected_note_records'])==1
+        para.text=expected_note.removesuffix(wording)+wording.replace('8 Hours','80 Hours')
+        changed_note=para.text;assert changed_note!=expected_note and changed_note.endswith('After 80 Hours')
     elif mutation=='cross-section':
         proc=next(p for p in d.paragraphs if p.text.endswith('Cementing Procedure'));proc._p.addnext(deepcopy(para._p));para._p.getparent().remove(para._p)
     else:
         para.insert_paragraph_before('Unrelated unproved paragraph')
+    assert d._element.xml!=before
     target=p.parent/('note-'+mutation+'.docx');d.save(target);r=compare_document(target,op)
     assert not any(f['field']=='ordered_notes.sequence' and f['result']=='MATCH' for f in r['findings'])
     assert any(f['result'] in ('DISCREPANCY','NOT_VERIFIABLE') for f in r['findings'])
+    if mutation=='hours':
+        actual=[x for x in r['records'] if x['raw_text']==changed_note and x['note'] is not None]
+        wrong=[f for f in r['findings'] if f['field']=='ordered_notes' and f['raw_reported_text']==changed_note and f['source_wording']==expected_note]
+        assert len(actual)==len(wrong)==1
+        assert wrong[0]['result']=='DISCREPANCY' and wrong[0]['locator']==actual[0]['locator']
+    assert p.read_bytes()==original and op==inputs
 
 
 @pytest.mark.parametrize('bad',['missing','duplicate-role','negative','nan','tank','lab','ct','squeeze-incomplete','preflush','spacer'])
@@ -206,7 +223,7 @@ def test_r2f_special_fluid_blocks_all_unadmitted_stage_credit(case,fluid):
     p,op,_=case;op=deepcopy(op);op['program']['fluids'][fluid]={'volume':5,'density':70,'pump_rate':2}
     r=compare_document(p,op);a=r['availability']
     assert r['status']=='NOT_VERIFIABLE' and not a['source_reference_admitted']
-    assert a['source_sha']=='60dffefb8c941ad90cb7caba0992126a35803717'
+    assert a['source_sha']=='f25267d139d7ff5dd518280bfe8db2bbde4fe39e'
     assert {s['stage'] for s in a['stages']}=={'procedure','ordered_notes'}
     assert all(s['state']=='SOURCE_BLOCKED' and not s['sequence_complete'] and s['physical_findings']==0 for s in a['stages'])
     assert {(s['stage'],s['fluid']) for s in a['role_stages']}=={(stage,role) for stage in ('procedure','ordered_notes') for role in op['program']['fluids']}
@@ -301,7 +318,10 @@ def test_r2f_factorized_matrix_covers_original_jobs_roles_and_stage_boundaries()
             name=n.targets[0].id
             if name=='CT_JOB':values[name]=ast.literal_eval(n.value)
             if name=='JOB_TYPES':values[name]=[v.value if isinstance(v,ast.Constant) else values[v.id] for v in n.value.elts]
-    assert [j['job_type'] for j in d['jobs']]==values['JOB_TYPES'] and [j['id'] for j in d['jobs']]==[f'J{i:02}' for i in range(1,16)]
+    # This immutable R2F matrix describes the old pin; current J16 coverage is
+    # explicitly tracked without inherited credit in the migrated ledger.
+    assert [j['job_type'] for j in d['jobs']]==values['JOB_TYPES'][:15] and [j['id'] for j in d['jobs']]==[f'J{i:02}' for i in range(1,16)]
+    assert values['JOB_TYPES'][15:]==['TIE BACK LNR 4 1/2"']
     assert [r['fluid'] for r in d['roles']]==['Diesel','Pre Flush','Spacer','Spacer Ahead','Scavenger','Main','Lead','Lead #1','Lead #2','Tail','Spacer Behind','Displacement Fluid']
     assert {s['stage'] for s in d['stages']}=={'summary','procedure','ordered_notes'}
     assert len({(j['job_type'],r['fluid'],s['stage']) for j in d['jobs'] for r in d['roles'] for s in d['stages']})==540

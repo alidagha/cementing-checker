@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parent
 SNAPSHOT = ROOT / 'snapshot'
 sys.path.insert(0, str(ROOT / 'c02'))
-from c02_engine import SOURCE_SHA, read_json, verify_source, source_origin
+from c02_engine import SOURCE_SHA, read_json, verify_source, source_origin, ProjectionIsolation
 
 
 def request(action, operator, **kwargs):
@@ -66,6 +66,8 @@ def fluid_reference(operator):
         raise ValueError('Source applicability rejected an explicitly active fluid')
     reference = {'fluids': state['fluid_data'], 'order': list(state['fluid_data']),
         'total_pump_time_min': state['total_pump_time_min'], 'spacer': None}
+    projected = report._word_quantity_context({'fluids_train': list(state['fluid_data'].values())})['fluids_train']
+    reference['word_fluids'] = dict(zip(reference['order'], projected, strict=True))
     if 'standalone_spacer' in operator:
         if 'Spacer' not in fluids:
             raise ValueError('No inactive Spacer formulation inputs')
@@ -138,7 +140,10 @@ def well_reference(operator):
         if row['Description'] not in db.HARDWARE_DESCRIPTIONS and not (job == db.CT_JOB and row['Description'] == 'CT'):
             raise ValueError('Unknown source Hardware description')
         if row['Description'] != 'CT':
-            installed.md_bounds(row['MD (m)'])
+            if row['Description'] in ('Tie Back Liner Lap','Previous Tie Back Liner Lap'):
+                installed.point_depth(row['MD (m)'],row['Description'])
+            else:
+                installed.md_bounds(row['MD (m)'])
             if row.get('Size (in)') is not None:
                 installed.positive_size(row['Size (in)'])
         for value in row.values():
@@ -462,17 +467,23 @@ def run(payload):
     sys.path.insert(0, str(SNAPSHOT))
     calls = set(); origins_cache={}
     before_input = json.dumps(payload['operator'], sort_keys=True, allow_nan=False)
+    previous_trace = sys.gettrace()
+    guard = getattr(previous_trace, '_projection_guard', None) or ProjectionIsolation()
 
     def trace(frame, event, arg):
         name = frame.f_code.co_filename
         if name not in origins_cache:origins_cache[name]=source_origin(name)
         inside=origins_cache[name] is not None
+        if inside or (event == 'call' and frame.f_code.co_name == '_word_fluid_rows'):
+            guard.check(frame,event)
         if event == 'call' and inside:
-            if 'session_state' in frame.f_code.co_names:
-                raise RuntimeError('Live Streamlit state prohibited: ' + frame.f_code.co_name)
             calls.add(Path(name).name + ':' + frame.f_code.co_name)
         return trace if inside else None
 
+    trace._projection_guard = guard
+    trace_frame = sys._getframe()
+    previous_opcodes = trace_frame.f_trace_opcodes
+    trace_frame.f_trace_opcodes = True
     sys.settrace(trace)
     try:
         if payload['action'] not in ('fluids', 'render_fluids', 'well', 'render_well', 'lab', 'render_lab'):
@@ -507,7 +518,10 @@ def run(payload):
             'source_module_sha256': origins,
             'operator_input_sha256': hashlib.sha256(before_input.encode()).hexdigest()}
     finally:
-        sys.settrace(None)
+        active = sys.gettrace() is trace
+        trace_frame.f_trace_opcodes = previous_opcodes
+        sys.settrace(previous_trace)
+        guard.finish(active)
 
 
 def install_audit():

@@ -34,9 +34,11 @@ python -B tools/ci.py run --shard C
 python -B tools/ci.py certify
 ```
 
-The fresh runtime must be outside this checkout and all Git worktrees. Provision reads `checker_engine/60dffefb8c941ad90cb7caba0992126a35803717.tar.gz` locally and verifies all 143 SHA256/Git-blob identities against the unchanged lock, including the template. There is no remote fallback. The versioned archive retains every locked upstream resource; its upstream tests are not Checker discovery inputs. Only the private runtime contains the expanded `snapshot/` and generated synthetic fixtures; the archive is not duplicated there. See [local engine packaging](docs/architecture/local-engine-bundle.md). R1 provides standalone source availability, not a complete offline Python distribution, Golden UAT, secure-delivery certification or final release.
+The fresh runtime must be outside this checkout and all Git worktrees. Provision reads `checker_engine/f25267d139d7ff5dd518280bfe8db2bbde4fe39e.tar.gz` locally and verifies all 170 SHA256/Git-blob identities against the approved migrated lock, including the template. There is no remote fallback. The versioned archive retains every locked upstream resource; its upstream tests are not Checker discovery inputs. Only the private runtime contains the expanded `snapshot/` and generated synthetic fixtures; the archive is not duplicated there. See [local engine packaging](docs/architecture/local-engine-bundle.md). R1 provides standalone source availability, not a complete offline Python distribution, Golden UAT, secure-delivery certification or final release.
 
 `--seed` generates new structural equivalents needed by unchanged tests. Files historically named `red-baseline.json` or `c03-baseline.json` are fresh runtime controls here, never evidence of a historical RED. Accepted historical files remain private and unchanged. No sanitized replacement or byte identity of original customer DOCX is asserted. The only packaged DOCX is the exact locked template inside the verified source archive.
+
+The R2-SYNC authority is exact App commit `f25267d139d7ff5dd518280bfe8db2bbde4fe39e`; J16 is `TIE BACK LNR 4 1/2"`. The four Arial font binaries are omitted. Bounded Checker projections do not need them; full native App graphics/export and authentic Golden remain deferred. Current migration and isolation details are in the architecture note linked above. Historical coverage documents retain their original source-bound evidence; they do not certify the new pin.
 
 ## Selected-DV example
 
@@ -50,7 +52,7 @@ The synthetic control proposes Main DV 10 bbl: preparation water displays 44.2 b
 
 Unsupported roles, conflicting/duplicate notes, unproved fields and malformed data fail closed or remain unverified. `Solution` is not pure Mix Water. Dead Volume is not a measured tank heel or physical minimum. No new mandatory fluid exists.
 
-Not certified: authentic 15-job Golden UAT, complete Formula/Procedure/Lab parity, native Word verification, full App regression or production readiness. Existing implemented-scope CI and bounded browser controls do not certify an entire engineering program.
+Not certified: authentic 16-job Golden UAT, complete Formula/Procedure/Lab parity, native Word verification, full App regression or production readiness. Existing implemented-scope CI and bounded browser controls do not certify an entire engineering program.
 
 PRs to `main` run Fast Gate, complete native A/B/C shards and the required `regression` evidence gate. A push to `main` runs Fast Gate plus the fast-only required status; full A/B/C is intentionally skipped. Verify each candidate's exact-head evidence rather than treating historical CI as a fresh PASS.
 
@@ -90,7 +92,7 @@ Current work follows v5.4 rev1 and the [governance references](docs/governance/a
 
 The owner-authorized G01 feature branch adds independent partial comparisons without changing accepted C01R–C04 bytes. In a provisioned private runtime, use `python -B c05_fluids.py operator.json input.docx`; see [C05 inputs, mappings and exclusions](docs/specifications/c05.md). These findings do not certify an entire program. GitHub Actions, with complete native A/B/C discovery and final `regression`, is the current implemented-scope regression authority.
 
-For unique Hardware/temperature claims and informational source geometry, use `python -B c06_well.py operator.json input.docx`; [C06](docs/specifications/c06.md) defines its independent inputs and 15-job source-support matrix. Geometry never substitutes for Client Requested Volume.
+For unique Hardware/temperature claims and informational source geometry, use `python -B c06_well.py operator.json input.docx`; [C06](docs/specifications/c06.md) defines its independent inputs and source-support matrix, extended to J16 by R2-SYNC. Geometry never substitutes for Client Requested Volume.
 
 For independent measured Lab/Rheology data and automatic source recipe masses, use `python -B c07_lab.py operator.json input.docx`; [C07](docs/specifications/c07.md) distinguishes observations, source-derived values, reference confirmation and unsupported fields. Recipe calculations never predict measured laboratory outcomes.
 
@@ -107,7 +109,7 @@ edits or whole-program approval.
 
 ## G03 production-DOCX admission
 
-[The admission contract](docs/uat/G03-admission-contract.md), [15-job inventory](docs/uat/job-manifest.json)
+[The admission contract](docs/uat/G03-admission-contract.md), [J01–J16 inventory](docs/uat/job-manifest.json)
 and [X01–X22 matrix](docs/uat/cross-case-matrix.json) separate component regression,
 source generation and Golden UAT. In a provisioned private runtime,
 `python -B golden_admission.py reference.json` attempts the unchanged full App export

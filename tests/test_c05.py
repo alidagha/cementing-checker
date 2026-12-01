@@ -157,7 +157,15 @@ def test_symlink_escape_and_no_network_calculations(case):
     with pytest.raises(ValueError,match='without symlinks'):
         request('render_fluids',op,docx=str(path.parent/'../escape.docx'))
     from tools.ci import source_proof
-    assert source_proof()['verified_files'] == 143
+    assert source_proof()['verified_files'] == 170
+
+
+def test_sync_strict_short_duration_never_creates_a_document(tmp_path):
+    op={'job_type':'CMT PLUG','fluids':{'Main':{'volume':.01,'density':118,'pump_rate':2}}}
+    before=deepcopy(op);destination=tmp_path/'refused.docx'
+    with pytest.raises(ValueError,match='state-isolation violation'):
+        request('render_fluids',op,docx=str(destination))
+    assert op==before and not destination.exists()
 
 
 def test_source_child_network_and_write_guards():

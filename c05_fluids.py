@@ -29,7 +29,7 @@ def compare_document(docx, operator):
     headers = [r for r in candidates if [norm(c['raw_text']) for c in r] == [norm(x) for x in FLUID_HEADERS]]
     valid = candidates if len(headers) == 1 else []
     seen = []
-    for name, values in ref['fluids'].items():
+    for name, values in ref['word_fluids'].items():
         matches = [r for r in valid if len(r) == 7 and r[0]['raw_text'] == name]
         row = matches[0] if len(matches) == 1 and all(c['association'] == name and c['association_state'] == 'EXPLICIT' for c in matches[0]) else None
         if row:
@@ -37,8 +37,8 @@ def compare_document(docx, operator):
         for col, key in ((1, 'material_name'), (2, 'density'), (3, 'volume'), (4, 'pump_rate'), (5, 'duration_str'), (6, 'cumul_time_str')):
             numeric = key == 'volume'
             record = row[col] if row and norm(row[col]['column_label'] or '') == norm(FLUID_HEADERS[col]) else None
-            f = finding(record, 'fluid.' + key, values[key], values[key], '',
-                'project_state.refresh_fluids / engineering_tools.format_to_hr_mm', numeric=numeric)
+            f = finding(record, 'fluid.' + key, values[key], ref['fluids'][name][key], '',
+                'project_state.refresh_fluids / phase_10_procedure._word_quantity_context', numeric=numeric)
             f.update(fluid=name, unit={'density': 'lb/ft3', 'volume': 'bbl', 'pump_rate': 'bbl/min', 'duration_str': 'hr:mn', 'cumul_time_str': 'hr:mn'}.get(key, 'text'))
             findings.append(f)
     printed = [r[0]['raw_text'] for r in valid if len(r) == 7 and r[0]['raw_text'] in FLUIDS]

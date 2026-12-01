@@ -36,9 +36,9 @@ def case():
 def test_fifteen_canonical_cases_match_locked_source_and_no_golden():
     sys.path.insert(0,str(ROOT/'snapshot'))
     import materials_db
-    assert list(JOBS)==materials_db.JOB_TYPES and len(set(JOBS))==15
+    assert list(JOBS)==materials_db.JOB_TYPES and len(set(JOBS))==16
     rows=[case_record(job) for job in JOBS]
-    assert [r['case_id'] for r in rows]==[f'J{i:02}' for i in range(1,16)]
+    assert [r['case_id'] for r in rows]==[f'J{i:02}' for i in range(1,17)]
     assert all(r['golden_pass_allowed'] is False and r['acceptance_A_H']['F']=='NOT_RUN' and r['acceptance_A_H']['G']=='NOT_RUN' for r in rows)
     manifest=json.loads((ROOT/'docs/uat/job-manifest.json').read_text())
     assert [r['job_type'] for r in manifest['jobs']]==list(JOBS)
@@ -105,6 +105,6 @@ def test_real_default_export_gate_blocks_without_lab_data_and_review():
     r=generate(reference)
     assert r['status']=='GENERATION_BLOCKED' and r['source_document_sha256'] is None
     assert r['last_stage']=='build_master_context' and 'phase_10_procedure.py:build_master_context' in r['pipeline_calls']
-    assert 'Phase VII' in r['private_gate_details'] and r['source_files_verified']==143
+    assert 'Phase VII' in r['private_gate_details'] and r['source_files_verified']==170
     assert 'well_report.py:postprocess_well_report' not in r['pipeline_calls']
     assert public_metadata(r)['hosted_golden_uat']=='NOT_RUN_HOSTED'

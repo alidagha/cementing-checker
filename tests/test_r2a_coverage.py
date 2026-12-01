@@ -11,10 +11,10 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-JOBS = ['CSG 30"', 'CSG 24"', 'CSG 20"', 'CSG 18 5/8"', 'CSG 13 3/8"', 'CSG 9 5/8"', 'CSG 7"', 'LNR 7"', 'LNR 5"', 'LNR 4 1/2"', 'CMT PLUG', 'CMT PLUG WITH CT', 'CMT SQUEEZE', 'TIE BACK LNR 7"', 'TIE BACK LNR 5"']
-JIDS = [f'J{i:02}' for i in range(1, 16)]
+JOBS = ['CSG 30"', 'CSG 24"', 'CSG 20"', 'CSG 18 5/8"', 'CSG 13 3/8"', 'CSG 9 5/8"', 'CSG 7"', 'LNR 7"', 'LNR 5"', 'LNR 4 1/2"', 'CMT PLUG', 'CMT PLUG WITH CT', 'CMT SQUEEZE', 'TIE BACK LNR 7"', 'TIE BACK LNR 5"', 'TIE BACK LNR 4 1/2"']
+JIDS = [f'J{i:02}' for i in range(1, 17)]
 XIDS = [f'X{i:02}' for i in range(1, 23)]
-PIN = '60dffefb8c941ad90cb7caba0992126a35803717'
+PIN = 'f25267d139d7ff5dd518280bfe8db2bbde4fe39e'
 TEMPLATE = 'a1128b0e9352e1dd7c8768eecc9335c50858356cee80ed33c0ec275e26c4d08b'
 
 
@@ -33,7 +33,7 @@ def validate(d, check_files=False):
     b = d['baseline']
     assert b['source_commit'] == PIN and b['template_sha256'] == TEMPLATE
     assert b['template_blob'] == '1d77ebb7140e1bf0fa3d7cbd092f215290a187c0'
-    assert (b['source_files'], b['accepted_files'], b['dependency_pins']) == (143, 11, 51)
+    assert (b['source_files'], b['accepted_files'], b['dependency_pins']) == (170, 11, 51)
     cs = d['claims']; ids = [c['claim_id'] for c in cs]; unique(ids); ids = set(ids)
     for j in d['jobs']:
         assert j['golden_status'] == 'NOT_RUN'
@@ -121,7 +121,7 @@ def test_inventory_identities_references_and_credit():
     assert [j['job_type'] for j in canonical['jobs']] == JOBS
     source = ast.parse((ROOT / 'snapshot/materials_db.py').read_text())
     assignment = next(n for n in source.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'JOB_TYPES' for t in n.targets))
-    assert len(assignment.value.elts) == 15
+    assert len(assignment.value.elts) == 16
 
 
 @pytest.mark.parametrize('mutation', ['missing_job', 'duplicate_job', 'missing_case', 'duplicate_case', 'missing_cell', 'duplicate_claim', 'bad_reference', 'bad_crosscase', 'bad_pin', 'bad_template', 'unproved_verified', 'golden', 'no_reason', 'no_exclusion_reason', 'false_numerator', 'physical', 'stale_count'])

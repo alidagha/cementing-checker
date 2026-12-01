@@ -127,7 +127,7 @@ def test_only_supplied_compatible_sections_execute_and_original_statuses_remain(
 
 
 def test_runtime_and_source_catalog_and_app_initial_state(monkeypatch):
-    cat=g.catalog();assert len(cat['jobs'])==15 and cat['cement_names']
+    cat=g.catalog();assert len(cat['jobs'])==16 and cat['cement_names']
     assert 'Main' in cat['eligible']['CSG 20"']['WBM']
     monkeypatch.setenv('STREAMLIT_BROWSER_GATHER_USAGE_STATS','false')
     from streamlit.testing.v1 import AppTest
@@ -706,19 +706,44 @@ def test_c09_failure_preserves_other_adapters_and_safe_coverage(procedure_contro
 def test_c09_physical_note_conflict_and_visibility_keep_safe_message(procedure_control, mutation):
     original, inputs, _ = procedure_control; session = g.PrivateSession()
     path = session.store('source.docx', original); document = Document(path)
-    para = next(p for p in document.paragraphs if 'Surface Sample:' in p.text)
-    if mutation == 'hours': para.text = para.text.replace('8 Hours', '80 Hours')
-    else: para.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
-    changed = session.folder/'mutated.docx'; document.save(changed)
-    path = session.store('independent.docx', changed.read_bytes()); result = session.check(path, deepcopy(inputs))
+    before=document._element.xml;original_inputs=deepcopy(inputs)
+    wording='The Surface Sample Exhibited Hardening After 8 Hours'
+    matches=[p for p in document.paragraphs if p.text.startswith('NOTE ') and p.text.endswith(wording)]
+    assert len(matches)==1;para=matches[0];expected_note=para.text
+    assert inputs['procedure']['preparation']['Main']['surface_hardened_hours']==8
     if mutation == 'hours':
-        assert any(f['result'] == 'DISCREPANCY' and f['locator'] for f in result['results']['C09']['findings'])
+        para.text=expected_note.removesuffix(wording)+wording.replace('8 Hours','80 Hours')
+        changed_note=para.text;assert changed_note!=expected_note and changed_note.endswith('After 80 Hours')
+    else:
+        runs=[r for r in para.runs if wording in r.text];assert len(runs)==1
+        runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+        assert runs[0].text and runs[0]._r.xpath('./w:rPr/w:vanish')
+    assert document._element.xml!=before
+    changed = session.folder/'mutated.docx'; document.save(changed)
+    retained=Document(changed);physical=[p for p in retained.paragraphs if p.text==(changed_note if mutation=='hours' else expected_note)]
+    assert len(physical)==1
+    if mutation=='hidden':assert any(r.text and r._r.xpath('./w:rPr/w:vanish') for r in physical[0].runs)
+    path = session.store('independent.docx', changed.read_bytes());untrusted=path.read_bytes()
+    result = session.check(path, deepcopy(inputs))
+    if mutation == 'hours':
+        from checker_parser import parse_docx
+        actual=[r for r in parse_docx(path)['records'] if r['raw_text']==changed_note and r['note'] is not None]
+        findings=result['results']['C09']['findings']
+        wrong=[f for f in findings if f['field']=='ordered_notes' and f['raw_reported_text']==changed_note and f['source_wording']==expected_note]
+        assert len(actual)==len(wrong)==1
+        assert wrong[0]['result']=='DISCREPANCY' and wrong[0]['locator']==actual[0]['locator']
+        assert not any(f['field']=='ordered_notes.sequence' and f['result']=='MATCH' for f in findings)
+        assert wording not in result['message']
         assert 'manual review' in result['message'] and 'No discrepancies detected' not in result['message']
-        assert 'Observed After 8 Hours' not in result['message']
     else:
         assert 'C09' not in result['completed_adapters'] and 'NOT_VERIFIABLE' in result['availability']['C09']
+        assert result['results']['C09']['status']=='NOT_VERIFIABLE'
+        assert all(f['result']=='NOT_VERIFIABLE' for f in result['results']['C09']['findings'])
+        assert 'unverified' in result['message'].casefold() and 'manual-review' in result['message']
+    assert 'This is a partial check.' in result['message']
     assert result['docx_written'] is result['word_modified'] is False
     assert session.folder.joinpath(sha256(original).hexdigest() + '.docx').read_bytes() == original
+    assert path.read_bytes()==untrusted and inputs==original_inputs
 
 
 def test_c09_two_source_slurries_keep_distinct_tops_tanks_and_observations(procedure_control, procedure_catalog):
@@ -1100,6 +1125,8 @@ def test_r2d_main_and_lead_independent_observations_and_recipes(r2d_lab_control)
 def test_r2d_spacer_sample_requires_current_c05_identity(r2d_lab_control, monkeypatch):
     from engineering_source import request
     _,original,_=r2d_lab_control;lab=deepcopy(original);lab['active_fluids'].append('Spacer')
+    # Target-source hydraulic Lab applicability; shallow casing prints no Spacer rheology.
+    lab['job_type']=lab['cement_operator']['job_type']='CSG 7"'
     lab['cement_operator']['active_fluids'].append('Spacer')
     lab['measurements']['Spacer']={'rheology':{'bhct_down':deepcopy(lab['measurements']['Main']['rheology']['bhct_down'])}}
     fop={'job_type':lab['job_type'],'mud_type':'WBM','fluids':{'Main':{'volume':50,'density':104,'pump_rate':2},

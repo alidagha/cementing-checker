@@ -577,8 +577,8 @@ def test_w2_cache_after_inventory_keeps_exact_source_and_manifest(tmp_path,monke
     files=w.source_files(checkout)
     assert len(files)==98
     assert hashlib.sha256(''.join(n+'\n' for n in sorted(files)).encode()).hexdigest()==(
-        '162bdab6ba676a16e561806137b701d424fd496398d19af394dc402dde6b6941')
-    clean=tmp_path/'clean';assert provision.create(clean)['verified_source_files']==143
+        'e859a73f0a048965b29be234bfece685663aa05794ca7de1561299e17681e024')
+    clean=tmp_path/'clean';assert provision.create(clean)['verified_source_files']==170
     template=tmp_path/'empty-template';template.mkdir()
     subprocess.run(['git','init','-q','--template='+str(template),
                     '--initial-branch=fixture',str(checkout)],check=True)
@@ -592,7 +592,7 @@ def test_w2_cache_after_inventory_keeps_exact_source_and_manifest(tmp_path,monke
         (folder/'v/cache/nodeids').write_text('[]')
     assert folder.is_dir() and any(folder.rglob('*'))
     assert w.source_files(checkout)==files  # Cache appeared after inventory.
-    cached=tmp_path/'cached';assert provision.create(cached)['verified_source_files']==143
+    cached=tmp_path/'cached';assert provision.create(cached)['verified_source_files']==170
     assert (cached/'evidence/snapshot.sha256').read_bytes()==(clean/'evidence/snapshot.sha256').read_bytes()
     for name in files:
         if not name.startswith('checker_engine/'):
@@ -601,7 +601,7 @@ def test_w2_cache_after_inventory_keeps_exact_source_and_manifest(tmp_path,monke
     assert not any(p.name in provision.CACHE_DIRECTORIES for p in cached.rglob('*'))
     assert not (cached/'.git').exists()
     assert folder.exists()  # Never clean up the candidate to force success.
-    assert ci.source_proof(cached)['verified_files']==143
+    assert ci.source_proof(cached)['verified_files']==170
 
 
 @pytest.mark.parametrize('unsafe',['.runtime/private','user document.docx','extra.py',
@@ -649,7 +649,7 @@ def test_w2_source_proof_portable_membership_and_integrity_negatives(tmp_path,mo
     copy_public_candidate(checkout);add_actual_source_bundle(checkout)
     monkeypatch.setattr(provision,'ROOT',checkout)
     runtime=tmp_path/'runtime';provision.create(runtime)
-    assert ci.source_proof(runtime)['verified_files']==143
+    assert ci.source_proof(runtime)['verified_files']==170
     snapshot=runtime/'snapshot';native_rglob=Path.rglob
     class WindowsRelativeFile:
         def __init__(self,path):self.path=path
@@ -662,7 +662,7 @@ def test_w2_source_proof_portable_membership_and_integrity_negatives(tmp_path,mo
     assert str(PureWindowsPath(nested))!=nested and PureWindowsPath(nested).as_posix()==nested
     with monkeypatch.context() as model:
         model.setattr(Path,'rglob',windows_relative_names)
-        assert ci.source_proof(runtime)['verified_files']==143
+        assert ci.source_proof(runtime)['verified_files']==170
     # Independent mutations retain membership, manifest, SHA, blob and alias checks.
     lock_path=runtime/'upstream.lock.json';lock_raw=lock_path.read_bytes()
     for kind in ('missing','extra','bytes','manifest','blob','symlink'):
@@ -686,7 +686,7 @@ def test_w2_source_proof_portable_membership_and_integrity_negatives(tmp_path,mo
         elif kind=='extra':extra.unlink()
         elif kind=='bytes':path.write_bytes(raw)
         manifest.write_bytes(manifest_raw);lock_path.write_bytes(lock_raw)
-        assert ci.source_proof(runtime)['verified_files']==143
+        assert ci.source_proof(runtime)['verified_files']==170
 
 
 @pytest.mark.parametrize('failure',['exit','timeout'])
@@ -707,3 +707,82 @@ def test_w2_failed_subprocess_exposes_private_bounded_diagnostic(tmp_path,failur
     assert secret.encode() in logs[0].read_bytes() and logs[0].stat().st_size<66000
     result=w.run_checked([sys.executable,'-B','-c','pass'],'SOURCE_SEED_FAILED',cwd=tmp_path)
     assert result.returncode==0 and list(tmp_path.glob('setup-diagnostic-*.log'))==logs
+
+
+@pytest.mark.parametrize('mode',['valid','invalid','unrelated','wrong-code','wrong-path','dynamic-code','wrong-pin',
+                                'opcode-disabled','caught-violation','nested'])
+def test_sync_projection_guard_prevents_state_access_in_real_worker(tmp_path,mode):
+    """Exact source code, independent access tripwire, no production state substitute."""
+    import subprocess,sys
+    script=r'''
+import sys,types
+import engineering_source
+from test_c02 import operator
+import c02_engine as engine
+engine.reference(operator())
+import phase_10_procedure as report
+class Tripwire:
+    accesses=0
+    @property
+    def session_state(self):
+        self.accesses+=1
+        raise AssertionError('Actual live state access reached')
+tripwire=Tripwire(); report.st=tripwire
+guard=engine.ProjectionIsolation()
+mode=sys.argv[1]
+if mode=='wrong-pin':engine.SOURCE_SHA='0'*40
+if mode=='wrong-code':
+    report._word_fluid_rows.__code__=report._word_fluid_rows.__code__.replace(co_firstlineno=1)
+if mode=='wrong-path':
+    report._word_fluid_rows.__code__=report._word_fluid_rows.__code__.replace(co_filename='unverified-source.py')
+if mode=='dynamic-code':
+    namespace={}
+    exec(compile("def _word_fluid_rows(rows): return getattr(st, 'session_state')",report.__file__,'exec'),namespace)
+    report._word_fluid_rows=types.FunctionType(namespace['_word_fluid_rows'].__code__,report.__dict__)
+def trace(frame,event,arg):
+    inside=engine.source_origin(frame.f_code.co_filename) is not None
+    if inside or (event=='call' and frame.f_code.co_name=='_word_fluid_rows'):
+        guard.check(frame,event)
+        if mode=='opcode-disabled' and event=='call':frame.f_trace_opcodes=False
+    return trace if inside else None
+trace._projection_guard=guard
+previous=sys.gettrace();trace_frame=sys._getframe();previous_opcodes=trace_frame.f_trace_opcodes
+trace_frame.f_trace_opcodes=True
+sys.settrace(trace);refused=False;result=None
+try:
+    if mode=='nested':
+        engine.reference(operator())
+        assert sys.gettrace() is trace
+    if mode=='unrelated':report.synchronize_report_texts()
+    else:
+        rows=[{'name':'independent','duration_min':.01 if mode in ('invalid','caught-violation') else 1,
+               'cumul_time_min':.01 if mode in ('invalid','caught-violation') else 1}]
+        try:result=report._word_fluid_rows(rows)
+        except RuntimeError:
+            refused=True
+            if mode=='caught-violation':result=report._word_fluid_rows([])
+except RuntimeError:refused=True
+finally:
+    active=sys.gettrace() is trace
+    trace_frame.f_trace_opcodes=previous_opcodes
+    sys.settrace(previous)
+    try:guard.finish(active)
+    except RuntimeError:refused=True
+assert sys.gettrace() is previous
+assert tripwire.accesses==0
+assert refused==(mode not in ('valid','nested'))
+if not refused:assert result[0]['duration_str']=='00:01'
+print('STATE_GUARD_CONTROL_PASS')
+'''
+    result=subprocess.run([sys.executable,'-B','-c',script,mode],cwd=Path(__file__).resolve().parents[1],
+                          capture_output=True,text=True,timeout=60)
+    (tmp_path/'worker.stdout').write_text(result.stdout)
+    (tmp_path/'worker.stderr').write_text(result.stderr)
+    assert result.returncode==0,result.stderr[-1500:]
+    assert result.stdout.strip()=='STATE_GUARD_CONTROL_PASS'
+    if mode=='invalid':
+        unsafe=script.replace('guard.check(frame,event)','None  # deliberately disabled in private mutation control')
+        mutation=subprocess.run([sys.executable,'-B','-c',unsafe,mode],
+            cwd=Path(__file__).resolve().parents[1],capture_output=True,text=True,timeout=60)
+        (tmp_path/'unsafe-control.stderr').write_text(mutation.stderr)
+        assert mutation.returncode!=0 and 'Actual live state access reached' in mutation.stderr

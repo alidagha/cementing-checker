@@ -244,7 +244,7 @@ def main():
             for s in 'ABC':
                 bundles[s],manifests[s]=read_bundle(evidence/(prefix+s),s,identity)
                 source=bundles[s]['source.json'];environment=bundles[s]['environment.json']
-                if source['source_lock']!=identity['source_lock'] or source['manifest']!=identity['snapshot_manifest'] or source['upstream_commit']!=identity['upstream_commit'] or source['verified_files']!=143:
+                if source['source_lock']!=identity['source_lock'] or source['manifest']!=identity['snapshot_manifest'] or source['upstream_commit']!=identity['upstream_commit'] or source['verified_files']!=170:
                     raise ValueError('Source verification evidence mismatch')
                 if environment!={'python':identity['python'],'requirements':identity['requirements'],'packages':pinned_packages()}:
                     raise ValueError('Environment evidence mismatch')
