@@ -41463,8 +41463,8 @@
         "origin": "checker",
         "path": "c08_summary.py",
         "symbol": "compare_document",
-        "line": 71,
-        "sha256": "ef9563ac66e0a8b599bc1af0553306e2ef293134f408b66c43c54b84ef018079",
+        "line": 99,
+        "sha256": "6ce7fb0753e35def43d32dc33b36af1c63aae58cd09de9d7583cfc2fc7c87e09",
         "field": "executive_summary"
       },
       "reference": {
@@ -41486,11 +41486,14 @@
       },
       "ambiguity_or_exclusion_reason": "Duplicates, split/merged/hidden/dynamic cells, missing independent inputs or unproved role association withhold comparison.",
       "claim_evaluation": "NOT_RUN",
-      "evidence_maturity": "PARTIAL",
+      "evidence_maturity": "COMPONENT_VERIFIED",
       "component_tests": [
-        "tests/test_c08.py::test_original_generator_real_session_and_hand_checked_oracle"
+        "tests/test_c08.py::test_original_generator_real_session_and_hand_checked_oracle",
+        "tests/test_c08.py::test_b1_crossed_reference_never_admits_summary",
+        "tests/test_c08.py::test_b1_source_paragraphs_preserve_whole_claim_and_wrong_depth",
+        "tests/test_c08.py::test_b1_paragraph_spans_require_complete_literal_boundaries"
       ],
-      "evidence_scope": "HISTORICAL_COMPONENT_ONLY; run 41659767144/head89e95ced0cb42a002e50c1bcc869f9a0c145bdf1, unchanged adapters/tests at R2 base",
+      "evidence_scope": "B1 current f25267d target, synthetic CMT PLUG whole-summary source/physical component; casing source context and independent manual mode tested separately. No automatic native G07 intake, per-job applicability, scalar, production or Golden credit.",
       "correction": {
         "eligibility": "MANUAL_OR_UNPROVEN",
         "requires": "Fresh source/physical proof, explicit selection/consent and copy recheck; no automatic cascade"
@@ -41524,7 +41527,8 @@
         "field": "executive_summary",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
-      "migration_component_recheck": "TARGET_SOURCE_RECHECK_PENDING; historical component evidence does not transfer"
+      "migration_component_recheck": "CURRENT_TARGET_COMPONENT_RECHECK_PASSED_B1; historical mappings retained separately",
+      "historical_evidence_scope": "HISTORICAL_COMPONENT_ONLY; run 41659767144/head89e95ced0cb42a002e50c1bcc869f9a0c145bdf1, unchanged adapters/tests at R2 base"
     },
     {
       "claim_id": "C08.atomic_pending.slurry_volume_density",
@@ -41570,8 +41574,8 @@
         "origin": "checker",
         "path": "c08_summary.py",
         "symbol": "compare_document",
-        "line": 71,
-        "sha256": "ef9563ac66e0a8b599bc1af0553306e2ef293134f408b66c43c54b84ef018079",
+        "line": 99,
+        "sha256": "6ce7fb0753e35def43d32dc33b36af1c63aae58cd09de9d7583cfc2fc7c87e09",
         "field": "slurry_volume_density"
       },
       "reference": {
@@ -41667,8 +41671,8 @@
         "origin": "checker",
         "path": "c08_summary.py",
         "symbol": "compare_document",
-        "line": 71,
-        "sha256": "ef9563ac66e0a8b599bc1af0553306e2ef293134f408b66c43c54b84ef018079",
+        "line": 99,
+        "sha256": "6ce7fb0753e35def43d32dc33b36af1c63aae58cd09de9d7583cfc2fc7c87e09",
         "field": "placement_top_target_excess"
       },
       "reference": {
@@ -41764,8 +41768,8 @@
         "origin": "checker",
         "path": "c08_summary.py",
         "symbol": "compare_document",
-        "line": 71,
-        "sha256": "ef9563ac66e0a8b599bc1af0553306e2ef293134f408b66c43c54b84ef018079",
+        "line": 99,
+        "sha256": "6ce7fb0753e35def43d32dc33b36af1c63aae58cd09de9d7583cfc2fc7c87e09",
         "field": "fluid_order"
       },
       "reference": {
@@ -41861,8 +41865,8 @@
         "origin": "checker",
         "path": "c08_summary.py",
         "symbol": "compare_document",
-        "line": 71,
-        "sha256": "ef9563ac66e0a8b599bc1af0553306e2ef293134f408b66c43c54b84ef018079",
+        "line": 99,
+        "sha256": "6ce7fb0753e35def43d32dc33b36af1c63aae58cd09de9d7583cfc2fc7c87e09",
         "field": "summary_metadata"
       },
       "reference": {
@@ -66377,7 +66381,7 @@
     "semantic_patterns": 109,
     "template_slots": 244,
     "static_candidates": 43,
-    "component_mapped_patterns": 0,
+    "component_mapped_patterns": 1,
     "verified_claim_instances": 0,
     "golden_jobs_passed": 0,
     "physical_instance_locators_proved": 0,

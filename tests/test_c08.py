@@ -157,3 +157,53 @@ def test_cli_json_determinism_and_docx_input_unchanged(case):
     a=subprocess.run(command,text=True,capture_output=True,check=True);b=subprocess.run(command,text=True,capture_output=True,check=True)
     assert a.stdout==b.stdout and json.loads(a.stdout)['findings'][0]['result']=='MATCH'
     assert before==(p.read_bytes(),operator_path.read_bytes())
+
+
+@pytest.mark.parametrize('mutation',['digest','source','kind','module','job','envelope','manual-text','manual-approval'])
+def test_b1_crossed_reference_never_admits_summary(case,monkeypatch,mutation):
+    p,op,source=case;receipt=deepcopy(source)
+    if mutation=='digest':receipt['operator_input_sha256']='0'*64
+    elif mutation=='source':receipt['source_sha']='0'*40
+    elif mutation=='kind':receipt['reference']['kind']='INDEPENDENT_APPROVED_MANUAL_TEXT'
+    elif mutation=='module':receipt['source_module_sha256']['phase_10_procedure.py']='0'*64
+    elif mutation=='job':op=deepcopy(op);op['job_type']='CSG 7"'
+    elif mutation=='envelope':receipt['reference']=[]
+    else:
+        text=source['reference']['text']
+        op={'job_type':'CMT PLUG','manual_summary':{'text':text,'approval_reference':'Independent B1 review','text_sha256':sha256(text.encode()).hexdigest()}}
+        receipt=request(op)
+        if mutation=='manual-text':receipt['reference']['text']+=' Crossed independent reference.'
+        else:receipt['reference']['approval_reference']='Other review'
+    monkeypatch.setattr('c08_summary.request',lambda *a:receipt)
+    before=p.read_bytes();result=compare_document(p,op)
+    assert result['findings'][0]['result']=='NOT_VERIFIABLE'
+    assert not any(f['result']=='MATCH' for f in result['findings'])
+    assert p.read_bytes()==before
+
+
+def test_b1_source_paragraphs_preserve_whole_claim_and_wrong_depth(case,monkeypatch):
+    p,op,source=case;monkeypatch.setattr('c08_summary.request',lambda *a:source)
+    good=compare_document(p,op);parts=[f for f in good['findings'] if f['field']=='executive_summary.paragraph']
+    assert len(parts)==len(source['reference']['text'].split('\n\n')) and all(f['result']=='MATCH' and f['locator'] and f['read_only'] for f in parts)
+    d=Document(p);para=summary_paragraph(d);original=para.text
+    assert original.count('giving 50.0 bbl for main slurry.')==1
+    para.text=original.replace('giving 50.0 bbl for main slurry.','giving 51.0 bbl for main slurry.')
+    target=p.parent/'b1-depth.docx';d.save(target);result=compare_document(target,op)
+    assert result['findings'][0]['result']=='DISCREPANCY'
+    wrong=[f for f in result['findings'] if f['field']=='executive_summary.paragraph' and f['result']=='DISCREPANCY']
+    assert len(wrong)==1 and '51.0 bbl' in wrong[0]['raw_reported_text'] and '50.0 bbl' in wrong[0]['source_wording']
+    assert all(f['span_unit']=='character offsets in original C01R paragraph' for f in parts)
+
+
+@pytest.mark.parametrize('mutation',['missing','duplicate','hidden'])
+def test_b1_paragraph_spans_require_complete_literal_boundaries(case,monkeypatch,mutation):
+    p,op,source=case;monkeypatch.setattr('c08_summary.request',lambda *a:source)
+    d=Document(p);para=summary_paragraph(d);before=d._element.xml;parts=para.text.split('\n\n')
+    if mutation=='missing':para.text='\n\n'.join(parts[:2])
+    elif mutation=='duplicate':parts[0]=parts[1];para.text='\n\n'.join(parts)
+    else:
+        run=next(r for r in para.runs if r.text);run._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+    assert d._element.xml!=before
+    target=p.parent/('b1-boundary-'+mutation+'.docx');d.save(target);result=compare_document(target,op)
+    assert result['findings'][0]['result']!='MATCH'
+    assert not any(f['field']=='executive_summary.paragraph' for f in result['findings'])
