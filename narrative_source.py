@@ -192,6 +192,7 @@ finally:
     verify_candidate(ROOT);verify_source()
     if json.dumps(payload['operator'],sort_keys=True,allow_nan=False)!=before:raise ValueError('Operator input mutated')
     output={'source_sha':SOURCE_SHA,'reference':result,'source_module_sha256':origins,
+        'template_sha256':hashlib.sha256((SNAPSHOT/'master_template.docx').read_bytes()).hexdigest(),
         'operator_input_sha256':hashlib.sha256(before.encode()).hexdigest()}
     if payload['action'] in ('procedure','render_procedure'):
         import tempfile

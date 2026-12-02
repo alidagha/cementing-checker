@@ -86,3 +86,21 @@ negative structural fixture uses explicit Heading2 OOXML. No source rule was cha
 NOT VERIFIED: complete CT/special-fluid source contexts, full Formula/Procedure/Lab
 or whole-program parity, 15-job goldens, native Word/browser, original App regression,
 corrected Word, UI, integration, release/deployment. Results remain PARTIAL_FINDINGS_ONLY.
+
+## R2 completion B2 — native shared context
+
+
+The native route now reuses one independent program for optional C08 automatic
+Summary and optional C09. The bounded catalog admits ordinary casing, ordinary
+LNR and CMT PLUG with source-valid active placement-slurry roles. Every selected
+C09 still requires independent per-role tank, DV and observed hours plus canonical
+well geometry; Summary-only does not. Existing source sequences, NOTE identity,
+physical association, manual Procedure and density-atom guards are preserved.
+
+Native Tie Back, Squeeze, CT and special/operational-Spacer NOTE contexts remain
+unadmitted here. Tie Back needs explicit source origin and current receiving-host,
+shoe/lap and applicable qualifier context (including J16); Squeeze needs explicit
+source scope/context. CT additionally needs the full independent project, stage
+configuration, genuine calculations and current phase/Lab/QC review admission.
+Special-fluid complete recipes and operational NOTE inputs need their own typed
+transport and physical controls. No isolated stage probe supplies that admission.

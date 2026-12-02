@@ -30934,8 +30934,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -31043,8 +31043,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -31152,8 +31152,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -31261,8 +31261,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -31368,8 +31368,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -31475,8 +31475,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -31572,8 +31572,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -31669,8 +31669,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -31771,8 +31771,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -31883,8 +31883,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -31995,8 +31995,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -32107,8 +32107,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -32218,8 +32218,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -32319,8 +32319,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -32421,8 +32421,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -32520,8 +32520,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -32629,8 +32629,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -32738,8 +32738,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -32847,8 +32847,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -32956,8 +32956,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -33065,8 +33065,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -33174,8 +33174,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -33283,8 +33283,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -33391,8 +33391,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -33499,8 +33499,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -33607,8 +33607,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -33715,8 +33715,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -33825,8 +33825,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -33925,8 +33925,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -34025,8 +34025,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -34125,8 +34125,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -34223,8 +34223,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -34331,8 +34331,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -34439,8 +34439,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -34547,8 +34547,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -34655,8 +34655,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -34763,8 +34763,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -34871,8 +34871,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -34979,8 +34979,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -35086,8 +35086,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -35193,8 +35193,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -35300,8 +35300,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -35407,8 +35407,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -35514,8 +35514,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -35612,8 +35612,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -35720,8 +35720,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -35828,8 +35828,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -35935,8 +35935,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -36042,8 +36042,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -36149,8 +36149,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -36256,8 +36256,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -36363,8 +36363,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -36470,8 +36470,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -36577,8 +36577,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -36684,8 +36684,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -36791,8 +36791,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -36898,8 +36898,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -37005,8 +37005,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -37112,8 +37112,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -37219,8 +37219,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -37326,8 +37326,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -37433,8 +37433,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -37540,8 +37540,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -37647,8 +37647,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -37754,8 +37754,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -37861,8 +37861,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -37968,8 +37968,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -38075,8 +38075,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -38182,8 +38182,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -38289,8 +38289,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -38396,8 +38396,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -38503,8 +38503,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -38610,8 +38610,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -38717,8 +38717,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -38824,8 +38824,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -38931,8 +38931,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -39038,8 +39038,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -39145,8 +39145,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -39252,8 +39252,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -39359,8 +39359,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -39466,8 +39466,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -39573,8 +39573,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -39680,8 +39680,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -39787,8 +39787,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -39894,8 +39894,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -40001,8 +40001,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -40108,8 +40108,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -40215,8 +40215,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -40322,8 +40322,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -40429,8 +40429,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -40536,8 +40536,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -40643,8 +40643,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -40750,8 +40750,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -40857,8 +40857,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -40964,8 +40964,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -41071,8 +41071,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -41178,8 +41178,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -41284,8 +41284,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -41393,8 +41393,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -41463,8 +41463,8 @@
         "origin": "checker",
         "path": "c08_summary.py",
         "symbol": "compare_document",
-        "line": 99,
-        "sha256": "6ce7fb0753e35def43d32dc33b36af1c63aae58cd09de9d7583cfc2fc7c87e09",
+        "line": 109,
+        "sha256": "5d7ad8151e1e581a4e9d78b0dde4da7430bd51c517c4165ea462e7b5681429fb",
         "field": "executive_summary"
       },
       "reference": {
@@ -41491,9 +41491,12 @@
         "tests/test_c08.py::test_original_generator_real_session_and_hand_checked_oracle",
         "tests/test_c08.py::test_b1_crossed_reference_never_admits_summary",
         "tests/test_c08.py::test_b1_source_paragraphs_preserve_whole_claim_and_wrong_depth",
-        "tests/test_c08.py::test_b1_paragraph_spans_require_complete_literal_boundaries"
+        "tests/test_c08.py::test_b1_paragraph_spans_require_complete_literal_boundaries",
+        "tests/test_c08.py::test_b2_exact_producer_call_template_and_hashed_buffer",
+        "tests/test_c08.py::test_b2_raw_linebreak_text_is_not_physical_block_proof",
+        "tests/test_g07.py::test_b2_shared_native_source_summary_and_procedure_physical_controls"
       ],
-      "evidence_scope": "B1 current f25267d target, synthetic CMT PLUG whole-summary source/physical component; casing source context and independent manual mode tested separately. No automatic native G07 intake, per-job applicability, scalar, production or Golden credit.",
+      "evidence_scope": "B2 current f25267d target; synthetic whole-summary and complete read-only p1/p2/p3 source/physical controls for CSG 7 inch, CMT PLUG and LNR 7/5/4.5 inch. Native Chromium automatic-only/combined current-source receipts, manual authority and invalidation. No scalar, per-job applicability, production-instance or authentic Golden credit.",
       "correction": {
         "eligibility": "MANUAL_OR_UNPROVEN",
         "requires": "Fresh source/physical proof, explicit selection/consent and copy recheck; no automatic cascade"
@@ -41504,12 +41507,13 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
-        "limitation": "Existing adapter/UI route is not complete per-job or full audit/correction acceptance"
+        "limitation": "Existing adapter/UI route is not complete per-job or full audit/correction acceptance",
+        "B2_native_scope": "Optional default-off automatic source Summary shares independently typed ordinary casing/LNR/Plug program with C09; manual mode separate. Current C02/C05/C06 identity and actual physical comparison required; read-only character spans only."
       },
       "golden_status": "NOT_RUN",
       "verified_claim_credit": 0,
@@ -41527,8 +41531,9 @@
         "field": "executive_summary",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
-      "migration_component_recheck": "CURRENT_TARGET_COMPONENT_RECHECK_PASSED_B1; historical mappings retained separately",
-      "historical_evidence_scope": "HISTORICAL_COMPONENT_ONLY; run 41659767144/head89e95ced0cb42a002e50c1bcc869f9a0c145bdf1, unchanged adapters/tests at R2 base"
+      "migration_component_recheck": "CURRENT_TARGET_COMPONENT_RECHECK_PASSED_B2; historical B1 and earlier evidence retained separately",
+      "historical_evidence_scope": "HISTORICAL_COMPONENT_ONLY; run 41659767144/head89e95ced0cb42a002e50c1bcc869f9a0c145bdf1, unchanged adapters/tests at R2 base",
+      "historical_B1_evidence_scope": "B1 current f25267d target, synthetic CMT PLUG whole-summary source/physical component; casing source context and independent manual mode tested separately. No automatic native G07 intake, per-job applicability, scalar, production or Golden credit."
     },
     {
       "claim_id": "C08.atomic_pending.slurry_volume_density",
@@ -41574,8 +41579,8 @@
         "origin": "checker",
         "path": "c08_summary.py",
         "symbol": "compare_document",
-        "line": 99,
-        "sha256": "6ce7fb0753e35def43d32dc33b36af1c63aae58cd09de9d7583cfc2fc7c87e09",
+        "line": 109,
+        "sha256": "5d7ad8151e1e581a4e9d78b0dde4da7430bd51c517c4165ea462e7b5681429fb",
         "field": "slurry_volume_density"
       },
       "reference": {
@@ -41612,8 +41617,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -41671,8 +41676,8 @@
         "origin": "checker",
         "path": "c08_summary.py",
         "symbol": "compare_document",
-        "line": 99,
-        "sha256": "6ce7fb0753e35def43d32dc33b36af1c63aae58cd09de9d7583cfc2fc7c87e09",
+        "line": 109,
+        "sha256": "5d7ad8151e1e581a4e9d78b0dde4da7430bd51c517c4165ea462e7b5681429fb",
         "field": "placement_top_target_excess"
       },
       "reference": {
@@ -41709,8 +41714,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -41768,8 +41773,8 @@
         "origin": "checker",
         "path": "c08_summary.py",
         "symbol": "compare_document",
-        "line": 99,
-        "sha256": "6ce7fb0753e35def43d32dc33b36af1c63aae58cd09de9d7583cfc2fc7c87e09",
+        "line": 109,
+        "sha256": "5d7ad8151e1e581a4e9d78b0dde4da7430bd51c517c4165ea462e7b5681429fb",
         "field": "fluid_order"
       },
       "reference": {
@@ -41806,8 +41811,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -41865,8 +41870,8 @@
         "origin": "checker",
         "path": "c08_summary.py",
         "symbol": "compare_document",
-        "line": 99,
-        "sha256": "6ce7fb0753e35def43d32dc33b36af1c63aae58cd09de9d7583cfc2fc7c87e09",
+        "line": 109,
+        "sha256": "5d7ad8151e1e581a4e9d78b0dde4da7430bd51c517c4165ea462e7b5681429fb",
         "field": "summary_metadata"
       },
       "reference": {
@@ -41903,8 +41908,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -42005,12 +42010,13 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
-        "limitation": "Existing adapter/UI route is not complete per-job or full audit/correction acceptance"
+        "limitation": "Existing adapter/UI route is not complete per-job or full audit/correction acceptance",
+        "B2_native_scope": "Shared ordinary casing/LNR/Plug context; selected C09 still requires independent tank, DV and observed hours. CT/Tie Back/Squeeze and incomplete special-fluid native contexts unadmitted; existing CLI source and atom guards retained."
       },
       "golden_status": "NOT_RUN",
       "verified_claim_credit": 0,
@@ -42107,12 +42113,13 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
-        "limitation": "Existing adapter/UI route is not complete per-job or full audit/correction acceptance"
+        "limitation": "Existing adapter/UI route is not complete per-job or full audit/correction acceptance",
+        "B2_native_scope": "Shared ordinary casing/LNR/Plug context; selected C09 still requires independent tank, DV and observed hours. CT/Tie Back/Squeeze and incomplete special-fluid native contexts unadmitted; existing CLI source and atom guards retained."
       },
       "golden_status": "NOT_RUN",
       "verified_claim_credit": 0,
@@ -42212,12 +42219,13 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
-        "limitation": "Existing adapter/UI route is not complete per-job or full audit/correction acceptance"
+        "limitation": "Existing adapter/UI route is not complete per-job or full audit/correction acceptance",
+        "B2_native_scope": "Shared ordinary casing/LNR/Plug context; selected C09 still requires independent tank, DV and observed hours. CT/Tie Back/Squeeze and incomplete special-fluid native contexts unadmitted; existing CLI source and atom guards retained."
       },
       "golden_status": "NOT_RUN",
       "verified_claim_credit": 0,
@@ -42314,12 +42322,13 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
-        "limitation": "Existing adapter/UI route is not complete per-job or full audit/correction acceptance"
+        "limitation": "Existing adapter/UI route is not complete per-job or full audit/correction acceptance",
+        "B2_native_scope": "Shared ordinary casing/LNR/Plug context; selected C09 still requires independent tank, DV and observed hours. CT/Tie Back/Squeeze and incomplete special-fluid native contexts unadmitted; existing CLI source and atom guards retained."
       },
       "golden_status": "NOT_RUN",
       "verified_claim_credit": 0,
@@ -42732,8 +42741,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -42818,8 +42827,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -42904,8 +42913,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -42990,8 +42999,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -43076,8 +43085,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -43162,8 +43171,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",
@@ -43248,8 +43257,8 @@
           "origin": "checker",
           "path": "g07_report.py",
           "symbol": "PrivateSession.check",
-          "line": 791,
-          "sha256": "98fdf682fb7e19ed7ba59e5d9b42a1f4ac259b5c9b2933f0975c53a4d9c33117"
+          "line": 802,
+          "sha256": "9caad61ffe795b09dcadade0445e7956540ba06442ead3b530ab6bf6e0839e2e"
         },
         "implementation": "CONDITIONAL_ADAPTER_ROUTE",
         "browser_in_R2A": "NOT_RUN",

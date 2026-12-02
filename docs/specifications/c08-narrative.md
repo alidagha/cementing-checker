@@ -60,3 +60,23 @@ missing/duplicate phases, skip/xfail/warnings and stale run/attempt certificates
 NOT RUN/NOT CLAIMED: 15-job goldens, complete exceptional-job/manual export parity,
 whole-program narrative/engineering parity, original App regression, native Word/browser,
 corrected DOCX, UI, integration, release or deployment.
+
+## R2 completion B2 — current dependent candidate
+
+
+The f25267d immutable source and current template remain authoritative. Native G07
+can explicitly select automatic source-backed Summary, independently of C09. It
+uses the same independent cement/fluid/Hardware/placement program. Source Summary
+alone requires no mixing tank, DV or observed hardening hours. Manual approved text
+remains a separate authority; selecting automatic and manual approval together is
+rejected. No Word claim supplies operator inputs.
+
+C08 binds current operator, source, template, exact producer and actual source-call
+evidence. Complete non-CT p1/p2/p3 blocks use the final return AST from the same
+manifest-validated module byte buffer, the original single physical Summary and
+proved literal OOXML line breaks. Their spans are character offsets in the original
+C01R paragraph, not run/text-node offsets. Ambiguous, hidden, split, repeated,
+nonliteral-break or unsupported content withholds proof. Whole results remain.
+These are read-only text blocks, never scalar measurements or correction authority.
+G07 counts a Summary comparison only with a real source-backed physical judgment;
+source rejection or unverified-only findings earn no completed-check credit.

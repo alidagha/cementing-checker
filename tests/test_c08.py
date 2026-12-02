@@ -207,3 +207,43 @@ def test_b1_paragraph_spans_require_complete_literal_boundaries(case,monkeypatch
     target=p.parent/('b1-boundary-'+mutation+'.docx');d.save(target);result=compare_document(target,op)
     assert result['findings'][0]['result']!='MATCH'
     assert not any(f['field']=='executive_summary.paragraph' for f in result['findings'])
+
+
+@pytest.mark.parametrize('crossed',['producer','call','template','buffer'])
+def test_b2_exact_producer_call_template_and_hashed_buffer(case,monkeypatch,crossed):
+    import c08_summary as c08
+    p,op,source=case;receipt=deepcopy(source)
+    if crossed=='producer':receipt['reference']['function']='foreign.py:generate_executive_summary'
+    elif crossed=='call':receipt['reference']['source_calls']=[]
+    elif crossed=='template':receipt['template_sha256']='0'*64
+    else:
+        read=Path.read_bytes;verify=c08.verify_source;armed=False
+        def verified():
+            nonlocal armed
+            verify();armed=True
+        def crossed_read(path):
+            raw=read(path)
+            return raw+b'\n# crossed after source verification\n' if armed and path==c08.SNAPSHOT/'phase_10_procedure.py' else raw
+        monkeypatch.setattr(c08,'verify_source',verified)
+        monkeypatch.setattr(Path,'read_bytes',crossed_read)
+    monkeypatch.setattr(c08,'request',lambda *args:receipt)
+    result=compare_document(p,op)
+    assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings'])
+    assert not any(f.get('block_proof') for f in result['findings'])
+    assert result['records']==parse_docx(p)['records']
+
+
+@pytest.mark.parametrize('mechanism',['literal-newline','page-break'])
+def test_b2_raw_linebreak_text_is_not_physical_block_proof(case,monkeypatch,mechanism):
+    p,op,source=case;monkeypatch.setattr('c08_summary.request',lambda *args:source)
+    document=Document(p);para=summary_paragraph(document);raw=para.text
+    breaks=list(para._p.iter(qn('w:br')));assert breaks
+    for br in breaks:
+        if mechanism=='page-break':br.set(qn('w:type'),'page')
+        else:
+            text=OxmlElement('w:t');text.text='\n';br.getparent().replace(br,text)
+    changed=p.parent/('b2-'+mechanism+'.docx');document.save(changed)
+    assert any(r['raw_text']==raw for r in parse_docx(changed)['records'])
+    result=compare_document(changed,op)
+    assert result['findings'][0]['result']=='NOT_VERIFIABLE'
+    assert not any(f.get('block_proof') for f in result['findings'])

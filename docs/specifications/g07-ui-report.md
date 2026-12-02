@@ -117,3 +117,31 @@ Old digest `8966e7313c912d21a1449f42e2ee9b2534c39fd1816d2b8fe929db235513a4f4`.
 The exact final native collection must preserve all 483 old roots and unique A/B/C
 ownership. Collection is not full execution. Full Hosted certification, 15-job
 Goldens, App Typography/UI, whole-program acceptance and G08 are not claimed.
+
+## R2 completion B2 — optional source Summary
+
+
+Automatic Summary is an explicit default-off choice in the existing narrative
+area. C09 selection stays independent. Common Top/basis/placement/MD and current
+cement, fluid-rate and checked Hardware facts are reused. C09 alone additionally
+requires tank, DV, observed hours and well depth. The committed review, submission
+revision and private receipt retain both mode and independent context. Conflicting
+manual approval and automatic Summary require explicit resolution.
+
+Before automatic C08 dispatch, G07 reconstructs the committed program and checks
+matching current C02/C05/C06 source admission. Current source-issued Hardware
+choices are required whenever tokens are used; stale/foreign receipts do not
+supply authority. Rejected input, unavailable source/physical proof and completed
+comparison remain distinct; unrelated partial findings survive. Proved C08 blocks
+are displayed as READ_ONLY_SOURCE_PARAGRAPH with actual character-span proof.
+C09 literal-atom provenance retains its original meaning. Neither narrative mode
+suggests exact numerical replacement or enables Word corrections.
+
+Synthetic source/physical controls cover casing/Plug and all three ordinary
+liner jobs. Native Chromium covers committed automatic-only and combined checks,
+incomplete C09 preparation, wrong context, source rejection, independent manual
+authority, mode conflict and stale/foreign-session isolation. These are local
+component controls, not authentic Golden, all-job or whole-R2 acceptance.
+Next B3 requires a separate coherent full CT/special-fluid intake and source-owned
+review workflow, and explicit Tie Back/Squeeze metadata/Hardware choice transport
+with source-positive physical controls before any newly admitted catalog route.

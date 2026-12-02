@@ -1,6 +1,7 @@
 """Real source controls and pure/session presentation guards; browser proof is separate."""
 from copy import deepcopy
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 import tempfile
@@ -1345,13 +1346,15 @@ def test_r2e_ui_optional_profile_and_placement_are_typed(r2e_well_control,monkey
     finally:config.set_option('browser.gatherUsageStats',previous)
 
 
-@pytest.mark.parametrize('job',['CMT PLUG WITH CT','CMT PLUG','CMT SQUEEZE','LNR 7"','TIE BACK LNR 7"'])
+@pytest.mark.parametrize('job',['CMT PLUG WITH CT','CMT PLUG','CMT SQUEEZE','LNR 7"','LNR 5"','LNR 4 1/2"','TIE BACK LNR 7"'])
 def test_r2f_source_jobs_do_not_borrow_ordinary_C09_intake(procedure_control,procedure_catalog,job):
     _,inputs,_=procedure_control;inputs=deepcopy(inputs);context=procedure_context(inputs['procedure'])
     inputs['job_type']=job
     op,status=g.procedure_input(inputs,context,procedure_catalog)
     assert op is None and 'NOT_VERIFIABLE' in status
-    assert job in procedure_catalog['jobs'] and job not in procedure_catalog['procedure']['jobs']
+    assert job in procedure_catalog['jobs']
+    if job in ('CMT PLUG','LNR 7"','LNR 5"','LNR 4 1/2"'):assert job in procedure_catalog['procedure']['jobs']
+    else:assert job not in procedure_catalog['procedure']['jobs']
 
 
 @pytest.mark.parametrize('role',['Spacer','Pre Flush','Scavenger','Diesel','Spacer Ahead','Spacer Behind'])
@@ -1409,3 +1412,195 @@ def test_r2g2_narrative_evidence_never_suggests_numeric_replacement(adapter,read
     rows[0]['Message eligible']=True
     message=g.engineer_message({'rows':rows,'run_outcome':'PARTIAL_FINDINGS_ONLY','completed_adapters':[adapter]})
     assert 'unproved replacement' not in message and 'No exact replacement' in message
+
+
+def b2_program(job):
+    from test_c08 import operator
+    p=operator(job)
+    if job.startswith('LNR '):
+        size,inside={'LNR 7"':('7',6),'LNR 5"':('5',4),'LNR 4 1/2"':('4.5',4)}[job]
+        def row(description,md,size,inside):
+            return {'Description':description,'MD (m)':md,'Size (in)':size,'ID (in)':inside}
+        p['hardware']=[row('Drill Pipes','500',size,inside),row('Liner Lap','500',size,inside),
+            row('Liner Shoe','500-1000',size,inside),row('Previous Casing','600','9.625',8.535),
+            row('Open Hole Size','600-1000','8.5',8.5)]
+    return p
+
+
+@pytest.mark.parametrize('job',['CSG 7"','CMT PLUG','LNR 7"','LNR 5"','LNR 4 1/2"'])
+def test_b2_shared_native_source_summary_and_procedure_physical_controls(job):
+    from narrative_source import request
+    from test_c08 import summary_paragraph
+    p=b2_program(job)
+    op={'program':p,'preparation':{'Main':{'tank_name':'Mud Reserve Tanks','dead_volume_bbl':5,
+        'surface_hardened_hours':8}},'well_geometry':{'version':1,'type':'Vertical','td_m':1000}}
+    inputs=submitted(p['cement_operator'])
+    inputs.update(fluids={'job_type':job,'mud_type':'WBM','fluids':p['fluids']},
+        hardware={'job_type':job,'hardware':p['hardware']},summary=p,procedure=op)
+    session=g.PrivateSession();context=procedure_context(op);context['automatic_summary']=True
+    assert g.procedure_input(inputs,context,session.source_catalog)[0]==op
+    summary_context=deepcopy(context)
+    for key in ('tank_name','dead_volume_bbl','surface_hardened_hours'):summary_context['roles']['Main'].pop(key)
+    summary_context.pop('td_m')
+    assert g.procedure_input(inputs,summary_context,session.source_catalog,summary_only=True)[0]==p
+    assert g.procedure_input(inputs,summary_context,session.source_catalog)[0] is None
+    rendered=Path(tempfile.mkdtemp(dir=g.ROOT/'tmp',prefix='b2-'))/'control.docx'
+    request(op,'render_procedure',str(rendered));original=rendered.read_bytes()
+    document=Document(rendered);para=summary_paragraph(document);assert '50.0 bbl' in para.text
+    para.text=para.text.replace('50.0 bbl','51.0 bbl');mutated=session.folder/'changed.docx';document.save(mutated)
+    assert original!=mutated.read_bytes()
+    for raw,expected in ((original,'MATCH'),(mutated.read_bytes(),'DISCREPANCY')):
+        path=session.store('synthetic.docx',raw)
+        result=session.check(path,deepcopy(inputs),draft={'procedure':context})
+        assert {'C02','C03','C05','C06','C08','C09'}<=set(result['completed_adapters'])
+        summary=result['results']['C08'];whole=summary['findings'][0]
+        assert whole['result']==expected and whole['locator'] and '50.0 bbl' in whole['source_wording']
+        blocks=[f for f in summary['findings'] if f.get('block_proof')]
+        assert len(blocks)==3
+        assert blocks[-1]['result']==expected
+        for f in blocks:
+            a,b=f['character_span'];assert whole['raw_reported_text'][a:b]==f['raw_reported_text']
+            assert f['read_only'] and f['correction_eligible'] is False and f['measurement'] is False
+        rows=[r for r in result['rows'] if any(j['adapter']=='C08' for j in r['Judgments'])]
+        assert any('READ_ONLY_SOURCE_PARAGRAPH' in r['Reason/locator'] for r in rows)
+        assert not any('UNPROVED_LITERAL_ATOM' in r['Reason/locator'] for r in rows)
+        assert result['receipt']['C08_mode']=='AUTOMATIC_SOURCE'
+        assert result['receipt']['C08_operator_sha256']==g.digest(p)
+        assert result['receipt']['C08_status']=='PARTIAL_FINDINGS_ONLY'
+        assert session.current()==result and path.read_bytes()==raw
+        assert '51.0 bbl' not in result['message'] and 'expected 50' not in result['message']
+        assert any(f['field']=='ordered_notes' and f['result']=='MATCH' for f in result['results']['C09']['findings'])
+    other=g.PrivateSession();other.result=result;other.document=path
+    with pytest.raises(ValueError):other.current()
+    assert session.invalidate('changed-input') and session.current() is None
+    assert rendered.read_bytes()==original
+
+
+@pytest.mark.parametrize('crossed',['job','volume','density','rate','hardware','metadata','cement_rejected','fluid_rejected','draft','conflict','unselected','timeout'])
+def test_b2_automatic_summary_native_trust_boundary(procedure_control,monkeypatch,crossed):
+    import c08_summary
+    from subprocess import TimeoutExpired
+    original,inputs,_=procedure_control;inputs=deepcopy(inputs);op=inputs.pop('procedure')
+    inputs['summary']=deepcopy(op['program']);context=procedure_context(op)
+    context.update(selected=False,automatic_summary=True)
+    draft={'procedure':context}
+    if crossed=='job':inputs['summary']['job_type']='CMT PLUG'
+    elif crossed in ('volume','density','rate'):
+        key={'volume':'volume','density':'density','rate':'pump_rate'}[crossed]
+        inputs['summary']['fluids']['Main'][key]=49 if crossed=='volume' else 118 if crossed=='density' else 3
+    elif crossed=='hardware':inputs['summary']['hardware'][0]['MD (m)']='999'
+    elif crossed=='metadata':inputs['summary']['executive_summary_config']['job_type']='CMT PLUG'
+    elif crossed=='cement_rejected':
+        inputs['cement']['slurries']['Main']['cement_sg']=0
+        inputs['summary']['cement_operator']=deepcopy(inputs['cement'])
+    elif crossed=='fluid_rejected':
+        inputs['fluids']['fluids']['Main']['pump_rate']='not a source rate'
+        inputs['summary']['fluids']=deepcopy(inputs['fluids']['fluids'])
+    elif crossed=='draft':draft['procedure']['target_depth_m']=999
+    elif crossed=='conflict':draft['confirmed']=True
+    elif crossed=='unselected':draft['procedure']['automatic_summary']=False
+    else:
+        def unavailable(*args):raise TimeoutExpired('/private/secret-worker',90,stderr='PRIVATE-B2-STDERR')
+        monkeypatch.setattr(c08_summary,'compare_document',unavailable)
+    session=g.PrivateSession();path=session.store('synthetic.docx',original)
+    if crossed in ('draft','conflict','unselected','job','volume','density','rate','hardware','metadata'):
+        with pytest.raises(ValueError,match='draft|conflict'):session.check(path,inputs,draft=draft)
+    else:
+        r=session.check(path,inputs,draft=draft)
+        assert 'C08' not in r['completed_adapters']
+        assert r['receipt']['C08_status']!='PARTIAL_FINDINGS_ONLY'
+        assert 'C06' in r['completed_adapters']
+        assert 'PRIVATE-B2-STDERR' not in json.dumps(r) and '/private/secret-worker' not in json.dumps(r)
+    assert path.read_bytes()==original
+
+
+def test_b2_manual_unproved_summary_does_not_complete_or_claim_no_discrepancies(procedure_control):
+    from test_c08 import summary_paragraph
+    original,inputs,_=procedure_control
+    document=Document(BytesIO(original));para=summary_paragraph(document);text='Synthetic independently approved manual reference; not copied from Word.'
+    para._p.getparent().remove(para._p)
+    manual={'job_type':inputs['job_type'],'manual_summary':{'text':text,'approval_reference':'Synthetic independent B2 approval',
+        'text_sha256':sha256(text.encode()).hexdigest()}}
+    inputs={'job_type':inputs['job_type'],'mud_type':'WBM','active_fluids':['Spacer Ahead'],
+        'cement':None,'fluids':None,'hardware':None,'lab':None,'summary':manual}
+    session=g.PrivateSession();missing=session.folder/'missing.docx';document.save(missing)
+    path=session.store('missing.docx',missing.read_bytes());r=session.check(path,inputs)
+    assert not r['completed_adapters'] and r['run_outcome']=='CHECK_NOT_RUN'
+    assert r['message'].startswith('CHECK_NOT_RUN') and 'No discrepancies' not in r['message']
+    path=session.store('original.docx',original);r=session.check(path,inputs)
+    assert r['completed_adapters']==['C08'] and r['receipt']['C08_mode']=='INDEPENDENT_APPROVED_MANUAL_TEXT'
+    assert r['results']['C08']['findings'][0]['result']=='DISCREPANCY'
+    assert not any(f.get('block_proof') for f in r['results']['C08']['findings'])
+
+
+def test_b2_source_summary_hardware_choice_is_current_and_session_owned(procedure_control):
+    original,inputs,_=procedure_control;inputs=deepcopy(inputs)
+    inputs['summary']=deepcopy(inputs.pop('procedure')['program'])
+    own=g.PrivateSession();choice=own.inspect_hardware_choices(inputs['job_type'],inputs['hardware']['hardware'])
+    token=next(k for k,v in choice['source']['reference']['source_hardware_choices'].items() if v['description']=='Casing')
+    inputs['summary']['executive_summary_config']['placement_context_rows']=[token]
+    path=own.store('synthetic.docx',original);r=own.check(path,inputs)
+    assert 'C08' in r['completed_adapters']
+    foreign=g.PrivateSession();foreign.well_choices=choice
+    path=foreign.store('synthetic.docx',original);r=foreign.check(path,inputs)
+    assert 'C08' not in r['completed_adapters'] and r['availability']['C08']=='INPUT_REJECTED'
+    changed=deepcopy(inputs);changed['hardware']['hardware'][0]['MD (m)']='999'
+    changed['summary']['hardware']=deepcopy(changed['hardware']['hardware'])
+    path=own.store('synthetic.docx',original);r=own.check(path,changed)
+    assert 'C08' not in r['completed_adapters']
+    assert own.current_hardware_choices(changed['job_type'],changed['hardware']['hardware']) is None
+
+
+def test_b2_ui_explicit_optional_source_mode_and_preparation(ui_boundary):
+    app=ready_boundary_page(ui_boundary)
+    assert app.checkbox(key='c08:automatic').value is False
+    app.checkbox(key='c08:automatic').check().run()
+    assert not app.exception
+    assert not any(n.key.endswith(':tank') or n.key.endswith(':hours') for n in app.selectbox)
+    app.button[0].click().run()
+    r=app.session_state['_private'].current()
+    assert 'C08' not in r['completed_adapters'] and {'C02','C03'}<=set(r['completed_adapters'])
+    app.checkbox(key='c09:selected').check().run()
+    assert_no_boundary_result(app)
+    job=app.selectbox(key='job').value
+    assert app.selectbox(key=f'c09:{job}:Main:tank').value is None
+    assert app.number_input(key=f'c09:{job}:Main:hours').value is None
+    app.checkbox(key=f'approved:{job}').check().run()
+    assert not app.exception and app.button[0].disabled
+    assert any('mode conflict' in w.value for w in app.warning)
+
+
+def test_b2_common_context_excess_cannot_override_independent_target(procedure_control,procedure_catalog):
+    _,inputs,_=procedure_control;inputs=deepcopy(inputs);context=procedure_context(inputs['procedure'])
+    context.update(automatic_summary=True,excess={'manual_depth_m':999})
+    assert g.procedure_input(inputs,context,procedure_catalog)[0] is None
+    assert g.procedure_input(inputs,context,procedure_catalog,summary_only=True)[0] is None
+
+
+@pytest.mark.parametrize('job',['CSG 7"','CMT PLUG','LNR 7"','LNR 5"','LNR 4 1/2"'])
+def test_b2_admitted_family_rejects_its_own_invalid_source_context(procedure_catalog,job):
+    from narrative_source import request
+    program=b2_program(job)
+    op={'program':program,'preparation':{'Main':{'tank_name':'Mud Reserve Tanks','dead_volume_bbl':5,
+        'surface_hardened_hours':8}},'well_geometry':{'version':1,'type':'Vertical','td_m':1000}}
+    inputs=submitted(program['cement_operator'])
+    inputs.update(fluids={'job_type':job,'mud_type':'WBM','fluids':program['fluids']},
+        hardware={'job_type':job,'hardware':program['hardware']})
+    context=procedure_context(op);context['automatic_summary']=True
+    assert g.procedure_input(inputs,context,procedure_catalog)[0]==op
+    context['roles']['Main']['top_mode']='unissued top mode'
+    assert g.procedure_input(inputs,context,procedure_catalog)[0] is None
+    assert g.procedure_input(inputs,context,procedure_catalog,summary_only=True)[0] is None
+    invalid=deepcopy(program);invalid['tops']['Main']['top_mode']='unissued top mode'
+    with pytest.raises(ValueError,match='Unproved top mode'):request(invalid)
+
+
+@pytest.mark.parametrize('crossed',['mud','confirmation'])
+def test_b2_common_program_requires_typed_confirmation_and_current_mud(procedure_control,procedure_catalog,crossed):
+    _,inputs,_=procedure_control;inputs=deepcopy(inputs);context=procedure_context(inputs['procedure'])
+    context['automatic_summary']=True
+    assert g.procedure_input(inputs,context,procedure_catalog)[0]==inputs['procedure']
+    if crossed=='mud':inputs['fluids']['mud_type']='OBM'
+    else:context['no_additional_context']='confirmed'
+    assert g.procedure_input(inputs,context,procedure_catalog)[0] is None
+    assert g.procedure_input(inputs,context,procedure_catalog,summary_only=True)[0] is None

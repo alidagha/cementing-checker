@@ -12,7 +12,7 @@ from docx.oxml.ns import qn
 from checker_parser import parse_docx, safe_input, heading, text_of
 from comparison_records import finish
 from narrative_source import request
-from c02_engine import read_json, SOURCE_SHA, SNAPSHOT, verify_source
+from c02_engine import read_json, SOURCE_SHA, SNAPSHOT, MANIFEST_SHA, verify_source
 
 
 def equivalent(text):
@@ -55,7 +55,11 @@ def section_records(path, parsed, section):
         if i in excluded_tocs and b.tag==qn('w:sdt'):continue
         if b.tag==qn('w:p') and heading(text_of(b)) is not None:
             end=i;break
-        if b.tag==qn('w:p') and text_of(b).strip():literal_paragraph(b,document)
+        if b.tag==qn('w:p') and text_of(b).strip():
+            literal_paragraph(b,document)
+            if any((n.tag==qn('w:t') and any(c in (n.text or '') for c in ('\n','\r')))
+                    or (n.tag==qn('w:br') and n.get(qn('w:type')) not in (None,'textWrapping')) for n in b.iter()):
+                raise ValueError('Unproved physical narrative line-break projection')
         style=b.find('./'+qn('w:pPr')+'/'+qn('w:pStyle'))
         if b.tag==qn('w:p') and text_of(b).strip() and style is not None and style.get(qn('w:val'),'').lower().startswith('heading'):
             raise ValueError('Unknown nonblank heading within narrative envelope')
@@ -67,13 +71,12 @@ def section_records(path, parsed, section):
         raise ValueError('Narrative physical paragraphs are not completely indexed')
     return records
 
-def source_paragraph_findings(parent, source, operator):
+def source_paragraph_findings(parent, source, operator, module, template_sha):
     """Complete source p1/p2/p3 blocks; no numerical subclaim inference."""
     if source['reference']['kind']!='LOCKED_SOURCE_FROM_INDEPENDENT_INPUTS' or parent['locator'] is None:
         return []
     raw=parent['raw_reported_text'];expected=source['reference']['text']
     actual=raw.split('\n\n');parts=expected.split('\n\n')
-    module=(SNAPSHOT/'phase_10_procedure.py').read_bytes()
     node=next(n for n in ast.parse(module).body if isinstance(n,ast.FunctionDef) and n.name=='generate_executive_summary')
     final=node.body[-1]
     # Pin the original non-CT return's source-owned paragraph boundaries.
@@ -82,6 +85,9 @@ def source_paragraph_findings(parent, source, operator):
     if len(values)!=5 or [v.value for v in values if isinstance(v,ast.Constant)]!=['\n\n','\n\n']:return []
     if [v.value.id for v in values if isinstance(v,ast.FormattedValue) and isinstance(v.value,ast.Name)]!=['p1','p2','p3']:return []
     if len(parts)!=3 or len(actual)!=3 or len(set(parts))!=3 or len(set(actual))!=3 or any(not p.strip() for p in actual):return []
+    preamble={n.targets[0].id:ast.literal_eval(n.value) for n in node.body if isinstance(n,ast.Assign)
+        and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id in ('p1','p2')}
+    if parts[:2]!=[preamble.get('p1'),preamble.get('p2')]:return []
     findings=[];offset=0
     for i,(reported,wanted) in enumerate(zip(actual,parts)):
         findings.append(dict(parent,field='executive_summary.paragraph',source_wording=wanted,
@@ -91,7 +97,11 @@ def source_paragraph_findings(parent, source, operator):
             source_expression_sha256=sha256(ast.dump(final.value,include_attributes=False).encode()).hexdigest(),
             source_module_sha256=sha256(module).hexdigest(),job_type=operator['job_type'],
             character_span=[offset,offset+len(reported)],span_unit='character offsets in original C01R paragraph',
-            measurement=False,read_only=True,correction_eligible=False))
+            measurement=False,read_only=True,correction_eligible=False,
+            block_proof={'producer':'phase_10_procedure.py:generate_executive_summary',
+                'module_sha256':sha256(module).hexdigest(),'template_sha256':template_sha,
+                'physical_envelope':parent['association_proof'],'character_span':[offset,offset+len(reported)],
+                'span_unit':'character offsets in original C01R paragraph','measurement':False}))
         offset+=len(reported)+2
     return findings
 
@@ -112,6 +122,12 @@ def compare_document(path, operator):
             raise ValueError('C08 reference envelope is unproved')
         if source.get('source_sha')!=SOURCE_SHA or source.get('operator_input_sha256')!=sha256(json.dumps(operator,sort_keys=True,allow_nan=False).encode()).hexdigest():
             raise ValueError('C08 current source/operator identity is unproved')
+        manifest=(SNAPSHOT.parent/'evidence/snapshot.sha256').read_bytes()
+        if sha256(manifest).hexdigest()!=MANIFEST_SHA:raise ValueError('C08 source manifest drift')
+        locked=dict(line.split('  ',1)[::-1] for line in manifest.decode().splitlines())
+        template_sha=sha256((SNAPSHOT/'master_template.docx').read_bytes()).hexdigest()
+        if template_sha!=locked['snapshot/master_template.docx'] or source.get('template_sha256')!=template_sha:
+            raise ValueError('C08 template identity is unproved')
         manual=operator.get('manual_summary')
         kind='INDEPENDENT_APPROVED_MANUAL_TEXT' if manual is not None else 'LOCKED_SOURCE_FROM_INDEPENDENT_INPUTS'
         if source['reference']['kind']!=kind:raise ValueError('C08 reference mode crossed')
@@ -119,8 +135,15 @@ def compare_document(path, operator):
             if (source['reference']['text']!=manual['text'] or source['reference'].get('approval_reference')!=manual['approval_reference']
                     or source['reference'].get('text_sha256')!=manual['text_sha256']):
                 raise ValueError('C08 independent manual authority crossed')
-        elif not isinstance(source.get('source_module_sha256'),dict) or source['source_module_sha256'].get('phase_10_procedure.py')!=sha256((SNAPSHOT/'phase_10_procedure.py').read_bytes()).hexdigest():
-            raise ValueError('C08 source producer identity is unproved')
+        else:
+            module=(SNAPSHOT/'phase_10_procedure.py').read_bytes()
+            producer='phase_10_procedure.py:generate_executive_summary'
+            if (operator['job_type']=='CMT PLUG WITH CT' or source['reference'].get('function')!=producer
+                    or producer not in source['reference'].get('source_calls',[])
+                    or not isinstance(source.get('source_module_sha256'),dict)
+                    or sha256(module).hexdigest()!=locked['snapshot/phase_10_procedure.py']
+                    or source['source_module_sha256'].get('phase_10_procedure.py')!=sha256(module).hexdigest()):
+                raise ValueError('C08 source producer identity is unproved')
         expected=source['reference']['text']
         if not isinstance(expected,str) or not expected.strip():raise ValueError('C08 expected text is unproved')
         finding.update(source_wording=expected,
@@ -138,9 +161,9 @@ def compare_document(path, operator):
                 reason='Exact independent/source wording and break order, horizontal whitespace only')
             if record['value_state'] in ('MISSING','DASH','NA_PRINTED'):
                 finding.update(result='NOT_VERIFIABLE',reason='Printed absence is not a narrative reference')
-            else:extra=source_paragraph_findings(finding,source,operator)
+            elif manual is None:extra=source_paragraph_findings(finding,source,operator,module,template_sha)
     except (ValueError,TypeError,KeyError,OSError) as error:
-        finding.update(result='NOT_VERIFIABLE',reason=str(error))
+        finding.update(result='NOT_VERIFIABLE',reason='C08 independent reference or physical Summary proof unavailable; manual review required.')
     return finish(parsed,source,[finding,*extra],[
         'PARTIAL_FINDINGS_ONLY; C01R claims remain indexed. No overall program PASS.',
         'Only the pinned single-paragraph summary presentation is supported; unknown structure fails closed.',
