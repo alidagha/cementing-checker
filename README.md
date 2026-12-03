@@ -137,3 +137,10 @@ Windows setup, offline restart and session parity still require Owner-machine UA
 do not treat this candidate as Windows-ready or deploy it.
 See [W2 verification, protected hash chain and exact-head Windows UAT checklist](docs/coverage/W2-windows-native-offline.md).
 Cementing App, its installed packages and its port must remain untouched.
+
+B3 dependent development adds source-bound Tie Back/Squeeze and conditional-fluid
+Summary/Procedure/NOTE context through the existing optional shared intake. The
+pinned J16 Procedure size defect is explicitly withheld; its independent valid
+Summary can still be checked. CT full project review/readiness remains unadmitted.
+This Mode B checkpoint is partial component evidence, not R2 completion, Golden
+acceptance or a Windows/Word certificate. W2 remains HOLD.

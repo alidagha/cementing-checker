@@ -104,3 +104,40 @@ source scope/context. CT additionally needs the full independent project, stage
 configuration, genuine calculations and current phase/Lab/QC review admission.
 Special-fluid complete recipes and operational NOTE inputs need their own typed
 transport and physical controls. No isolated stage probe supplies that admission.
+
+## B3 dependent special context (Mode B, December 2026)
+
+Tie Back 7/5 and Squeeze have bounded source/physical narrative comparison.
+The pinned J16 automatic Procedure emits 5-inch running/lap instructions for the
+canonical 4 1/2-inch job. The original source result is retained; every affected
+Procedure/sequence finding is NOT_VERIFIABLE with `PINNED_J16_PROCEDURE_SIZE`.
+Independent valid Summary and separately proved NOTES retain their own findings.
+App remediation and a later controlled sync are required; neither is performed here.
+
+Current Pre Flush chemistry uses the original four types and explicit required
+salt/wash ratios, then original refresh and report producers. Standalone Spacer
+uses its original configured recipe, inventory validation, tank and DV. Scavenger
+has its own C02 recipe and tank/DV preparation, never a placement top or fabricated
+Lab observation. Ahead/Behind remain operational fluids; Diesel requires current
+OBM applicability. Global NOTE numbering comes from the complete original train,
+not the isolated Spacer reference. Separate special NOTE identities require the
+original unique Section-VI table chain, visible physical paragraphs and adjacent
+NOTE. Ordinary C03 attribution remains unchanged.
+
+Original generator return-frame pump bodies establish role identity only by a
+complete source-owned paragraph body; numerical substring inference is forbidden.
+C09 verifies actual producer calls/module/template/mode and current typed operator
+identity before comparing. G07 requires current C02/C05/C06 and relevant C07 source
+receipts, plus owning-session purpose-scoped Hardware receipt. Source-only and
+NOT_VERIFIABLE-only results do not complete a narrative adapter. No C10/G06 rights
+or original Word bytes change.
+
+CT is not admitted. Actual original `require_ct_report_implementation` invokes
+`prepare_calculations` and refuses the unreviewed synthetic 1/2/3-stage projects.
+Its Phase-VII gate requires current project Lab rows, source ownership and review
+signature. Original confirmation is owned by the inline `phase_7_lab.render`
+button handler; the detached C07 adapter's partial confirmation is not transferred
+into a CT project. No review/cache/signature flag is injected. A legitimate full
+current-project review transition and all source readiness prerequisites remain
+unproved; a source API change, if necessary, needs separate App authority. Stage
+unit controls and refusal evidence are not CT Summary/Procedure/Word acceptance.

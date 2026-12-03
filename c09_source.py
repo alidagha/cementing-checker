@@ -20,9 +20,10 @@ def procedure_reference(operator):
         raise ValueError('Independent program, per-slurry preparation and well_geometry required')
     program=operator['program'];summary=summary_reference(program)
     active=summary['fluid_order'];slurries=list(program['cement_operator']['slurries'])
-    # A complete formulation/NOTE projection is not yet available for these fluids.
-    if any(n in active for n in ('Spacer','Scavenger','Pre Flush','Diesel')):
-        raise ValueError('This conditional fluid requires its own complete source NOTE context; unsupported in C09')
+    if 'Pre Flush' in active and 'preflush_config' not in program:
+        raise ValueError('Current independent Pre Flush chemistry required for Procedure')
+    if 'Spacer' in active and 'standalone_spacer' not in program:
+        raise ValueError('Current independent Standalone Spacer recipe required for NOTES')
     if set(operator['preparation'])!=set(slurries):raise ValueError('Exactly active slurry preparation inputs required')
     geometry=deepcopy(operator['well_geometry'])
     if not isinstance(geometry,dict) or geometry.get('type') not in ('Vertical','Directional'):
@@ -36,6 +37,9 @@ def procedure_reference(operator):
     if any(k!='$$STREAMLIT_INTERNAL_KEY_TESTING' for k in state):
         raise ValueError('Narrative session was not fresh')
     state['job_type']=program['job_type']
+    state['mud_type']=program.get('mud_type','WBM')
+    for key in ('preflush_config','standalone_spacer'):
+        if key in program:state['standalone_spacer_config' if key=='standalone_spacer' else key]=deepcopy(program[key])
     state['fluids_config']={'active':active,'params':deepcopy(program['fluids'])}
     state['hardware_table']=pd.DataFrame(program['hardware'])
     state['geo_md']=program['geo_md'];state['placement_config']=deepcopy(program['placement_config'])
@@ -44,14 +48,15 @@ def procedure_reference(operator):
     params={};frames={}
     for name in slurries:
         setup=operator['preparation'][name];recipe=program['cement_operator']['slurries'][name]
-        if not isinstance(setup,dict) or set(setup)!={'tank_name','dead_volume_bbl','surface_hardened_hours'}:
+        fields={'tank_name','dead_volume_bbl'} | ({'surface_hardened_hours'} if name in db.PLACEMENT_SLURRIES else set())
+        if not isinstance(setup,dict) or set(setup)!=fields:
             raise ValueError('Independent tank, allowance and observed surface hours required')
         if setup['tank_name'] not in db.get_available_tanks(program['job_type']):raise ValueError('Tank not available for source job')
-        for key in ('dead_volume_bbl','surface_hardened_hours'):
+        for key in fields-{'tank_name'}:
             if isinstance(setup[key],bool) or not isinstance(setup[key],(int,float)):
                 raise ValueError('Independent finite numeric preparation/observation required')
             eng.require_nonnegative_number(setup[key],key)
-        params[name]={**program['tops'][name], 'auto_calc':True,'dead_vol':setup['dead_volume_bbl'],
+        params[name]={**program['tops'].get(name,{}), 'auto_calc':True,'dead_vol':setup['dead_volume_bbl'],
             'tank_name':setup['tank_name'],'base_cement':recipe['base_cement'],
             'cmt_sg':recipe['cement_sg'],'cmt_sg_source':'manual'}
         frames[name]=pd.DataFrame(recipe['additives'],columns=[*phase5.REQUIRED_ADDITIVE_COLUMNS,'Density'])
@@ -59,6 +64,8 @@ def procedure_reference(operator):
     project_state.refresh_fluids(state)
     if list(state['fluid_data'])!=active:raise ValueError('Source active train changed')
     issues=phase5.refresh_cement_calculations(state)
+    if issues:raise ValueError(' | '.join(issues))
+    issues=project_state.refresh_preflush(state)
     if issues:raise ValueError(' | '.join(issues))
     specs=report.synchronize_report_texts()
     if any(v['pending'] for v in specs.values()):raise ValueError('Source reports pending manual review')
@@ -89,11 +96,34 @@ def procedure_reference(operator):
             'additives':state['cement_calc_'+name].to_dict('records'),
             'lab':{'surface_hardened_hours':operator['preparation'][name]['surface_hardened_hours'],
                 'rheology':{}}})
+    scavenger=None;spacer=None
+    if 'Scavenger' in slurries:
+        p=state['cement_params']['Scavenger']
+        scavenger={'name':'Scavenger','volume_bbl':state['fluid_data']['Scavenger']['volume'],
+            'density_pcf':state['fluid_data']['Scavenger']['density'],
+            'yield_cuft_sk':p['yield'],'solution':p['solution'],'mix_water_bbl':p['mix_water'],
+            'total_sacks':p['total_sacks'],'total_water_bbl':p['mix_water']+p['dead_vol'],
+            'mixing_tank':p['tank_name'],'blends':state['cement_blend_Scavenger'].to_dict('records'),
+            'additives':state['cement_calc_Scavenger'].to_dict('records')}
+    if 'Spacer' in active:
+        from engineering_source import fluid_reference
+        scoped=fluid_reference({k:program[k] for k in ('job_type','fluids','mud_type','standalone_spacer') if k in program})['spacer']
+        from standalone_spacer import lab_sample
+        sample=lab_sample(scoped['recipe'])
+        types={m['name']:m['material_type'] for m in scoped['recipe']['materials']}
+        spacer={'volume':scoped['volume_display'],'density':scoped['density_display'],
+            'rows':scoped['rows'],'note_body':scoped['recipe']['note'],'lab':{'rheology':{}},
+            'lab_rows':[dict(row,**{'Code':row['Material'],
+                'Material Type':'Water' if row['Material']=='Fresh Water' else types[row['Material']],
+                'Lot Number':'','Design Unit':row['Unit']}) for row in sample['rows']],
+            'lab_mass_g':sample['mass_g']}
     notes=report.build_ordered_notes(program['job_type'],{},state['total_pump_time_min'],payload,
-        report.centralizer_applicable(program['job_type']),is_vertical=geometry['type']=='Vertical')
+        report.centralizer_applicable(program['job_type']),is_vertical=geometry['type']=='Vertical',
+        scavenger_payload=scavenger,spacer_payload=spacer)
     context={**notes,'executive_summary':summary['text'],'procedure_steps':lines,
         'slurries':payload,'fluids_train':list(state['fluid_data'].values()),
-        'well_data':{},'hardware':[],'has_preflush':False,'has_spacer':False,'has_scavenger':False,
+        'well_data':{},'hardware':[],'has_preflush':False,'has_spacer':spacer is not None,'has_scavenger':scavenger is not None,
+        'standalone_spacer':spacer,'scavenger':scavenger,
         'has_open_hole_notes':report.centralizer_applicable(program['job_type'])}
     return {'text':text,'official_generated_text':official,'procedure_steps':lines,
         'kind':kind,'function':'phase_10_procedure.py:generate_official_procedure; build_ordered_notes; synchronize_report_texts',
@@ -102,4 +132,5 @@ def procedure_reference(operator):
         'preparation':{n:{'pure_water_bbl':state['cement_params'][n]['mix_water'],
             'tank_name':state['cement_params'][n]['tank_name'],
             'dead_volume_bbl':state['cement_params'][n]['dead_vol']} for n in slurries},
+        'special_roles':(['Spacer'] if spacer else [])+(['Scavenger'] if scavenger else []),
         'cement_calls':summary['cement_calls']}

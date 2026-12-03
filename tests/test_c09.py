@@ -466,3 +466,259 @@ def test_r2g2_expression_ast_must_be_the_exact_hashed_source_bytes(case,monkeypa
     result=compare_document(p,op)
     atom=next(f for f in result['findings'] if f['field']=='ordered_notes.density_conditions.atom')
     assert atom['result']=='NOT_VERIFIABLE' or atom['source_wording']==expected
+
+
+@pytest.mark.parametrize('crossed',['producer','module','template','mode','calls'])
+def test_b3_source_authority_is_verified_before_comparison(case,monkeypatch,crossed):
+    p,op,source=case;receipt=deepcopy(source)
+    if crossed=='producer':receipt['reference']['function']='foreign.py:generator'
+    elif crossed=='module':receipt['source_module_sha256']['phase_10_procedure.py']='0'*64
+    elif crossed=='template':receipt['template_sha256']='0'*64
+    elif crossed=='mode':receipt['reference']['kind']='FOREIGN_AUTHORITY'
+    else:receipt['reference']['source_calls']=[]
+    monkeypatch.setattr('c09_procedure.request',lambda *args:receipt)
+    result=compare_document(p,op)
+    assert not any(f['result']=='MATCH' for f in result['findings'])
+    assert result['status']=='NOT_VERIFIABLE'
+
+
+def b3_j16_operator():
+    from engineering_source import request as engineering_request
+    job='TIE BACK LNR 4 1/2"';p=program(job)
+    p['hardware']=[{'Description':d,'MD (m)':md,'Size (in)':sz,'ID (in)':inside} for d,md,sz,inside in [
+        ('Previous Casing','1200','7',6.276),('Tie Back Liner Shoe','200-700','4.5',4),
+        ('Tie Back Liner Lap','200','4.5',4),('Previous Liner Shoe','700-1200','4.5',4),('Drill Pipes','200','3.5',2.764)]]
+    choices=engineering_request('well',{'job_type':job,'hardware':p['hardware']})['reference']['source_hardware_choices']
+    host=next(k for k,v in choices.items() if v['description']=='Previous Casing')
+    p['placement_config'].update(manual_depth_m=700,host_row=host);p['tops']['Main']['top_depth']=600
+    p['executive_summary_config']['tie_back_origin']='Target depth'
+    return {'program':p,'preparation':{'Main':{'tank_name':'Mud Reserve Tanks','dead_volume_bbl':5,'surface_hardened_hours':8}},
+        'well_geometry':{'version':1,'type':'Vertical','td_m':1200}}
+
+
+def test_b3_j16_defective_source_procedure_never_receives_match():
+    op=b3_j16_operator()
+    with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='b3-j16-') as folder:
+        p=Path(folder)/'synthetic.docx';source=request(op,'render_procedure',str(p))
+        assert '5" Tie Back' in source['reference']['official_generated_text']
+        before=p.read_bytes();result=compare_document(p,op)
+        findings=[f for f in result['findings'] if f['field'].startswith('procedure')]
+        assert findings and all(f['result']=='NOT_VERIFIABLE' for f in findings)
+        assert all(f.get('source_defect')=='PINNED_J16_PROCEDURE_SIZE' for f in findings)
+        from c08_summary import compare_document as summary_compare
+        summary=summary_compare(p,op['program'])
+        assert summary['findings'][0]['result']=='MATCH'
+        assert '4 1/2" Tie Back' in summary['findings'][0]['source_wording']
+        assert p.read_bytes()==before
+
+
+def b3_special_operator():
+    p=program('CSG 7"');p['mud_type']='OBM'
+    p['fluids']={name:{'volume':5,'density':70,'pump_rate':2,'material_name':'Independent '+name}
+        for name in ('Diesel','Pre Flush','Spacer','Spacer Ahead','Scavenger')}
+    p['fluids']['Main']={'volume':50,'density':104,'pump_rate':2}
+    p['fluids']['Diesel']['density']=52
+    p['fluids']['Scavenger']['density']=104
+    p['fluids']['Spacer']['density']=100
+    p['fluids']['Spacer Behind']={'volume':5,'density':75,'pump_rate':'1-2','material_name':'Independent Behind'}
+    p['cement_operator']['active_fluids']=list(p['fluids'])
+    p['cement_operator']['slurries']['Scavenger']=dict(deepcopy(p['cement_operator']['slurries']['Main']),client_volume_bbl=5)
+    p['preflush_config']={'type':'Combined (Water + NaCl + Wash)','nacl_multiplier':126,'wash_multiplier':3}
+    p['standalone_spacer']={'mode':'Limestone','dead_vol':1,'tank_name':'Mud Reserve Tanks'}
+    return {'program':p,'preparation':{'Main':{'tank_name':'Mud Reserve Tanks','dead_volume_bbl':5,'surface_hardened_hours':8},
+        'Scavenger':{'tank_name':'Batch Mixer Tanks','dead_volume_bbl':1}},
+        'well_geometry':{'version':1,'type':'Vertical','td_m':1000}}
+
+
+@pytest.fixture(scope='module')
+def b3_special_case():
+    with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='b3-special-') as folder:
+        path=Path(folder)/'synthetic.docx';op=b3_special_operator();source=request(op,'render_procedure',str(path))
+        yield path,op,source
+
+
+def test_b3_complete_special_train_uses_current_source_and_separate_roles(b3_special_case):
+    path,op,source=b3_special_case;ref=source['reference'];text=ref['official_generated_text']
+    assert list(ref['preparation'])==['Main','Scavenger'] and set(op['program']['tops'])=={'Main'}
+    assert '15 gal chemical wash' in text and 'Independent Spacer Ahead' in text and 'Independent Behind' in text
+    pump=[text.index(s) for s in ('Diesel as pre flush','salt saturated water','as Spacer (','as Spacer Ahead','Scavenger cement slurry','Main cement slurry','as Spacer Behind')]
+    assert pump==sorted(pump)
+    assert {'project_state.py:refresh_preflush','phase_6_spacer.py:compute_preflush_payload',
+        'standalone_spacer.py:formulation_from_state','phase_10_procedure.py:build_ordered_notes'}<=set(ref['source_calls'])
+    before=path.read_bytes();result=compare_document(path,op)
+    assert result['status']=='PARTIAL_FINDINGS_ONLY'
+    for role in op['program']['fluids']:
+        assert any(f['field']=='procedure' and f['slurry']==role and f['result']=='MATCH' for f in result['findings']),role
+    assert all(f['result']=='MATCH' for f in result['findings'] if f['field']=='ordered_notes'), {'expected':ref['expected_note_records'],'actual':[f for f in result['findings'] if f['field']=='ordered_notes']}
+    for role in ('Spacer','Scavenger'):
+        own=[f for f in result['findings'] if f['field']=='ordered_notes' and f['slurry']==role]
+        assert len(own)==1 and own[0]['result']=='MATCH' and own[0]['locator']
+    assert path.read_bytes()==before
+
+
+@pytest.mark.parametrize('missing',['preflush_config','standalone_spacer','Scavenger','mud_type'])
+def test_b3_special_context_cannot_borrow_ordinary_defaults(b3_special_case,missing):
+    path,op,_=b3_special_case;op=deepcopy(op)
+    if missing=='Scavenger':op['preparation']['Scavenger']['surface_hardened_hours']=8
+    else:op['program'].pop(missing)
+    result=compare_document(path,op)
+    assert result['status']=='NOT_VERIFIABLE' and not result['reference']
+
+
+def b3_job_operator(job):
+    from engineering_source import request as engineering_request
+    p=program(job)
+    if 'TIE BACK' in job:
+        size,inside=('7',6.094) if job.endswith('7"') else ('5',4.276)
+        p['hardware']=[{'Description':d,'MD (m)':md,'Size (in)':sz,'ID (in)':inner} for d,md,sz,inner in [
+            ('Previous Casing','1200','9.625',8.535),('Tie Back Liner Shoe','200-700',size,inside),
+            ('Tie Back Liner Lap','200',size,inside),('Previous Liner Shoe','700-1200',size,inside),('Drill Pipes','200','3.5',2.764)]]
+    choices=engineering_request('well',{'job_type':job,'hardware':p['hardware']})['reference']['source_hardware_token_scopes']
+    target=next(iter(choices['target']));host=next(k for k,v in choices['host'].items() if v['description']=='Previous Casing')
+    p['placement_config']={'job_type':job,'target_row':target,'chart_excess_mode':'ignore'}
+    if 'TIE BACK' in job:
+        p['placement_config']['host_row']=host
+        p['executive_summary_config']['tie_back_origin']='Shoe'
+        p['executive_summary_config']['per_slurry']['Main'].update(wet_stands=0,wet_inside_host_row=host)
+    else:
+        p['executive_summary_config'].update(squeeze_scope='Casing Region',squeeze_context_row=target)
+    p['tops']['Main']['top_depth']=600
+    return {'program':p,'preparation':{'Main':{'tank_name':'Mud Reserve Tanks','dead_volume_bbl':5,'surface_hardened_hours':8}},
+        'well_geometry':{'version':1,'type':'Vertical','td_m':1200}}
+
+
+@pytest.mark.parametrize('job',['TIE BACK LNR 7"','TIE BACK LNR 5"','CMT SQUEEZE'])
+def test_b3_special_jobs_have_real_summary_procedure_notes_and_discrepancy(job,monkeypatch):
+    from c08_summary import compare_document as summary_compare
+    op=b3_job_operator(job)
+    with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='b3-job-') as folder:
+        path=Path(folder)/'synthetic.docx';source=request(op,'render_procedure',str(path));before=path.read_bytes()
+        monkeypatch.setattr('c09_procedure.request',lambda *a:source)
+        result=compare_document(path,op)
+        assert source['reference']['procedure_source_signature']
+        assert any(f['field']=='procedure' and f['result']=='MATCH' for f in result['findings'])
+        assert all(f['result']=='MATCH' for f in result['findings'] if f['field']=='ordered_notes')
+        summary=summary_compare(path,op['program'])
+        assert summary['findings'][0]['result']=='MATCH'
+        if job.startswith('TIE BACK'):
+            assert job.removeprefix('TIE BACK LNR ')+' Tie Back' in summary['findings'][0]['source_wording']
+        else:assert 'Casing Region' in summary['findings'][0]['source_wording']
+        document=Document(path);paragraph=next(p for p in document.paragraphs if p.text.startswith('1. '))
+        paragraph.text=paragraph.text.replace('Clean up','Do not clean up')
+        target=path.parent/'changed.docx';document.save(target)
+        changed=compare_document(target,op)
+        assert any(f['field']=='procedure' and f['result']=='DISCREPANCY' for f in changed['findings'])
+        assert path.read_bytes()==before
+
+
+@pytest.mark.parametrize('kind,fields,wording',[
+    ('Fresh Water Only',{},'fresh water as pre flush'),
+    ('Brine (Water + NaCl)',{'nacl_multiplier':126},'Salt Saturated water as pre flush'),
+    ('Water + Chemical Wash',{'wash_multiplier':3},'15 gal chemical wash as preflush'),
+    ('Combined (Water + NaCl + Wash)',{'nacl_multiplier':126,'wash_multiplier':3},'salt saturated water mix 15 gal')])
+def test_b3_preflush_current_original_types_and_quantities(kind,fields,wording):
+    op=operator();p=op['program'];p['fluids']={'Pre Flush':{'volume':5,'density':75,'pump_rate':2},**p['fluids']}
+    p['cement_operator']['active_fluids']=['Pre Flush','Main'];p['preflush_config']={'type':kind,**fields}
+    source=request(op,'procedure')
+    assert wording in source['reference']['official_generated_text']
+    assert 'phase_6_spacer.py:compute_preflush_payload' in source['reference']['source_calls']
+    if fields:
+        p['preflush_config'].pop(next(iter(fields)))
+        with pytest.raises(ValueError,match='Exact independent Pre Flush chemistry'):request(op,'procedure')
+
+
+def test_b3_CT_actual_readiness_gate_is_not_stage_or_confirmation_admission():
+    from c02_engine import verify_source
+    from narrative_source import SNAPSHOT
+    verify_source()
+    code='''
+import json,sys
+from pathlib import Path
+from streamlit.testing.v1 import AppTest
+from engineering_source import install_audit
+from narrative_source import SNAPSHOT
+install_audit()
+script="""
+import json,sys
+import pandas as pd
+import streamlit as st
+from pathlib import Path
+sys.path.insert(0,str(Path.cwd()/'snapshot'))
+import materials_db as db,project_state as ps,phase_5_cement as cement
+from ct_stages import ct_stage_projection
+state=st.session_state
+state['job_type']=db.CT_JOB
+state['mud_type']='WBM'
+state['hardware_table']=pd.DataFrame([{'Description':'CT','MD (m)':500,'Size (in)':0,'ID (in)':0},
+    {'Description':'Casing','MD (m)':'0-1000','Size (in)':'7','ID (in)':6}])
+state['well_geometry']={'version':1,'type':'Vertical','td_m':1000}
+state['geothermal_config']={'version':1,'source':'BHST','surface_temp':80,'value':140}
+state['geo_md']=1000
+state['mud_density']=80
+state['placement_config']={'job_type':db.CT_JOB,'target_row':'__manual__','manual_depth_m':500,'chart_excess_mode':'ignore'}
+state['cement_additives_dfs']={'Main':pd.DataFrame(columns=[*cement.REQUIRED_ADDITIVE_COLUMNS,'Density'])}
+state['cement_params']={'Main':{'top_job_type':db.CT_JOB,'top_mode':'Depth (m MD)','top_depth':400,
+    'auto_calc':True,'dead_vol':1,'tank_name':'Cement Unit Tanks','base_cement':'Cement G Delijan','cmt_sg':3.2,'cmt_sg_source':'manual'}}
+state['fluids_config']={'active':['Main','Displacement Fluid'],'params':{'Main':{'volume':VOLUME,'density':104,'pump_rate':2},
+    'Displacement Fluid':{'volume':20,'density':80,'pump_rate':2}}}
+if COUNT>1:state['ct_stage_config']={'job_type':db.CT_JOB,'main_volume':str(VOLUME),'count':COUNT}
+ps.refresh_fluids(state)
+assert not cement.refresh_cement_calculations(state)
+projection=ct_stage_projection(state)
+assert projection['count']==COUNT and sum(projection['cement_bbl'])==VOLUME
+assert len(projection['water_bbl'])==COUNT
+try:ps.require_ct_report_implementation(state)
+except ValueError as error:state['gate_result']={'admitted':False,'reason':str(error),'count':projection['count']}
+else:state['gate_result']={'admitted':True}
+"""
+results=[]
+for volume,count in ((10,1),(20,2),(30,3)):
+    app=AppTest.from_string('VOLUME='+repr(volume)+'\\nCOUNT='+repr(count)+'\\n'+script,default_timeout=60).run()
+    assert not app.exception,[e.message for e in app.exception]
+    result=app.session_state['gate_result']
+    assert not result['admitted'] and ('Phase VII' in result['reason'] or 'Phase 7' in result['reason'])
+    results.append(result)
+print(json.dumps({'classification':'SYNTHETIC READINESS REFUSAL; NOT CT NARRATIVE/WORD ACCEPTANCE','results':results}))
+'''
+    result=subprocess.run([sys.executable,'-B','-c',code],cwd=ROOT,text=True,capture_output=True,check=True)
+    observed=json.loads(result.stdout)
+    assert [r['count'] for r in observed['results']]==[1,2,3]
+    source=(SNAPSHOT/'phase_7_lab.py').read_text()
+    assert 'elif st.button("Confirm measured lab results"' in source
+    assert 'qc["reviewed"] = True' in source and 'qc["review_signature"] = lab_review_signature' in source
+    verify_source()
+
+
+@pytest.mark.parametrize('mutation',['missing','duplicate','wrong-role','break-group','hidden-heading','reordered','wrong-tank'])
+def test_b3_special_NOTE_group_is_never_borrowed_or_reordered(b3_special_case,monkeypatch,mutation):
+    from docx.oxml import OxmlElement
+    path,op,source=b3_special_case;monkeypatch.setattr('c09_procedure.request',lambda *a:source)
+    document=Document(path)
+    table=next(t for t in document.tables if t.cell(0,0).text=='Spacer Additives Data')
+    note=next(p for p in document.paragraphs if p.text==next(r['raw_text'] for r in source['reference']['expected_note_records'] if r.get('narrative_slurry_identity')=='Spacer'))
+    if mutation=='missing':table._tbl.getparent().remove(table._tbl)
+    elif mutation=='duplicate':table._tbl.addnext(deepcopy(table._tbl))
+    elif mutation=='wrong-role':table.cell(0,0).text='Scavenger Cement Slurry Additives Data'
+    elif mutation=='break-group':note.insert_paragraph_before('Unrelated independent content')
+    elif mutation=='hidden-heading':table.cell(0,0).paragraphs[0].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+    elif mutation=='reordered':
+        other=next(p for p in document.paragraphs if p.text==next(r['raw_text'] for r in source['reference']['expected_note_records'] if r.get('narrative_slurry_identity')=='Scavenger'))
+        note.text,other.text=other.text,note.text
+    else:note.text=note.text.replace('Mud Reserve Tanks','Batch Mixer Tanks')
+    target=path.parent/('b3-note-'+mutation+'.docx');document.save(target);before=target.read_bytes()
+    result=compare_document(target,op)
+    assert not any(f['field']=='ordered_notes.sequence' and f['result']=='MATCH' for f in result['findings'])
+    assert not any(f['field']=='ordered_notes' and f['slurry']=='Spacer' and f['result']=='MATCH' for f in result['findings'])
+    assert target.read_bytes()==before
+
+
+@pytest.mark.parametrize('bad',['host-is-target','target-is-host','ambiguous','quantity-without-host','wrong-qualifier','stale'])
+def test_b3_source_qualifiers_use_unique_current_purpose_tokens(bad):
+    op=b3_job_operator('TIE BACK LNR 7"');p=op['program'];config=p['placement_config']
+    if bad=='host-is-target':config['host_row']=config['target_row']
+    elif bad=='target-is-host':config['target_row']=config['host_row']
+    elif bad=='ambiguous':p['hardware'].append(deepcopy(p['hardware'][0]))
+    elif bad=='quantity-without-host':p['executive_summary_config']['per_slurry']['Main'].pop('wet_inside_host_row')
+    elif bad=='wrong-qualifier':p['executive_summary_config']['per_slurry']['Main']['liner_lap_m']=0
+    else:p['hardware'][0]['MD (m)']='1300'
+    with pytest.raises(ValueError):request(op,'procedure')

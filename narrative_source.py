@@ -63,7 +63,7 @@ def summary_reference(operator):
     if isinstance(operator,dict) and 'manual_summary' in operator:return manual_reference(operator)
     required={'job_type','fluids','hardware','placement_config','cement_operator','tops',
         'executive_summary_config','geo_md'}
-    if not isinstance(operator,dict) or set(operator)!=required:
+    if not isinstance(operator,dict) or not required<=set(operator) or set(operator)-required-{'mud_type','preflush_config','standalone_spacer'}:
         raise ValueError('Explicit independent narrative fields required; no state/approval flags')
     job=operator['job_type']
     if job not in db.JOB_TYPES:raise ValueError('Unknown canonical job')
@@ -73,20 +73,31 @@ def summary_reference(operator):
         raise ValueError('Independent measured depth required')
     eng.require_nonnegative_number(depth,'MD')
     # Existing adapters execute genuine validation/calculation authorities.
-    f=fluid_reference({'job_type':job,'fluids':operator['fluids']})
-    well_reference({k:operator[k] for k in ('job_type','hardware','placement_config')})
+    f=fluid_reference({k:operator[k] for k in ('job_type','fluids','mud_type','preflush_config','standalone_spacer') if k in operator})
+    well=well_reference({k:operator[k] for k in ('job_type','hardware','placement_config')})
+    scopes=well['source_hardware_token_scopes']
+    pc=operator['placement_config']
+    if (pc.get('target_row')!='__manual__' and pc.get('target_row') not in scopes['target']
+            or pc.get('host_row') is not None and pc['host_row'] not in scopes['host']
+            or 'TIE BACK' in job and pc.get('host_row') not in scopes['host']):
+        raise ValueError('Current unique source target/host token required')
     cement=operator['cement_operator']
     if cement.get('job_type')!=job or cement.get('active_fluids')!=f['order']:
         raise ValueError('Independent cement/fluid identities disagree')
     trace=sys.gettrace()
     try:c=cement_reference(cement)
     finally:sys.settrace(trace)
-    active=list(c['slurries'])
-    if not active or set(active)-set(db.PLACEMENT_SLURRIES) or set(operator['tops'])!=set(active):
-        raise ValueError('Exactly active placement-slurry tops required; Scavenger unsupported')
+    cement_roles=list(c['slurries'])
+    active=[n for n in cement_roles if n in db.PLACEMENT_SLURRIES]
+    if not active or set(cement_roles)!=(set(f['order']) & set(db.CEMENT_FORMULATION_FLUIDS)) or set(operator['tops'])!=set(active):
+        raise ValueError('Exact active cement recipes and separate placement tops required')
+    for name in cement_roles:
+        item=cement['slurries'][name];fluid=operator['fluids'][name]
+        if json.dumps(item['client_volume_bbl'])!=json.dumps(fluid['volume']) or json.dumps(item['density_pcf'])!=json.dumps(fluid['density']):
+            raise ValueError('Crossed independent cement volume/density')
     for name in active:
         item=cement['slurries'][name];fluid=operator['fluids'][name]
-        if item['client_volume_bbl']!=fluid['volume'] or item['density_pcf']!=fluid['density']:
+        if json.dumps(item['client_volume_bbl'])!=json.dumps(fluid['volume']) or json.dumps(item['density_pcf'])!=json.dumps(fluid['density']):
             raise ValueError('Crossed independent cement volume/density')
         top=operator['tops'][name]
         if not isinstance(top,dict) or set(top)!={'top_job_type','top_mode','top_depth'} or top['top_job_type']!=job:
@@ -108,17 +119,31 @@ def summary_reference(operator):
         raise ValueError('Explicit current summary metadata and per-slurry basis required')
     for name,record in config['per_slurry'].items():
         if 'volume_basis' not in record:raise ValueError('Independent volume basis required')
+        if ('LNR' not in job and any(k in record for k in ('wet_stands','wet_inside_host_row'))
+                or ('LNR' not in job or 'TIE BACK' in job) and any(k in record for k in ('liner_lap_m','liner_lap_host_row'))):
+            raise ValueError('Qualifier not applicable to current source job')
         for key in ('wet_inside_host_row','liner_lap_host_row'):
-            if key in record and not placement.hardware_context_label(hw,record[key]):
+            if key in record and record[key] not in scopes['host']:
                 raise ValueError('Unproved qualifier hardware token')
         for number,host in (('wet_stands','wet_inside_host_row'),('liner_lap_m','liner_lap_host_row')):
-            if record.get(host) and record.get(number) is None:raise ValueError('Qualifier host without independent quantity')
-    if any(not placement.hardware_context_label(hw,k) for k in config['placement_context_rows']):
+            if (number in record)!=(host in record) or record.get(host) and record.get(number) is None:
+                raise ValueError('Qualifier quantity requires its own independent source host')
+    if len(config['placement_context_rows'])!=len(set(config['placement_context_rows'])) or any(k not in scopes['summary_context'] for k in config['placement_context_rows']):
         raise ValueError('Unproved summary context row')
     if 'TIE BACK' in job and 'tie_back_origin' not in config:raise ValueError('Independent tie-back origin required')
     if 'SQUEEZE' in job and 'squeeze_scope' not in config:raise ValueError('Independent squeeze scope required')
-    if config.get('squeeze_context_row') and not placement.hardware_row_metadata(hw,config['squeeze_context_row']):
+    if 'SQUEEZE' in job and config['squeeze_scope'] and not config.get('squeeze_context_row') and pc.get('target_row')=='__manual__':
+        raise ValueError('Independent squeeze source context required')
+    if config.get('squeeze_context_row') and config['squeeze_context_row'] not in scopes['summary_context']:
         raise ValueError('Unproved squeeze hardware token')
+    if 'SQUEEZE' in job and config['squeeze_scope']:
+        # The original generator otherwise silently falls back to generic text
+        # or prints a pandas missing-size label for an explicitly selected scope.
+        from installed_geometry import positive_size
+        row=(placement.hardware_row_metadata(hw,config['squeeze_context_row'])
+            if config.get('squeeze_context_row') else placement.target_row_metadata(hw,job,pc))
+        if not row:raise ValueError('Independent selected Squeeze size context required')
+        positive_size(row['size'])
     additives={n:pd.DataFrame(c['slurries'][n]['operator_additives']) for n in active}
     text=report.generate_executive_summary(job,f['fluids'],f['order'],additives,hw,depth,
         operator['tops'],pc,config)
@@ -149,12 +174,19 @@ from c02_engine import source_origin
 sys.path.insert(0,str(SNAPSHOT))
 assert get_script_run_ctx() is not None
 assert type(st.session_state).__module__=='streamlit.runtime.state.session_state_proxy'
-calls=set();origins_cache={}
+calls=set();origins_cache={};procedure_roles={}
 def trace(frame,event,arg):
     name=frame.f_code.co_filename
     if name not in origins_cache:origins_cache[name]=source_origin(name)
     if event=='call' and origins_cache[name] is not None:
         calls.add(Path(frame.f_code.co_filename).name+':'+frame.f_code.co_name)
+    if event=='return' and origins_cache[name]==SNAPSHOT/'phase_10_procedure.py' and frame.f_code.co_name=='generate_official_procedure':
+        local=frame.f_locals
+        produced={**local.get('slurry_lines',{}),**local.get('spacer_lines',{})}
+        produced.update({'Diesel':local.get('diesel_line'),'Pre Flush':local.get('pf_line')})
+        for role,body in produced.items():
+            if role in local.get('active_fluids',[]) and body and body in local.get('pump_lines',[]):
+                procedure_roles[role]=body
     return trace
 sys.settrace(trace)
 try:
@@ -164,6 +196,7 @@ try:
     else:
         result=summary_reference(json.loads(INPUT))
     result['source_calls']=sorted(calls | set(result.pop('cement_calls')))
+    if PROCEDURE:result['procedure_role_bodies']=procedure_roles
     result['session_state_implementation']=type(st.session_state).__module__
     result['approval_flags_supplied']=False
     st.session_state['narrative_result']=result

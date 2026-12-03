@@ -143,7 +143,8 @@ def well_input(inputs, hardware, context, source_catalog, choices=None):
             hop.update(well_geometry=geo,geothermal_config=temp);status['geothermal']='SOURCE_VALIDATION_REQUIRED'
     if context.get('placement_selected'):
         config=context.get('placement_config',{}); target=config.get('target_row'); kind=options['chart_jobs'].get(job)
-        candidates=choices['source']['reference']['source_hardware_choices'] if choices else {}
+        scopes=choices['source']['reference']['source_hardware_token_scopes'] if choices else {'target':{},'host':{}}
+        candidates=scopes['target']
         if kind is None:status['placement']='NOT_VERIFIABLE: source chart excludes this job'
         elif context.get('well_geometry',{}).get('type')!='Vertical' or 'survey' in context.get('well_geometry',{}):
             status['placement']='NOT_VERIFIABLE: explicit independent Vertical designation required; Survey excluded'
@@ -152,7 +153,7 @@ def well_input(inputs, hardware, context, source_catalog, choices=None):
             status['placement']='INPUT_INCOMPLETE'
         elif (config['chart_excess_mode'] not in source_catalog['procedure']['excess_modes']
                 or target!=source_catalog['procedure']['manual_target'] and (target not in candidates or candidates[target]['description'] not in options['target_descriptions'][job])
-                or config.get('host_row') is not None and config['host_row'] not in candidates):
+                or config.get('host_row') is not None and config['host_row'] not in scopes['host']):
             status['placement']='INPUT_REJECTED: current source-issued target/host required'
         else:hop['placement_config']=config;status['placement']='SOURCE_VALIDATION_REQUIRED / INFORMATIONAL ONLY'
     if context.get('fluids_selected'):
@@ -162,79 +163,116 @@ def well_input(inputs, hardware, context, source_catalog, choices=None):
     return hop,status
 
 
-def procedure_input(inputs, context, source_catalog, *, summary_only=False):
-    """One independent program; preparation is required only for selected C09."""
+def narrative_tokens(program, choices, manual):
+    """A current owning-session receipt proves each token only for its purpose."""
+    pc=program['placement_config'];metadata=program['executive_summary_config']
+    selected={'target':[] if pc.get('target_row')==manual else [pc.get('target_row')],
+        'host':[pc['host_row']] if 'host_row' in pc else [],
+        'summary_context':list(metadata.get('placement_context_rows',[]))}
+    if metadata.get('squeeze_context_row'):selected['summary_context'].append(metadata['squeeze_context_row'])
+    for record in metadata['per_slurry'].values():
+        selected['host'] += [record[k] for k in ('wet_inside_host_row','liner_lap_host_row') if k in record]
+    if not any(selected.values()):return True
+    if not choices:return False
+    scopes=choices['source']['reference']['source_hardware_token_scopes']
+    return all(token in scopes[purpose] for purpose,tokens in selected.items() for token in tokens)
+
+
+def procedure_input(inputs, context, source_catalog, *, summary_only=False, choices=None):
+    """One independent program; source role partitions own placement and prep."""
     selection='automatic_summary' if summary_only else 'selected'
-    if type(context) is not dict or type(context.get(selection,False)) is not bool:
-        return None, 'NOT_RUN / NOT_VERIFIABLE: explicit typed narrative selection required.'
-    if not context.get(selection):
+    unavailable='NOT_RUN / NOT_VERIFIABLE: current independent narrative context is incomplete or inapplicable.'
+    if type(context) is not dict or type(context.get(selection,False)) is not bool or not context.get(selection):
         return None, BLOCKED['C09']
-    options = source_catalog['procedure']; job = inputs.get('job_type')
-    active = inputs.get('active_fluids', [])
-    if job not in options['jobs'] or not active or set(active)-set(options['roles']):
-        return None, 'NOT_RUN / NOT_VERIFIABLE: this narrative intake supports admitted ordinary casing, liner and Plug cement roles only; other job/fluid contexts are not collected.'
-    if context.get('well_type') != 'Vertical':
-        return None, 'NOT_RUN / NOT_VERIFIABLE: this C09 page requires an independently selected Vertical well; directional survey context is not collected.'
-    cop, fop, hop = (inputs.get(k) for k in ('cement', 'fluids', 'hardware'))
-    if not cop or not fop or not hop or context.get('no_additional_context') is not True:
-        return None, 'NOT_RUN / NOT_VERIFIABLE: complete independent cement, fluid rates, hardware and explicit summary-context choice are required.'
-    if any(context.get(k) is None for k in ('geo_md', 'target_depth_m', 'target_mode', 'excess_mode')) or not summary_only and context.get('td_m') is None:
-        return None, 'NOT_RUN / NOT_VERIFIABLE: independent well/MD/placement/excess inputs are incomplete.'
-    if (context['target_mode'] != options['manual_target'] or context['excess_mode'] not in options['excess_modes']
-            or set(context.get('roles', {})) != set(cop['slurries'])):
-        return None, 'NOT_RUN / NOT_VERIFIABLE: source placement choices or exact active roles are unproved.'
-    excess = context.get('excess', {})
+    options=source_catalog['procedure'];job=inputs.get('job_type');active=inputs.get('active_fluids',[])
+    if job not in options['jobs'] or not active or set(active)-set(source_catalog['eligible'].get(job,{}).get(inputs.get('mud_type'),[])):
+        return None,unavailable
+    if context.get('well_type')!='Vertical':return None,unavailable
+    cop,fop,hop=(inputs.get(k) for k in ('cement','fluids','hardware'))
+    if not cop or not fop or not hop:return None,unavailable
+    none=context.get('no_additional_context')
+    if type(none) is not bool or not none and context.get('additional_context_selected') is not True:return None,unavailable
+    if any(context.get(k) is None for k in ('geo_md','target_mode','excess_mode')) or not summary_only and context.get('td_m') is None:
+        return None,unavailable
+    if context['target_mode']==options['manual_target'] and context.get('target_depth_m') is None:return None,unavailable
+    placements=[n for n in active if n in options['roles']]
+    if not placements or set(context.get('roles',{}))!=set(placements) or context['excess_mode'] not in options['excess_modes']:
+        return None,unavailable
+    excess=context.get('excess',{})
     if type(excess) is not dict or set(excess)-{k for k,_ in options['excess_fields']} or context['excess_mode']=='ignore' and excess:
-        return None, 'NOT_RUN / NOT_VERIFIABLE: only selected source excess fields are accepted.'
-    if context['excess_mode'] == 'apply' and any(excess.get(k) is None for k, _ in options['excess_fields']):
-        return None, 'NOT_RUN / NOT_VERIFIABLE: explicit source excess percentages are incomplete.'
-    tops = {}; preparation = {}; metadata = {}
-    for role, item in context['roles'].items():
+        return None,unavailable
+    if context['excess_mode']=='apply' and any(excess.get(k) is None for k,_ in options['excess_fields']):return None,unavailable
+    pc={'job_type':job,'target_row':context['target_mode'],'chart_excess_mode':context['excess_mode'],**excess}
+    if context['target_mode']==options['manual_target']:pc['manual_depth_m']=context['target_depth_m']
+    if 'TIE BACK' in job:
+        if context.get('host_row') is None or context.get('tie_back_origin') not in options['tie_back_origins']:return None,unavailable
+        pc['host_row']=context['host_row']
+        if context.get('tie_back_liner_lap_m') is not None:pc['tie_back_liner_lap_m']=context['tie_back_liner_lap_m']
+    metadata={'version':options['summary_version'],'job_type':job,
+        'placement_context_rows':[] if none else context.get('placement_context_rows',[]),'per_slurry':{}}
+    if 'TIE BACK' in job:metadata['tie_back_origin']=context['tie_back_origin']
+    if 'SQUEEZE' in job:
+        if context.get('squeeze_scope') not in options['squeeze_scopes']:return None,unavailable
+        metadata['squeeze_scope']=context['squeeze_scope']
+        if context.get('squeeze_context_row') is not None:metadata['squeeze_context_row']=context['squeeze_context_row']
+        if context['squeeze_scope'] and 'squeeze_context_row' not in metadata and pc['target_row']==options['manual_target']:return None,unavailable
+    tops={};preparation={}
+    for role,item in context['roles'].items():
         if (item.get('top_mode') not in options['top_modes'] or item.get('volume_basis') not in options['volume_bases']
-                or not summary_only and (item.get('tank_name') not in options['tanks'][job]
-                    or any(item.get(k) is None for k in ('dead_volume_bbl', 'surface_hardened_hours')))
-                or item.get('top_mode') != 'Surface' and item.get('top_depth') is None):
-            return None, 'NOT_RUN / NOT_VERIFIABLE: per-role Top/basis are incomplete.' if summary_only else 'NOT_RUN / NOT_VERIFIABLE: per-role Top/basis/tank/DV/observed hours are incomplete.'
-        tops[role] = {'top_job_type': job, 'top_mode': item['top_mode'],
-                      'top_depth': 0 if item['top_mode'] == 'Surface' and item.get('top_depth') is None else item['top_depth']}
-        metadata[role] = {'volume_basis': item['volume_basis']}
+                or item.get('top_mode')!='Surface' and item.get('top_depth') is None):return None,unavailable
+        tops[role]={'top_job_type':job,'top_mode':item['top_mode'],
+            'top_depth':0 if item['top_mode']=='Surface' and item.get('top_depth') is None else item['top_depth']}
+        allowed={'volume_basis',*(f for f,_ in options['excess_fields'])}
+        if 'LNR' in job:allowed|={'wet_stands','wet_inside_host_row'}
+        if 'LNR' in job and 'TIE BACK' not in job:allowed|={'liner_lap_m','liner_lap_host_row'}
+        qualifiers=item.get('qualifiers',{})
+        if type(qualifiers) is not dict or set(qualifiers)-allowed or any(v is None for v in qualifiers.values()):return None,unavailable
+        metadata['per_slurry'][role]={'volume_basis':item['volume_basis'],**qualifiers}
         if not summary_only:
-            preparation[role] = {k: item[k] for k in ('tank_name', 'dead_volume_bbl', 'surface_hardened_hours')}
-    operator = {'program': {'job_type': job, 'geo_md': context['geo_md'],
-        'hardware': hop['hardware'], 'fluids': fop['fluids'], 'cement_operator': cop,
-        'placement_config': {'job_type': job, 'target_row': context['target_mode'],
-                             'manual_depth_m': context['target_depth_m'], 'chart_excess_mode': context['excess_mode'], **excess},
-        'tops': tops, 'executive_summary_config': {'version': options['summary_version'],
-            'job_type': job, 'placement_context_rows': [], 'per_slurry': metadata}},
-        'preparation': preparation, 'well_geometry': {'version': options['well_version'],
-            'type': context['well_type'], 'td_m': context.get('td_m')}}
-    if summary_only: operator=operator['program']
-    if not procedure_identity(inputs, operator, source_catalog, summary_only=summary_only):
-        return None, 'NOT_RUN / NOT_VERIFIABLE: independent job/fluid order/roles/quantities do not agree.'
-    return operator, 'READY: selected narrative source validation will run only on Run Check.'
+            if item.get('tank_name') not in options['tanks'][job] or any(item.get(k) is None for k in ('dead_volume_bbl','surface_hardened_hours')):return None,unavailable
+            preparation[role]={k:item[k] for k in ('tank_name','dead_volume_bbl','surface_hardened_hours')}
+    if not summary_only and 'Scavenger' in active:
+        scav=context.get('scavenger_preparation',{})
+        if set(scav)!={'tank_name','dead_volume_bbl'} or scav.get('tank_name') not in options['tanks'][job] or scav.get('dead_volume_bbl') is None:return None,unavailable
+        preparation['Scavenger']=scav
+    program={'job_type':job,'geo_md':context['geo_md'],'hardware':hop['hardware'],'fluids':fop['fluids'],
+        'cement_operator':cop,'placement_config':pc,'tops':tops,'executive_summary_config':metadata}
+    for key in ('mud_type','preflush_config','standalone_spacer'):
+        if key in fop:program[key]=fop[key]
+    # Old ordinary callers retain their exact eight-key program schema.
+    if 'Diesel' not in active and set(active)<=set(options['roles']):program.pop('mud_type',None)
+    if not summary_only and ('Pre Flush' in active and 'preflush_config' not in program or 'Spacer' in active and 'standalone_spacer' not in program):return None,unavailable
+    if not narrative_tokens(program,choices,options['manual_target']):return None,unavailable
+    operator=program if summary_only else {'program':program,'preparation':preparation,
+        'well_geometry':{'version':options['well_version'],'type':context['well_type'],'td_m':context.get('td_m')}}
+    if not procedure_identity(inputs,operator,source_catalog,summary_only=summary_only):return None,unavailable
+    return operator,'READY: selected narrative source validation will run only on Run Check.'
 
 
 def procedure_identity(inputs, operator, source_catalog, *, summary_only=False):
-    """No independently submitted program may cross the selected adapter identities."""
+    """Canonical JSON digests retain bool/int and int/float identity distinctions."""
     try:
-        p = operator if summary_only else operator['program']; job = inputs['job_type']; active = inputs['active_fluids']
-        return ((summary_only or set(operator) == {'program', 'preparation', 'well_geometry'})
-            and job in source_catalog['procedure']['jobs']
-            and active == [n for n in source_catalog['order'] if n in active]
-            and set(active) <= set(source_catalog['procedure']['roles'])
-            and p['job_type'] == job == inputs['fluids']['job_type'] == inputs['hardware']['job_type']
+        p=operator if summary_only else operator['program'];job=inputs['job_type'];active=inputs['active_fluids']
+        cement=set(active)&set(source_catalog['cement_roles']);placement=set(active)&set(source_catalog['procedure']['roles'])
+        same=lambda a,b:digest(a)==digest(b)
+        return ((summary_only or set(operator)=={'program','preparation','well_geometry'})
+            and job in source_catalog['procedure']['jobs'] and len(active)==len(set(active))
+            and active==[n for n in source_catalog['order'] if n in active]
+            and not set(active)-set(source_catalog['eligible'][job][inputs['mud_type']])
+            and p['job_type']==job==inputs['cement']['job_type']==inputs['fluids']['job_type']==inputs['hardware']['job_type']
             and inputs['fluids'].get('mud_type','WBM')==inputs['mud_type']
-            and p['cement_operator'] == inputs['cement'] and inputs['cement']['active_fluids'] == active
-            and set(inputs['cement']['slurries']) == set(active) == set(p['fluids'])
-            and p['fluids'] == inputs['fluids']['fluids'] and p['hardware'] == inputs['hardware']['hardware']
+            and p.get('mud_type',inputs['mud_type'])==inputs['mud_type']
+            and same(p['cement_operator'],inputs['cement']) and inputs['cement']['active_fluids']==active
+            and set(inputs['cement']['slurries'])==cement and set(p['fluids'])==set(active)
+            and same(p['fluids'],inputs['fluids']['fluids']) and same(p['hardware'],inputs['hardware']['hardware'])
+            and all(same(p.get(k),inputs['fluids'].get(k)) for k in ('preflush_config','standalone_spacer'))
             and p['placement_config']['job_type']==job and p['executive_summary_config']['job_type']==job
-            and set(p['tops'])==set(p['executive_summary_config']['per_slurry'])==set(active)
-            and all(p['tops'][n]['top_job_type']==job for n in active)
-            and (summary_only or set(operator['preparation']) == set(active) and operator['well_geometry']['type'] == 'Vertical')
-            and all(p['fluids'][n]['volume'] == inputs['cement']['slurries'][n]['client_volume_bbl']
-                    and p['fluids'][n]['density'] == inputs['cement']['slurries'][n]['density_pcf'] for n in active))
-    except (KeyError, TypeError):
-        return False
+            and set(p['tops'])==set(p['executive_summary_config']['per_slurry'])==placement
+            and all(p['tops'][n]['top_job_type']==job for n in placement)
+            and (summary_only or set(operator['preparation'])==cement and operator['well_geometry']['type']=='Vertical')
+            and all(same(p['fluids'][n]['volume'],inputs['cement']['slurries'][n]['client_volume_bbl'])
+                and same(p['fluids'][n]['density'],inputs['cement']['slurries'][n]['density_pcf']) for n in cement))
+    except (KeyError,TypeError,ValueError):return False
 
 
 def catalog():
@@ -821,8 +859,8 @@ class PrivateSession:
             if context.get('automatic_summary'):
                 if widget_snapshot.get('confirmed') or summary_operator is not None and not summary_automatic:
                     raise Refusal('Resolve automatic Summary and independent manual approval conflict')
-                expected,_=procedure_input(submitted,context,self.source_catalog,summary_only=True)
-                if expected!=summary_operator:
+                expected,_=procedure_input(submitted,context,self.source_catalog,summary_only=True,choices=self.current_hardware_choices(submitted['job_type'],(submitted.get('hardware') or {}).get('hardware',[])))
+                if digest(expected)!=digest(summary_operator):
                     raise Refusal('C08 submitted operator does not match the committed independent draft')
             elif summary_automatic:
                 raise Refusal('Automatic Summary was not selected in the committed independent draft')
@@ -831,13 +869,13 @@ class PrivateSession:
                 expected={'job_type':submitted['job_type'],'manual_summary':{'text':text,
                     'approval_reference':approval,'text_sha256':sha256(text.encode()).hexdigest()}} if (
                     text.strip() and approval.strip() and widget_snapshot.get('confirmed') is True) else None
-                if expected!=summary_operator:raise Refusal('C08 manual authority does not match the committed independent draft')
+                if digest(expected)!=digest(summary_operator):raise Refusal('C08 manual authority does not match the committed independent draft')
             if summary_automatic or submitted.get('procedure') is not None:
                 for field,key in (('job','job_type'),('mud','mud_type'),('active','active_fluids'),('fluid_inputs','fluids'),('slurries','cement')):
                     value=submitted.get(key)
                     if field=='fluid_inputs':value=value.get('fluids') if value else None
                     if field=='slurries':value=value.get('slurries') if value else None
-                    if field in widget_snapshot and widget_snapshot[field]!=value:
+                    if field in widget_snapshot and digest(widget_snapshot[field])!=digest(value):
                         raise Refusal('Narrative inputs do not match the committed independent draft')
         spacer_admission = None
         fop = submitted.get('fluids')
@@ -899,15 +937,9 @@ class PrivateSession:
                             or reference.get('operator_input_sha256')!=digest(submitted.get(dependency_key))):
                         lab_reason='Automatic Summary requires current source-admitted C02/C05/C06 references'
                 if not lab_reason:
-                    p=summary_operator;config=p['placement_config'];metadata=p['executive_summary_config']
-                    tokens=[config.get('target_row'),config.get('host_row'),metadata.get('squeeze_context_row'),
-                        *metadata.get('placement_context_rows',[]),*[r.get(k) for r in metadata['per_slurry'].values()
-                            for k in ('wet_inside_host_row','liner_lap_host_row')]]
-                    tokens=[t for t in tokens if t is not None and t!=self.source_catalog['procedure']['manual_target']]
-                    if tokens:
-                        choice=self.current_hardware_choices(submitted['job_type'],p['hardware'])
-                        allowed=choice['source']['reference']['source_hardware_choices'] if choice else {}
-                        if any(t not in allowed for t in tokens):lab_reason='Automatic Summary requires current source-issued Hardware choice receipt'
+                    choice=self.current_hardware_choices(submitted['job_type'],summary_operator['hardware'])
+                    if not narrative_tokens(summary_operator,choice,self.source_catalog['procedure']['manual_target']):
+                        lab_reason='Automatic Summary requires current purpose-scoped source-issued Hardware choice receipt'
             if name == 'C06':
                 hop=submitted[key]
                 if type(hop) is not dict or hop.get('job_type')!=submitted['job_type']:
@@ -931,8 +963,8 @@ class PrivateSession:
                     config=hop['placement_config'];token=config.get('target_row');host=config.get('host_row')
                     if token not in (None,self.source_catalog['procedure']['manual_target']) or host is not None:
                         choice=self.current_hardware_choices(submitted['job_type'],hop['hardware'])
-                        allowed=choice['source']['reference']['source_hardware_choices'] if choice else {}
-                        if (token!=self.source_catalog['procedure']['manual_target'] and token not in allowed or host is not None and host not in allowed):
+                        allowed=choice['source']['reference']['source_hardware_token_scopes'] if choice else {'target':{},'host':{}}
+                        if (token!=self.source_catalog['procedure']['manual_target'] and token not in allowed['target'] or host is not None and host not in allowed['host']):
                             lab_reason='Current source-issued Hardware target/host inspection required'
                 if not lab_reason and widget_snapshot is not None and 'well_context' in widget_snapshot:
                     rows=widget_snapshot.get('hardware',[]);choice=self.current_hardware_choices(submitted['job_type'],rows)
@@ -1008,12 +1040,21 @@ class PrivateSession:
         procedure = submitted.get('procedure')
         c09_status = BLOCKED['C09']; c09_operator_sha = None
         if widget_snapshot is not None and 'procedure' in widget_snapshot:
-            expected, c09_status = procedure_input(submitted, widget_snapshot['procedure'], self.source_catalog)
-            if expected != procedure:
+            expected, c09_status = procedure_input(submitted, widget_snapshot['procedure'], self.source_catalog,choices=self.current_hardware_choices(submitted['job_type'],(submitted.get('hardware') or {}).get('hardware',[])))
+            if digest(expected) != digest(procedure):
                 raise Refusal('C09 submitted operator does not match the committed independent draft')
         if procedure is not None:
-            if admission['status'] != 'SOURCE_ADMITTED' or not procedure_identity(submitted, procedure, self.source_catalog):
+            dependencies=[('C05','fluids'),('C06','hardware')]+([('C07','lab')] if submitted.get('lab') is not None else [])
+            current=all(results.get(name,{}).get('status')=='PARTIAL_FINDINGS_ONLY'
+                and results[name].get('reference',{}).get('source_sha')==pins['source_sha']
+                and results[name]['reference'].get('operator_input_sha256')==digest(submitted.get(key))
+                for name,key in dependencies)
+            identity=admission['status']=='SOURCE_ADMITTED' and procedure_identity(submitted,procedure,self.source_catalog)
+            choice=self.current_hardware_choices(submitted['job_type'],procedure['program']['hardware']) if identity else None
+            if not identity:
                 c09_status = 'NOT_RUN / NOT_VERIFIABLE: C09 requires matching, source-admitted independent cement/fluid/hardware inputs.'
+            elif not current or not narrative_tokens(procedure['program'],choice,self.source_catalog['procedure']['manual_target']):
+                c09_status='NOT_RUN / NOT_VERIFIABLE: C09 requires current source-admitted C05/C06/relevant C07 and purpose-scoped Hardware receipts.'
             else:
                 from c09_procedure import compare_document as procedure_compare, stage_availability
                 c09_operator_sha = digest(procedure)
@@ -1224,8 +1265,9 @@ if __name__ == '__main__' and sys.argv[1:] == ['--catalog']:
             'datasets': list(rheology.RHEOLOGY_DATASETS), 'rpm_order': list(rheology.RPM_ORDER),
             'thickening_fields': list(engineering_tools.THICKENING_TEST_FIELDS),
             'compressive_fields': engineering_tools.COMPRESSIVE_TEST_FIELDS},
-        'procedure': {'jobs': [job for job in db.JOB_TYPES if cement_chart_model.CHART_JOBS.get(job) in ('casing','liner') or job=='CMT PLUG'],
-            'roles': db.PLACEMENT_SLURRIES, 'tanks': {job: db.get_available_tanks(job) for job in db.JOB_TYPES},
+        'procedure': {'jobs': [job for job in db.JOB_TYPES if cement_chart_model.CHART_JOBS.get(job) in ('casing','liner','tieback') or job in ('CMT PLUG','CMT SQUEEZE')],
+            'roles': db.PLACEMENT_SLURRIES, 'tie_back_origins':placement.TIE_BACK_ORIGINS, 'squeeze_scopes':placement.SQUEEZE_SCOPES,
+            'preflush_types':sorted(next(c for c in project_state.refresh_preflush.__code__.co_consts if isinstance(c,frozenset) and 'Fresh Water Only' in c)), 'tanks': {job: db.get_available_tanks(job) for job in db.JOB_TYPES},
             'well_types': [v for v in choices(well_profile.validate_well_inputs, 'Vertical') if v is not None],
             'well_version': well_profile.geometry_defaults()['version'], 'summary_version': placement.SUMMARY_VERSION,
             'volume_bases': placement.VOLUME_BASES, 'top_modes': choices(summary_reference, 'Surface'),

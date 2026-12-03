@@ -344,3 +344,19 @@ def test_r2e_original_target_host_and_lap_rejections(case,field,value):
         op['placement_config']={'job_type':op['job_type'],'target_row':'__manual__','manual_depth_m':700,'chart_excess_mode':'ignore','host_row':host}
     op['placement_config'][field]=value
     assert request('well',op)['reference']['geometry']['status']=='NOT_VERIFIABLE'
+
+
+def test_b3_hardware_tokens_are_purpose_scoped_unique_and_legacy_compatible():
+    op={'job_type':'TIE BACK LNR 7"','hardware':[
+        hardware('Tie Back Liner Shoe','0-700','7',6),hardware('Previous Casing','800','9.625',8.535),
+        hardware('Open Hole Size','800-1200','8.5',8.5)]}
+    ref=request('well',op)['reference'];scopes=ref['source_hardware_token_scopes']
+    assert scopes['host']==ref['source_hardware_choices']
+    assert {v['description'] for v in scopes['target'].values()}=={'Tie Back Liner Shoe'}
+    assert {v['description'] for v in scopes['summary_context'].values()}=={'Previous Casing','Tie Back Liner Shoe','Open Hole Size'}
+    assert not(set(scopes['host']) & set(scopes['target']))
+    op['hardware'].append(dict(op['hardware'][1],**{'ID (in)':8.0}))
+    duplicated=request('well',op)['reference']
+    assert duplicated['source_hardware_choices']==ref['source_hardware_choices']
+    assert not duplicated['source_hardware_token_scopes']['host']
+    assert duplicated['source_hardware_ambiguous_tokens']['host']==list(scopes['host'])

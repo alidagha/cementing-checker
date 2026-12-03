@@ -247,3 +247,22 @@ def test_b2_raw_linebreak_text_is_not_physical_block_proof(case,monkeypatch,mech
     result=compare_document(changed,op)
     assert result['findings'][0]['result']=='NOT_VERIFIABLE'
     assert not any(f.get('block_proof') for f in result['findings'])
+
+
+@pytest.mark.parametrize('missing',['selected-row','all-rows'])
+def test_b3_nongeneric_squeeze_scope_requires_real_size_and_generic_remains_valid(missing):
+    from engineering_source import request as engineering_request
+    op=operator('CMT SQUEEZE')
+    for index,row in enumerate(op['hardware']):
+        if index==0 or missing=='all-rows':row.pop('Size (in)')
+    scope=engineering_request('well',{'job_type':op['job_type'],'hardware':op['hardware']})['reference']['source_hardware_token_scopes']
+    target=next(k for k,v in scope['target'].items() if v['description']=='Casing')
+    op['placement_config']={'job_type':op['job_type'],'target_row':target,'chart_excess_mode':'ignore'}
+    op['executive_summary_config'].update(squeeze_scope='Casing Region',squeeze_context_row=target)
+    with pytest.raises(ValueError):request(op)
+    # The explicitly selected source-defined generic option needs no invented size.
+    op['executive_summary_config']['squeeze_scope']=''
+    op['executive_summary_config'].pop('squeeze_context_row')
+    result=request(op)
+    assert 'Cement squeeze will be performed at 1000.0 m MD.' in result['reference']['text']
+    assert 'nan"' not in result['reference']['text'] and 'Casing Region' not in result['reference']['text']

@@ -10,7 +10,7 @@ from checker_parser import parse_docx
 from comparison_records import ROOT, SOURCE_SHA, finish
 from c08_summary import section_records, equivalent, literal_paragraph
 from narrative_source import request, SNAPSHOT
-from c02_engine import read_json
+from c02_engine import read_json, verify_source
 
 
 def render_reference(reference, destination):
@@ -25,14 +25,30 @@ def render_reference(reference, destination):
     template.save(str(destination))
     parsed=parse_docx(destination)
     if parsed['status']=='REJECTED':raise ValueError('Source-rendered structural reference rejected')
-    reference['expected_procedure_records']=section_records(destination,parsed,'procedure')
-    reference['expected_note_records']=attributed_notes(parsed,reference['preparation'])
+    reference['expected_procedure_records']=procedure_roles(section_records(destination,parsed,'procedure'),reference)
+    from docx import Document
+    reference['expected_note_records']=attributed_notes(parsed,reference['preparation'],Document(destination),reference.get('special_roles',[]))
     for record in reference['expected_procedure_records']+reference['expected_note_records']:
         record.pop('source_document_sha256',None)
     reference['fixture_classification']='SYNTHETIC PINNED-SOURCE PROJECTION; NOT FULL APP GOLDEN'
 
 
-def attributed_notes(parsed, active, document=None):
+def procedure_roles(records, reference):
+    """Only a complete original producer pump body identifies a fluid paragraph."""
+    bodies=reference.get('procedure_role_bodies',{})
+    result=[]
+    for record in records:
+        item=dict(record)
+        body=re.sub(r'^\s*\d+[.)]\s*','',record['raw_text']).strip()
+        roles=[role for role,text in bodies.items() if equivalent(body)==equivalent(text)]
+        if roles:
+            item['narrative_slurry_identity']=roles[0] if len(roles)==1 else None
+            item['narrative_identity_proved']=len(roles)==1
+        result.append(item)
+    return result
+
+
+def attributed_notes(parsed, active, document=None, special_roles=()):
     # Reuse C03's proved Data -> Blend -> Additives -> adjacent NOTE boundary.
     # Original records stay unchanged; this layer adds only an association proof.
     import sys
@@ -45,6 +61,36 @@ def attributed_notes(parsed, active, document=None):
         if len(candidates)==1 and candidates[0]['complete'] and len(candidates[0]['notes'])==1 and not unassigned:
             record=candidates[0]['notes'][0]
             proved[record['source_order']]=name
+    # Special Section-VI groups are printed by separate original template slots.
+    # Prove their complete explicit table chain and the adjacent physical NOTE;
+    # C03 remains unchanged and supplies no special-role engineering credit.
+    from checker_parser import text_of
+    if special_roles and document is not None:
+        blocks={}
+        for record in parsed['records']:
+            blocks.setdefault(record['locator']['body_block'],[]).append(record)
+        for role in special_roles:
+            anchors=([role+' Additives Data'] if role=='Spacer' else
+                [role+' Cement Slurry '+suffix for suffix in ('Data','Blend Data','Additives Data')])
+            chain=[]
+            for anchor in anchors:
+                matches=[(index,rows) for index,rows in blocks.items() if rows[0]['section']=='preflush'
+                    and rows[0]['table_anchor']==anchor and all(r['association']==role and r['association_state']=='EXPLICIT' for r in rows)]
+                if len(matches)!=1:break
+                chain.append(matches[0][0])
+            if len(chain)!=len(anchors) or chain!=sorted(set(chain)):continue
+            body=document.element.body
+            from docx.oxml.ns import qn
+            for index in chain:
+                for paragraph in body[index].iter(qn('w:p')):literal_paragraph(paragraph,document)
+            if any(text_of(body[i]).strip() for left,right in zip(chain,chain[1:]) for i in range(left+1,right)):continue
+            next_index=chain[-1]+1
+            while next_index<len(body) and not text_of(body[next_index]).strip():next_index+=1
+            rows=blocks.get(next_index,[])
+            if (len(rows)==1 and rows[0]['section']=='preflush' and rows[0]['note'] is not None
+                    and rows[0]['locator'].get('table') is None and rows[0]['association'] in (None,role)
+                    and rows[0]['association_state']!='AMBIGUOUS' and 'Mix above Additives in' in rows[0]['raw_text']):
+                proved[rows[0]['source_order']]=role
     result=[]
     for r in parsed['records']:
         if r['note'] is None:continue
@@ -53,7 +99,7 @@ def attributed_notes(parsed, active, document=None):
             if loc.get('table') is not None:raise ValueError('NOTE in a table has no proved paragraph projection')
             literal_paragraph(document.element.body[loc['body_block']],document)
         copy=dict(r)
-        if 'Mix above Additives in' in r['raw_text'] and r['section']=='cement':
+        if 'Mix above Additives in' in r['raw_text'] and r['section'] in ('cement','preflush'):
             copy['narrative_slurry_identity']=proved.get(r['source_order'])
             copy['narrative_identity_proved']=r['source_order'] in proved
         else:
@@ -127,8 +173,10 @@ def stage_availability(operator, source, findings):
                            ('ordered_notes','phase_10_procedure.build_ordered_notes')):
         records=[f for f in findings if f['field']==stage]
         proved=[f for f in records if f.get('locator') is not None and f['result'] in ('MATCH','DISCREPANCY')]
-        state='SOURCE_BLOCKED' if not source else 'SOURCE_PROVEN' if proved else 'PHYSICAL_ASSOCIATION_UNPROVEN'
-        stages.append({'stage':stage,'state':state,'source_function':function,'reason':reason,
+        defect=any(f.get('source_defect') for f in records)
+        state='SOURCE_BLOCKED' if not source or defect else 'SOURCE_PROVEN' if proved else 'PHYSICAL_ASSOCIATION_UNPROVEN'
+        stage_reason='Pinned J16 source Procedure interpolates 5-inch instructions for the independent 4 1/2-inch job; upstream remediation and controlled sync required.' if defect else reason
+        stages.append({'stage':stage,'state':state,'source_function':function,'reason':stage_reason,
             'reference_kind':source.get('reference',{}).get('kind') if stage=='procedure' else
                 'LOCKED_SOURCE_FROM_INDEPENDENT_INPUTS' if source else None,
             'claim_scope':'LITERAL_WORDING_AND_ORDER_ONLY',
@@ -233,16 +281,34 @@ def compare_document(path, operator):
         if (candidate.get('source_sha')!=SOURCE_SHA or candidate.get('operator_input_sha256')!=
                 hashlib.sha256(json.dumps(operator,sort_keys=True,allow_nan=False).encode()).hexdigest()):
             raise ValueError('C09 independent source/operator identity is unproved')
+        verify_source()
+        ref=candidate['reference']
+        producer='phase_10_procedure.py:generate_official_procedure; build_ordered_notes; synchronize_report_texts'
+        calls={'phase_10_procedure.py:'+name for name in ('generate_official_procedure','build_ordered_notes','synchronize_report_texts')}
+        manual=operator.get('manual_procedure')
+        kind='INDEPENDENT_APPROVED_MANUAL_TEXT' if manual is not None else 'LOCKED_SOURCE_FROM_INDEPENDENT_INPUTS'
+        if (ref.get('function')!=producer or ref.get('kind')!=kind
+                or not calls<=set(ref.get('source_calls',[]))
+                or candidate.get('source_module_sha256',{}).get('phase_10_procedure.py')!=hashlib.sha256((SNAPSHOT/'phase_10_procedure.py').read_bytes()).hexdigest()
+                or candidate.get('template_sha256')!=hashlib.sha256((SNAPSHOT/'master_template.docx').read_bytes()).hexdigest()
+                or manual is not None and (ref.get('manual_reference')!=manual or ref.get('text')!=manual['text'])):
+            raise ValueError('C09 producer, mode, template or actual source-call identity is unproved')
         source=candidate;reference=source['reference']
-        procedures=section_records(path,parsed,'procedure')
+        procedures=procedure_roles(section_records(path,parsed,'procedure'),reference)
         from docx import Document
         from checker_parser import safe_input
         from io import BytesIO
         original=safe_input(path)
         if hashlib.sha256(original).hexdigest()!=parsed['source_document_sha256']:raise ValueError('Document drift')
         document=Document(BytesIO(original))
-        notes=attributed_notes(parsed,reference['preparation'],document)
+        notes=attributed_notes(parsed,reference['preparation'],document,reference.get('special_roles',[]))
         findings=sequence_findings(procedures,reference['expected_procedure_records'],'procedure',reference)
+        if SOURCE_SHA=='f25267d139d7ff5dd518280bfe8db2bbde4fe39e' and operator['program']['job_type']=='TIE BACK LNR 4 1/2"':
+            # Keep the original defective source text for diagnosis. Never turn its
+            # 5-inch running/lap steps into a valid J16 engineering reference.
+            for f in findings:
+                f.update(result='NOT_VERIFIABLE',source_defect='PINNED_J16_PROCEDURE_SIZE',
+                    reason='Pinned upstream J16 Procedure uses 5-inch running/lap instructions for the canonical 4 1/2-inch job; source remediation and controlled sync required.')
         findings+=sequence_findings(notes,reference['expected_note_records'],'ordered_notes',reference)
         for f in findings:f['independent_reference_sha256']=source['operator_input_sha256']
     except (ValueError,KeyError,TypeError,OSError):

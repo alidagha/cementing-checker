@@ -42,7 +42,7 @@ def fluid_reference(operator):
     import project_state as state_source
     import standalone_spacer as spacer
     import phase_10_procedure as report
-    allowed = {'job_type', 'fluids', 'mud_type', 'standalone_spacer'}
+    allowed = {'job_type', 'fluids', 'mud_type', 'standalone_spacer', 'preflush_config'}
     if not isinstance(operator, dict) or set(operator) - allowed or not {'job_type', 'fluids'} <= set(operator):
         raise ValueError('Expected job_type and independent fluids; optional mud_type/standalone_spacer')
     if operator['job_type'] not in db.JOB_TYPES or not isinstance(operator['fluids'], dict):
@@ -66,6 +66,26 @@ def fluid_reference(operator):
         raise ValueError('Source applicability rejected an explicitly active fluid')
     reference = {'fluids': state['fluid_data'], 'order': list(state['fluid_data']),
         'total_pump_time_min': state['total_pump_time_min'], 'spacer': None}
+    if 'preflush_config' in operator:
+        if 'Pre Flush' not in fluids:raise ValueError('No inactive Pre Flush chemistry')
+        config=operator['preflush_config']
+        # The source refresh has historical defaults. Independent input must be
+        # explicit before that authority runs; no cached chemistry is accepted.
+        if not isinstance(config,dict) or set(config)-{'type','nacl_multiplier','wash_multiplier'} or 'type' not in config:
+            raise ValueError('Explicit current source Pre Flush type required')
+        required={'type'}
+        kind=config['type']
+        if kind in ('Brine (Water + NaCl)','Combined (Water + NaCl + Wash)'):required.add('nacl_multiplier')
+        if kind in ('Water + Chemical Wash','Combined (Water + NaCl + Wash)'):required.add('wash_multiplier')
+        if set(config)!=required:raise ValueError('Exact independent Pre Flush chemistry quantities required')
+        from engineering_tools import require_nonnegative_number
+        for key in required-{'type'}:
+            if type(config[key]) not in (int,float):raise ValueError('Typed Pre Flush quantity required')
+            require_nonnegative_number(config[key],key)
+        state['preflush_config']=deepcopy(config)
+        issues=state_source.refresh_preflush(state)
+        if issues:raise ValueError(' | '.join(issues))
+        reference['preflush']=deepcopy(state['preflush_calc'])
     projected = report._word_quantity_context({'fluids_train': list(state['fluid_data'].values())})['fluids_train']
     reference['word_fluids'] = dict(zip(reference['order'], projected, strict=True))
     if 'standalone_spacer' in operator:
@@ -172,6 +192,21 @@ def well_reference(operator):
             'ct_setting_depth': j == db.CT_JOB, 'golden_parity': 'NOT_RUN'} for j in db.JOB_TYPES},
         'source_hardware_choices': placement.hardware_choices(frame, placement.HOST_DESCRIPTIONS),
         'geometry': {'status': 'NOT_VERIFIABLE', 'reason': 'No independent placement configuration supplied'}}
+    # Keep the legacy host map; narrative consumers need purpose-scoped tokens.
+    # Count the original producer tokens per physical row before allowing selection.
+    scopes={'host':placement.HOST_DESCRIPTIONS,
+        'target':placement.target_descriptions(job),
+        'summary_context':placement.HOST_DESCRIPTIONS | {'Open Hole Size','Tie Back Liner Shoe'}}
+    token_scopes={};ambiguous={}
+    for purpose,descriptions in scopes.items():
+        produced=placement.hardware_choices(frame,descriptions);counts={}
+        for index in range(len(frame)):
+            for token in placement.hardware_choices(frame.iloc[[index]],descriptions):
+                counts[token]=counts.get(token,0)+1
+        ambiguous[purpose]=[token for token,count in counts.items() if count!=1]
+        token_scopes[purpose]={token:row for token,row in produced.items() if counts[token]==1}
+    result['source_hardware_token_scopes']=token_scopes
+    result['source_hardware_ambiguous_tokens']=ambiguous
     if ('well_geometry' in operator) != ('geothermal_config' in operator):
         raise ValueError('Provide both independent well_geometry and geothermal_config; no temperature defaults invented')
     if 'well_geometry' in operator:

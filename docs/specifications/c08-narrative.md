@@ -80,3 +80,26 @@ nonliteral-break or unsupported content withholds proof. Whole results remain.
 These are read-only text blocks, never scalar measurements or correction authority.
 G07 counts a Summary comparison only with a real source-backed physical judgment;
 source rejection or unverified-only findings earn no completed-check credit.
+
+## B3 dependent context (Mode B, December 2026)
+
+The automatic independent program retains its original eight required fields.
+Optional current `mud_type`, `preflush_config`, and `standalone_spacer` are narrowly
+source validated. Exact active cement recipes include Scavenger; placement tops
+and Summary metadata include only original placement roles. Summary-only mode
+does not require C09 tank/DV/surface-observation inputs. Manual approval remains
+a separate authority.
+
+Tie Back 7/5/4 1/2 and Squeeze use original source metadata enums and independent
+purpose-scoped target/host/summary Hardware receipts. Duplicate token identities,
+stale rows, wrong purposes, foreign sessions and qualifiers without their own
+current host fail closed. Optional absent quantities remain absent; zero is retained.
+The pinned J16 Procedure defect does not invalidate independently proved Summary.
+CT remains unadmitted: stage allocation is not complete source-project readiness.
+No scalar, correction, production/Golden or native Word credit is added.
+
+A selected non-generic Squeeze scope also requires its actual source-valid size.
+The original generator can otherwise print a pandas missing-size label or silently
+fall back to generic wording. The Checker calls original `positive_size` before
+admitting that selected reference. Explicit source-defined generic scope remains
+valid without an invented size; the source itself is unchanged.

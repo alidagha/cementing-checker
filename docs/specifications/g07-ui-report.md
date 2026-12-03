@@ -145,3 +145,15 @@ component controls, not authentic Golden, all-job or whole-R2 acceptance.
 Next B3 requires a separate coherent full CT/special-fluid intake and source-owned
 review workflow, and explicit Tie Back/Squeeze metadata/Hardware choice transport
 with source-positive physical controls before any newly admitted catalog route.
+
+## B3 source-bound narrative intake
+
+The shared optional native context adds original Tie Back origin/host/lap,
+Squeeze scope/context, source-qualified target and report metadata selections.
+All added incomplete drafts participate in the committed revision. Pre Flush
+chemistry is explicit; Scavenger preparation is separate from placement/Lab roles.
+Current Hardware choices are purpose scoped and session bound. Typed canonical
+JSON identity distinguishes booleans, integers and floats. Selected C09 requires
+current C05/C06/relevant C07 source references before dispatch; optional unavailable
+narrative preserves unrelated valid results. CT stays unavailable. Narrative
+findings remain read-only and partial; no correction/delivery permission expands.

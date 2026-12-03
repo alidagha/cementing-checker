@@ -1353,7 +1353,8 @@ def test_r2f_source_jobs_do_not_borrow_ordinary_C09_intake(procedure_control,pro
     op,status=g.procedure_input(inputs,context,procedure_catalog)
     assert op is None and 'NOT_VERIFIABLE' in status
     assert job in procedure_catalog['jobs']
-    if job in ('CMT PLUG','LNR 7"','LNR 5"','LNR 4 1/2"'):assert job in procedure_catalog['procedure']['jobs']
+    # Historical R2F rejection remains a crossed-job negative. B3 independently proves the new complete paths.
+    if job!='CMT PLUG WITH CT':assert job in procedure_catalog['procedure']['jobs']
     else:assert job not in procedure_catalog['procedure']['jobs']
 
 
@@ -1604,3 +1605,68 @@ def test_b2_common_program_requires_typed_confirmation_and_current_mud(procedure
     else:context['no_additional_context']='confirmed'
     assert g.procedure_input(inputs,context,procedure_catalog)[0] is None
     assert g.procedure_input(inputs,context,procedure_catalog,summary_only=True)[0] is None
+
+
+@pytest.mark.parametrize('dependency',['C05','C06'])
+def test_b3_C09_requires_current_dependency_receipt_before_dispatch(procedure_control,monkeypatch,dependency):
+    import c05_fluids,c06_well,c09_procedure
+    original,inputs,_=procedure_control;module=c05_fluids if dependency=='C05' else c06_well
+    compare=module.compare_document
+    def stale(*args):
+        result=compare(*args);result['status']='NOT_VERIFIABLE'
+        return result
+    monkeypatch.setattr(module,'compare_document',stale)
+    calls=[];procedure_compare=c09_procedure.compare_document
+    def tracked(*args):
+        calls.append(True)
+        return procedure_compare(*args)
+    monkeypatch.setattr(c09_procedure,'compare_document',tracked)
+    session=g.PrivateSession();path=session.store('synthetic.docx',original);result=session.check(path,deepcopy(inputs))
+    assert not calls and 'C09' not in result['completed_adapters']
+    assert 'current' in result['availability']['C09'].lower()
+    assert 'C02' in result['completed_adapters'] and path.read_bytes()==original
+
+
+@pytest.mark.parametrize('value',[True,1.0])
+def test_b3_typed_hardware_identity_never_aliases_measurements(procedure_control,procedure_catalog,value):
+    _,inputs,_=procedure_control;inputs=deepcopy(inputs)
+    inputs['hardware']['hardware'][0]['Joint (m)']=1
+    p=inputs['procedure']['program'];p['hardware']=deepcopy(inputs['hardware']['hardware'])
+    assert g.procedure_identity(inputs,inputs['procedure'],procedure_catalog)
+    p['hardware'][0]['Joint (m)']=value
+    assert not g.procedure_identity(inputs,inputs['procedure'],procedure_catalog)
+
+
+@pytest.mark.parametrize('job',['TIE BACK LNR 7"','TIE BACK LNR 5"','CMT SQUEEZE'])
+def test_b3_current_job_intake_and_receipt_reject_stale_foreign_tokens(job,procedure_catalog):
+    from test_c09 import b3_job_operator
+    from narrative_source import request
+    op=b3_job_operator(job);p=op['program'];inputs=submitted(p['cement_operator'])
+    inputs.update(fluids={'job_type':job,'mud_type':'WBM','fluids':deepcopy(p['fluids'])},
+        hardware={'job_type':job,'hardware':deepcopy(p['hardware'])})
+    context={'selected':True,'automatic_summary':True,'well_type':'Vertical','td_m':1200,'geo_md':p['geo_md'],
+        'target_mode':p['placement_config']['target_row'],'target_depth_m':None,'excess_mode':'ignore','excess':{},
+        'no_additional_context':True,'roles':{'Main':{**op['preparation']['Main'],**p['tops']['Main'],
+            'volume_basis':'client_request','qualifiers':{k:v for k,v in p['executive_summary_config']['per_slurry']['Main'].items() if k!='volume_basis'}}}}
+    if 'TIE BACK' in job:context.update(host_row=p['placement_config']['host_row'],tie_back_origin='Shoe')
+    else:context.update(squeeze_scope='Casing Region',squeeze_context_row=p['executive_summary_config']['squeeze_context_row'])
+    session=g.PrivateSession();choice=session.inspect_hardware_choices(job,p['hardware'])
+    for summary_only in (False,True):
+        admitted,status=g.procedure_input(inputs,context,procedure_catalog,summary_only=summary_only,choices=choice)
+        assert admitted==(p if summary_only else op) and status.startswith('READY')
+        assert g.procedure_input(inputs,context,procedure_catalog,summary_only=summary_only)[0] is None
+    inputs.update(summary=deepcopy(p),procedure=deepcopy(op))
+    with tempfile.TemporaryDirectory(dir=g.ROOT/'tmp',prefix='b3-intake-') as folder:
+        fixture=Path(folder)/'synthetic.docx';request(op,'render_procedure',str(fixture));original=fixture.read_bytes()
+        path=session.store('synthetic.docx',original);result=session.check(path,inputs)
+        assert {'C02','C05','C06','C08','C09'}<=set(result['completed_adapters'])
+        assert result['receipt']['inputs_snapshot']['procedure']==op
+        assert path.read_bytes()==original and result['docx_written'] is False
+        foreign=g.PrivateSession();other=foreign.store('synthetic.docx',original)
+        refused=foreign.check(other,inputs)
+        assert 'C08' not in refused['completed_adapters'] and 'C09' not in refused['completed_adapters']
+        changed=deepcopy(p['hardware']);changed[0]['MD (m)']='1300'
+        assert session.current_hardware_choices(job,changed) is None
+        assert session.current_hardware_choices(job,p['hardware']) is None
+        result=session.check(path,inputs)
+        assert 'C08' not in result['completed_adapters'] and 'C09' not in result['completed_adapters']
