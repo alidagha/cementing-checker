@@ -144,3 +144,16 @@ pinned J16 Procedure size defect is explicitly withheld; its independent valid
 Summary can still be checked. CT full project review/readiness remains unadmitted.
 This Mode B checkpoint is partial component evidence, not R2 completion, Golden
 acceptance or a Windows/Word certificate. W2 remains HOLD.
+
+B4 adds read-only Phase V field findings for independently admitted automatic
+formulations: Volume, original Solution, Blend/Additives identity, membership and
+remaining quantity/dosage columns, including separate Scavenger tables. Optional
+baseline tank/Dead Volume is entered once by each recipe and reused by C09;
+zero differs from absent. Original source builders own gross quantities and NOTE
+water/tank; C03 inference and G06 proposals remain separate. Base checks need no
+preparation observations. Independently runnable unrelated inputs can still run
+when cement is incomplete, without admitting C02 or reporting overall success.
+Manual Override reference mode, CT stages/NOTES/readiness, remaining placement,
+Lab completeness and noncement chemistry remain outside this increment. Synthetic
+controls do not establish authentic paired evidence, native Windows/Word or
+release acceptance. W2 HOLD; `PARTIAL_FINDINGS_ONLY`.

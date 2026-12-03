@@ -37,6 +37,84 @@ def request(action, operator, **kwargs):
     return result
 
 
+def cement_reference(operator):
+    """One original-source projection of the independently admitted program."""
+    from c02_engine import reference
+    import pandas as pd
+    import materials_db as db
+    import engineering_tools as eng
+    import phase_5_cement as phase5
+    import phase_10_procedure as report
+    if type(operator) is not dict or set(operator)!={'cement_operator','preparation'}:
+        raise ValueError('Independent cement operator and optional shared preparation required')
+    cop=operator['cement_operator'];preparation=operator['preparation']
+    base=reference(cop)
+    if type(preparation) is not dict or set(preparation)-set(base['slurries']):
+        raise ValueError('No inactive preparation role')
+    projected={};payload=[];scavenger=None
+    for role,original in base['slurries'].items():
+        recipe=cop['slurries'][role];setup=preparation.get(role,{})
+        if type(setup) is not dict or set(setup)-{'tank_name','dead_volume_bbl'}:
+            raise ValueError('Exact independent preparation fields required')
+        tank=setup.get('tank_name');dead=setup.get('dead_volume_bbl')
+        if tank is not None and tank not in db.get_available_tanks(cop['job_type']):
+            raise ValueError('Tank not available for source job')
+        if dead is not None:
+            if type(dead) not in (int,float):raise ValueError('Typed independent dead volume required')
+            eng.require_nonnegative_number(dead,'Dead Volume')
+        params={'auto_calc':True,'dead_vol':0.0 if dead is None else dead,
+            'cmt_sg':recipe['cement_sg'],'base_cement':recipe['base_cement'],
+            'tank_name':tank or '<NOT COMPARED>'}
+        eng.validate_cement_parameters(params)
+        before=json.dumps(original,sort_keys=True,allow_nan=False)
+        frame=pd.DataFrame(original['operator_additives'],columns=[*phase5.REQUIRED_ADDITIVE_COLUMNS,'Density'])
+        blend,adds,_=phase5.build_cement_tables(params,frame,original['calc'])
+        b,a=blend.to_dict('records'),adds.to_dict('records')
+        def base_rows(rows):return [{k:v for k,v in row.items() if k!='lbs or gal (with dead Vol.)'} for row in rows]
+        if (b!=original['blend'] or base_rows(a)!=base_rows(original['additives'])
+                or json.dumps(original,sort_keys=True,allow_nan=False)!=before):
+            raise ValueError('Source base/Yield/Sacks/Lab invariance failed')
+        calc=original['calc']
+        row={'name':role,'volume_bbl':recipe['client_volume_bbl'], 'density_pcf':float(original['density']),
+            'yield_cuft_sk':calc['yield_ft3_per_sk'],'solution':calc['field_solution_bbl'],
+            'mix_water_bbl':calc['field_water_bbl'],'total_sacks':calc['field_sacks'],
+            'total_water_bbl':calc['field_water_bbl']+(0 if dead is None else dead),
+            'mixing_tank':tank or '<NOT COMPARED>','blends':b,'additives':a,
+            'lab_conventional':[],'lab_additives':[],'lab':{'rheology':{},'surface_hardened_hours':0}}
+        projected[role]={'word':report._word_program_quantities(row),'blend':b,'additives':a,
+            'preparation':deepcopy(setup),'gross_available':dead is not None,
+            'pure_mix_water_bbl':calc['field_water_bbl'],'note_body':None,
+            'total_water_bbl':row['total_water_bbl'] if dead is not None else None}
+        if role=='Scavenger':scavenger=row
+        else:payload.append(row)
+    # CT NOTE production requires the independent Phase VII stage project, which
+    # this automatic C02 contract does not admit. Never borrow ordinary NOTES.
+    if cop['job_type']!=db.CT_JOB:
+        notes=report.build_ordered_notes(cop['job_type'],{},1,payload,False,scavenger_payload=scavenger)
+        for row in [*notes['slurries'],*([scavenger] if scavenger is not None else [])]:
+            setup=projected[row['name']]['preparation']
+            if setup.get('tank_name') is not None and setup.get('dead_volume_bbl') is not None:
+                projected[row['name']]['note_body']=row['note_mix'].split(': ',1)[1]
+    return {'cement_reference':base,'slurries':projected,'ct_note_blocked':cop['job_type']==db.CT_JOB,
+        'base_invariants_preserved':True,'fixture_context':{'slurries':payload,
+        'scavenger':scavenger,'has_scavenger':scavenger is not None}}
+
+
+def render_cement_fixture(reference, destination):
+    """Synthetic pinned-template control; never a full App/independent Golden."""
+    from docxtpl import DocxTemplate
+    import phase_10_procedure as report
+    context=reference['fixture_context']
+    notes=report.build_ordered_notes(reference['cement_reference']['operator_inputs']['job_type'],{},1,
+        context['slurries'],False,scavenger_payload=context['scavenger']) if not reference['ct_note_blocked'] else {}
+    context={**context,**notes,'well_data':{},'hardware':[],'fluids_train':[],
+        'has_preflush':False,'has_spacer':False,'procedure_steps':[],
+        'executive_summary':'SYNTHETIC source projection; no engineering approval.'}
+    template=DocxTemplate(SNAPSHOT/'master_template.docx')
+    template.render(report._escape_xml_special_chars(report._word_quantity_context(context)))
+    template.save(destination)
+
+
 def fluid_reference(operator):
     import materials_db as db
     import project_state as state_source
@@ -521,9 +599,9 @@ def run(payload):
     trace_frame.f_trace_opcodes = True
     sys.settrace(trace)
     try:
-        if payload['action'] not in ('fluids', 'render_fluids', 'well', 'render_well', 'lab', 'render_lab'):
+        if payload['action'] not in ('fluids', 'render_fluids', 'well', 'render_well', 'lab', 'render_lab', 'cement', 'render_cement'):
             raise ValueError('Unsupported source action')
-        function = lab_reference if payload['action'] in ('lab', 'render_lab') else well_reference if payload['action'] in ('well', 'render_well') else fluid_reference
+        function = cement_reference if payload['action'] in ('cement', 'render_cement') else lab_reference if payload['action'] in ('lab', 'render_lab') else well_reference if payload['action'] in ('well', 'render_well') else fluid_reference
         reference = function(payload['operator'])
         if reference.get('cement_reference'):
             calls.update(reference['cement_reference']['source_calls'])
@@ -531,7 +609,7 @@ def run(payload):
             destination = Path(payload['docx']).absolute()
             if destination.suffix != '.docx' or not destination.is_relative_to(ROOT / 'tmp') or destination.resolve() != destination or destination.exists():
                 raise ValueError('New synthetic DOCX must remain under runtime/tmp without symlinks')
-            renderer = render_lab_fixture if payload['action'] == 'render_lab' else render_well_fixture if payload['action'] == 'render_well' else render_fluid_fixture
+            renderer = render_cement_fixture if payload['action'] == 'render_cement' else render_lab_fixture if payload['action'] == 'render_lab' else render_well_fixture if payload['action'] == 'render_well' else render_fluid_fixture
             renderer(reference, destination)
         origins = {}
         for path in SNAPSHOT.glob('*.py'):

@@ -45,6 +45,7 @@ c10_delivery.py
 checker_engine/f25267d139d7ff5dd518280bfe8db2bbde4fe39e.tar.gz
 checker_parser.py
 checker_ui.py
+cement_program.py
 comparison_records.py
 conftest.py
 docs/architecture/local-engine-bundle.md

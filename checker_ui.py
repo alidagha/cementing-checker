@@ -36,7 +36,7 @@ def main():
         active = [f for f in catalog['order'] if f in active]
         st.text('Source pumping order: '+', '.join(active))
         st.caption('Enter independent facts only. Nothing is populated from Word. Optional fluids are never mandatory.')
-    fluid_inputs = {}; slurries = {}; completion = True; neat_confirmations={}
+    fluid_inputs = {}; slurries = {}; completion = True; neat_confirmations={}; preparation={}
     spacer_context = {'selected': False}; spacer_config = None; preflush_context=None
     for fluid in active:
         with st.expander(fluid+' — independent fluid / formulation inputs', expanded=True):
@@ -73,6 +73,10 @@ def main():
                 sg = st.number_input(fluid+' independently supplied cement SG', value=None, key=prefix+'sg')
                 neat = st.checkbox(fluid+' has no additives (explicit neat formulation)', key=prefix+'neat')
                 neat_confirmations[fluid]=neat
+                preparation[fluid]={
+                    'tank_name':st.selectbox(fluid+' baseline mixing tank (optional)',catalog['procedure']['tanks'].get(job,[]),index=None,key=prefix+'preparation:tank'),
+                    'dead_volume_bbl':st.number_input(fluid+' baseline Dead Volume (bbl; optional)',value=None,key=prefix+'preparation:dead')}
+
                 adds = []
                 if not neat:
                     adds = report.clean_rows(st.data_editor(pd.DataFrame(columns=['Material Type', 'Name', 'Physical State', 'Mix Method', 'User Input', 'Density']).astype({'User Input': 'float64', 'Density': 'float64'}),
@@ -202,7 +206,7 @@ def main():
         approval = st.text_input('Independent approval reference', key=f'approval:{job}')
         confirmed = st.checkbox('I confirm this reference was independently approved', key=f'approved:{job}')
     sop = {'job_type': job, 'manual_summary': {'text': text, 'approval_reference': approval, 'text_sha256': sha256(text.encode()).hexdigest()}} if job and text.strip() and approval.strip() and confirmed else None
-    inputs = {'job_type':job,'mud_type':mud,'active_fluids':active,'cement': cop, 'fluids': fop, 'hardware': hop if hardware_on else None, 'lab': lop, 'summary': sop}
+    inputs = {'job_type':job,'mud_type':mud,'active_fluids':active,'cement': cop, 'fluids': fop, 'hardware': hop if hardware_on else None, 'lab': lop, 'summary': sop,'preparation':preparation}
     with st.expander('Optional independent Summary / Procedure context (C08/C09)'):
         procedure = {'selected': st.checkbox('Check source-backed Procedure and ordered NOTES', key='c09:selected'),
             'automatic_summary': st.checkbox('Check automatic source-backed Executive Summary', key='c08:automatic')}
@@ -251,12 +255,7 @@ def main():
                         qualifiers[host]=st.selectbox('Narrative '+role+' '+label+' source host',list(scopes['host']),index=None,format_func=lambda token:scopes['host'][token]['label'],key=key+host)
                 if qualifiers:procedure['roles'][role]['qualifiers']=qualifiers
                 if procedure['selected']:procedure['roles'][role].update({
-                    'tank_name': st.selectbox('C09 '+role+' mixing tank', options['tanks'].get(job, []), index=None, key=key+'tank'),
-                    'dead_volume_bbl': st.number_input('C09 '+role+' explicit dead volume (bbl)', value=None, key=key+'dead'),
                     'surface_hardened_hours': st.number_input('C09 '+role+' observed surface-hardened hours', value=None, key=key+'hours')})
-            if procedure['selected'] and 'Scavenger' in active:
-                procedure['scavenger_preparation']={'tank_name':st.selectbox('C09 Scavenger mixing tank',options['tanks'].get(job,[]),index=None,key=prefix+'scavenger:tank'),
-                    'dead_volume_bbl':st.number_input('C09 Scavenger explicit dead volume (bbl)',value=None,key=prefix+'scavenger:dead')}
             st.caption('Independent source job, fluid, Hardware and placement context. CT readiness remains unavailable. Summary-only needs no C09 preparation measurements; narrative findings are read-only.')
         inputs['procedure'], procedure_status = report.procedure_input(inputs, procedure, catalog,choices=choices)
         if procedure['selected']: st.text('C09: '+procedure_status)
@@ -270,7 +269,7 @@ def main():
         'measurements': measurements, 'measured_fluid': measured_fluid, 'neat_confirmations':neat_confirmations,
         'measured_fluids': measured_fluids, 'lab_confirmed': lab_confirmed, 'lab_groups': lab_groups,
         'summary_text': text, 'approval': approval, 'confirmed': confirmed, 'procedure': procedure,
-        'standalone_spacer': spacer_context, 'preflush_config':preflush_context}
+        'standalone_spacer': spacer_context, 'preflush_config':preflush_context,'preparation':preparation}
     raw = upload.getvalue() if upload else b''
     revision = report.submission_revision(raw,upload.name if upload else None,inputs,draft)
     if session.invalidate(revision): st.session_state.pop('engineer_message', None)
@@ -281,7 +280,8 @@ def main():
     with st.expander('Review committed independent inputs'):
         with st.container(key='g07-input-review'):
             st.code(json.dumps({'revision':revision,'inputs':inputs,'draft':draft},sort_keys=True,indent=2),language='json')
-    if st.button('Run Check', disabled=not(upload and job and mud and active) or summary_conflict or admission['status'] in ('INPUT_INCOMPLETE','INPUT_REJECTED'), type='primary'):
+    independent_runnable=fop is not None or hop is not None or sop is not None and not procedure['automatic_summary']
+    if st.button('Run Check', disabled=not(upload and job and mud and active) or summary_conflict or admission['status'] in ('INPUT_INCOMPLETE','INPUT_REJECTED') and not independent_runnable, type='primary'):
         session.result = None; st.session_state.pop('engineer_message', None)
         try:
             with st.spinner('Running supplied source-backed checks'):

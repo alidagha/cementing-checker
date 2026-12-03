@@ -1557,14 +1557,15 @@ def test_b2_ui_explicit_optional_source_mode_and_preparation(ui_boundary):
     assert app.checkbox(key='c08:automatic').value is False
     app.checkbox(key='c08:automatic').check().run()
     assert not app.exception
-    assert not any(n.key.endswith(':tank') or n.key.endswith(':hours') for n in app.selectbox)
+    assert not any(n.key.startswith('c09:') and n.key.endswith(':tank') for n in app.selectbox)
+    assert not any(n.key.endswith(':hours') for n in app.number_input)
     app.button[0].click().run()
     r=app.session_state['_private'].current()
     assert 'C08' not in r['completed_adapters'] and {'C02','C03'}<=set(r['completed_adapters'])
     app.checkbox(key='c09:selected').check().run()
     assert_no_boundary_result(app)
     job=app.selectbox(key='job').value
-    assert app.selectbox(key=f'c09:{job}:Main:tank').value is None
+    assert app.selectbox(key=f'{job}:Main:preparation:tank').value is None
     assert app.number_input(key=f'c09:{job}:Main:hours').value is None
     app.checkbox(key=f'approved:{job}').check().run()
     assert not app.exception and app.button[0].disabled
@@ -1670,3 +1671,177 @@ def test_b3_current_job_intake_and_receipt_reject_stale_foreign_tokens(job,proce
         assert session.current_hardware_choices(job,p['hardware']) is None
         result=session.check(path,inputs)
         assert 'C08' not in result['completed_adapters'] and 'C09' not in result['completed_adapters']
+
+
+@pytest.fixture(scope='session')
+def b4_program(tmp_path_factory):
+    """One actual source recipe covers dry, wet powder/liquid, salt and neat."""
+    from engineering_source import request
+    folder=tmp_path_factory.mktemp('b4-program')
+    op=json.loads((g.ROOT/'c04/fixtures/operator-main.json').read_text())
+    mixed=op['slurries']['Main'];op['active_fluids']=['Scavenger','Lead','Main']
+    op['slurries']={'Scavenger':dict(deepcopy(mixed),client_volume_bbl=12,density_pcf=100),
+        'Lead':dict(deepcopy(mixed),client_volume_bbl=30,density_pcf=110,additives=[]),'Main':mixed}
+    prep={n:{'tank_name':tank,'dead_volume_bbl':dead} for n,tank,dead in (
+        ('Scavenger','Mud Reserve Tanks',2),('Lead','Mud Reserve Tanks',0),('Main','Mud Reserve Tanks',5))}
+    path=g.ROOT/'tmp'/('b4-'+folder.name+'-'+sha256(str(folder).encode()).hexdigest()[:12]+'.docx')
+    source=request('render_cement',{'cement_operator':op,'preparation':prep},docx=str(path))
+    return op,prep,path,source
+
+
+def b4_compare(path,op,prep):
+    import cement_program
+    baseline=g.c04_runtime.call({'action':'baseline','docx':str(path),'operator':op})
+    before=deepcopy(baseline)
+    result=cement_program.compare_document(path,op,baseline,prep)
+    assert baseline==before
+    return result,baseline
+
+
+def test_b4_all_field_columns_distinct_roles_scavenger_zero_and_missing(b4_program):
+    op,prep,path,source=b4_program
+    # C04 owns the private DOCX boundary, including the immutable baseline.
+    s=g.PrivateSession();stored=s.store('source.docx',path.read_bytes())
+    result=s.check(stored,dict(submitted(op),preparation=prep));adapter=result['results']['Cementing Program']
+    assert adapter['status']=='PARTIAL_FINDINGS_ONLY'
+    assert not [f for f in adapter['findings'] if f['result']!='MATCH']
+    assert {'C02','C03','Cementing Program'}<=set(result['completed_adapters'])
+    for role in op['slurries']:
+        fields={f['field'] for f in adapter['findings'] if f['slurry']==role}
+        assert {'cement_program.volume','cement_program.solution','cement_program.total_preparation_water','cement_program.mixing_tank'}<=fields
+        assert any(f.endswith('.lbs / sk') for f in fields)
+    for header in ('Item','Name','Material Type','(lbs or gal)/sk','(lbs or gal)/bbl','lbs or gal (with dead Vol.)'):
+        assert any(f['field'].endswith('.'+header) and f['result']=='MATCH' for f in adapter['findings'])
+    assert all(f['correction_eligible'] is False for f in adapter['findings'])
+    assert source['reference']['base_invariants_preserved'] is True
+    absent=deepcopy(prep);absent['Main']={'tank_name':None,'dead_volume_bbl':None}
+    other=s.check(stored,dict(submitted(op),preparation=absent))['results']['Cementing Program']
+    main=[f for f in other['findings'] if f['slurry']=='Main']
+    assert all(f['result']=='MATCH' for f in main if f['field'] in ('cement_program.volume','cement_program.solution'))
+    assert all(f['result']=='NOT_VERIFIABLE' for f in main if f['field'].endswith('with dead Vol.)'))
+    assert result['results']['C03']==s.result['results']['C03']
+    assert stored.read_bytes()==path.read_bytes()
+
+
+def test_b4_independently_changed_values_membership_units_and_note(b4_program):
+    op,prep,path,_=b4_program;s=g.PrivateSession();stored=s.store('original.docx',path.read_bytes());doc=Document(stored)
+    def table(role,suffix):return next(t for t in doc.tables if t.rows[0].cells[0].text==role+' Cement Slurry '+suffix)
+    data=table('Main','Data');data.cell(1,1).text='51 bbl';data.cell(4,3).text='999.9 bbl'
+    blend=table('Main','Blend Data');blend.cell(2,4).text='109.0';blend.cell(3,2).text='CUSTOM POWDER';blend.cell(3,3).text='999999 lb'
+    adds=table('Main','Additives Data')
+    adds.rows[2].cells[4].text='99.0';adds.rows[2].cells[5].text='99.0';adds.rows[2].cells[6].text='999999.0'
+    # Known liquid row: wrong units withhold arithmetic credit rather than coercion.
+    adds.rows[3].cells[4].text='99.0 lb/sk'
+    # Missing salt, extra identity and duplicate wet powder are separate claims.
+    adds._tbl.remove(adds.rows[4]._tr)
+    extra=deepcopy(adds.rows[2]._tr);adds._tbl.append(extra)
+    extra=deepcopy(adds.rows[3]._tr);adds._tbl.append(extra)
+    adds.rows[-1].cells[1].text='Independent extra material'
+    # Keep one unique powder row for dose/gross negatives; duplicate liquid instead.
+    adds.rows[-2].cells[1].text='C03 Liquid'
+    for p in doc.paragraphs:
+        if 'Mix above Additives in' in p.text and 'Mud Reserve Tanks' in p.text and 'Main' not in p.text:
+            # Select by independently known Main chain below, never source by Word.
+            previous=p._p.getprevious()
+            if previous is adds._tbl:p.text=p.text.split('Mix above Additives in',1)[0]+'Mix above Additives in 9999.9 bbl Fresh Water at Wrong Tank.'
+    changed=s.folder/'mutations.docx';doc.save(changed)
+    a,_=b4_compare(changed,op,prep);fs=a['findings']
+    for suffix in ('volume','solution','blend.Cement G Delijan.lbs / sk','blend.C03 Dry.Material Type',
+            'additives.C03 Powder.(lbs or gal)/sk','additives.C03 Powder.(lbs or gal)/bbl',
+            'additives.C03 Powder.lbs or gal (with dead Vol.)','additives.rows.missing',
+            'additives.rows.extra','additives.rows.duplicate','mixing_tank','total_preparation_water'):
+        assert any(f['field']=='cement_program.'+suffix and f['slurry']=='Main' and f['result']=='DISCREPANCY' for f in fs),suffix
+    assert all(f['result'] not in ('MATCH','DISCREPANCY') for f in fs if f['slurry']=='Main' and 'C03 Liquid.' in f['field'])
+    assert any(f['slurry']=='Scavenger' and f['field']=='cement_program.solution' and f['result']=='MATCH' for f in fs)
+    assert stored.read_bytes()==path.read_bytes()
+
+
+@pytest.mark.parametrize('mutation',['hidden','field','tracked','heading','split','duplicate-table','wrong-role','wrong-header','wrong-table','unit'])
+def test_b4_physical_binding_never_recovers_by_position(b4_program,mutation):
+    op,prep,path,_=b4_program;s=g.PrivateSession();p=s.store('original.docx',path.read_bytes());doc=Document(p)
+    t=next(t for t in doc.tables if t.rows[0].cells[0].text=='Main Cement Slurry Additives Data')
+    if mutation=='hidden':t.rows[2].cells[4].paragraphs[0].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+    elif mutation in ('field','tracked'):
+        t.rows[2].cells[4].paragraphs[0]._p.append(OxmlElement('w:fldSimple' if mutation=='field' else 'w:ins'))
+    elif mutation=='heading':
+        from checker_parser import heading
+        p=next(p for p in doc.paragraphs if heading(p.text)=='cement')
+        p.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+    elif mutation=='split':t.rows[2].cells[4].add_paragraph('1')
+    elif mutation=='duplicate-table':t._tbl.addnext(deepcopy(t._tbl))
+    elif mutation=='wrong-role':t.rows[0].cells[0].text='Lead Cement Slurry Additives Data'
+    elif mutation=='wrong-header':t.rows[1].cells[5].text='gal/sk'
+    elif mutation=='wrong-table':
+        b=next(b for b in doc.tables if b.cell(0,0).text=='Main Cement Slurry Blend Data')
+        # A wet identity in the dry table cannot inherit another row's numbers.
+        t.rows[2].cells[1].text='C03 Dry';b.cell(3,1).text='C03 Powder'
+    else:t.rows[2].cells[5].text='1 gal/sk'
+    changed=s.folder/'changed.docx';doc.save(changed)
+    if mutation=='tracked':
+        with pytest.raises(ValueError,match='Unsupported body structure: ins'):b4_compare(changed,op,prep)
+        return
+    a,_=b4_compare(changed,op,prep)
+    fs=[f for f in a['findings'] if f['slurry']=='Main' and f['field'].startswith('cement_program.additives')]
+    if mutation=='wrong-table':assert any(f['result']=='DISCREPANCY' and '.rows.' in f['field'] for f in fs)
+    elif mutation=='unit':assert any(f['result']=='NOT_VERIFIABLE' and f['field'].endswith('(lbs or gal)/bbl') for f in fs)
+    else:assert fs and all(f['result']=='NOT_VERIFIABLE' for f in fs)
+
+
+def test_b4_projection_identity_optional_input_and_shared_C09_boundary(b4_program,procedure_control,procedure_catalog,monkeypatch):
+    import cement_program
+    op,prep,path,_=b4_program;s=g.PrivateSession();p=s.store('source.docx',path.read_bytes())
+    baseline=g.c04_runtime.call({'action':'baseline','docx':str(p),'operator':op})
+    actual=cement_program.request('cement',{'cement_operator':op,'preparation':prep})
+    for key in ('operator_input_sha256','source_sha','source_calls','source_module_sha256'):
+        bad=deepcopy(actual);bad[key]=None
+        monkeypatch.setattr(cement_program,'request',lambda *a,**kw:bad)
+        with pytest.raises(ValueError):cement_program.compare_document(p,op,baseline,prep)
+    monkeypatch.undo()
+    for value in (True,-1,'0',float('inf')):
+        bad=deepcopy(prep);bad['Main']['dead_volume_bbl']=value
+        with pytest.raises(ValueError):cement_program.request('cement',{'cement_operator':op,'preparation':bad})
+    bad=deepcopy(prep);bad['Main']['tank_name']='Unknown tank'
+    with pytest.raises(ValueError):cement_program.request('cement',{'cement_operator':op,'preparation':bad})
+    _,inputs,_=procedure_control;inputs=deepcopy(inputs);context=procedure_context(inputs['procedure'])
+    inputs['preparation']={n:{k:v for k,v in x.items() if k!='surface_hardened_hours'} for n,x in inputs['procedure']['preparation'].items()}
+    for item in context['roles'].values():
+        item.pop('tank_name');item.pop('dead_volume_bbl')
+    new,_=g.procedure_input(inputs,context,procedure_catalog)
+    assert new==inputs['procedure']
+    new['preparation']['Main']['dead_volume_bbl']+=1
+    assert not g.procedure_identity(inputs,new,procedure_catalog)
+    context['automatic_summary']=True
+    inputs['preparation']['Main']={'tank_name':None,'dead_volume_bbl':None}
+    assert g.procedure_input(inputs,context,procedure_catalog,summary_only=True)[0] is not None
+    assert g.procedure_input(inputs,context,procedure_catalog)[0] is None
+
+
+def test_b4_source_admitted_CT_scalar_without_stage_note_credit(controls):
+    from engineering_source import request
+    op=deepcopy(controls['op']);op['job_type']='CMT PLUG WITH CT'
+    p=g.ROOT/'tmp'/('b4-ct-'+next(tempfile._get_candidate_names())+'.docx')
+    source=request('render_cement',{'cement_operator':op,'preparation':{}},docx=str(p))
+    s=g.PrivateSession();stored=s.store('CT.docx',p.read_bytes());a,_=b4_compare(stored,op,{})
+    assert source['reference']['ct_note_blocked'] is True
+    assert any(f['field']=='cement_program.solution' and f['result']=='MATCH' for f in a['findings'])
+    assert all(f['result']=='NOT_VERIFIABLE' for f in a['findings'] if f['field']=='cement_program.preparation')
+
+
+def test_b4_ui_shared_optional_preparation_and_independent_partial_run(ui_boundary):
+    app=ready_boundary_page(ui_boundary);job=app.selectbox(key='job').value
+    tank=f'{job}:Main:preparation:tank';dead=f'{job}:Main:preparation:dead'
+    assert app.selectbox(key=tank).value is None and app.number_input(key=dead).value is None
+    app.number_input(key=dead).set_value(0).run();app.button[0].click().run()
+    r=app.session_state['_private'].current();assert r['receipt']['inputs_snapshot']['preparation']['Main']['dead_volume_bbl']==0
+    assert r['receipt']['widget_snapshot']['preparation']==r['receipt']['inputs_snapshot']['preparation']
+    app.number_input(key=dead).set_value(1).run();assert_no_boundary_result(app)
+    app.multiselect(key=f'active:{job}:WBM').select('Lead').run()
+    assert app.button[0].disabled
+    # An independently approved manual Summary can run without admitting Lead.
+    app.text_area(key=f'summary:{job}').set_value('Independent bounded summary').run()
+    app.text_input(key=f'approval:{job}').set_value('B4 independent synthetic control').run()
+    app.checkbox(key=f'approved:{job}').check().run()
+    assert not app.button[0].disabled
+    app.button[0].click().run();r=app.session_state['_private'].current()
+    assert r['run_outcome']=='INPUT_INCOMPLETE' and not r['receipt']['cement_source_attempted']
+    assert set(r['results'])=={'C08'} and 'No discrepancies detected' not in r['message']

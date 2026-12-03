@@ -157,3 +157,31 @@ JSON identity distinguishes booleans, integers and floats. Selected C09 requires
 current C05/C06/relevant C07 source references before dispatch; optional unavailable
 narrative preserves unrelated valid results. CT stays unavailable. Narrative
 findings remain read-only and partial; no correction/delivery permission expands.
+
+## B4 automatic field formulation and shared preparation
+
+`cement_program.py` consumes the current immutable C02/C03 baseline and C01R
+records. One isolated `engineering_source` projection validates the independent
+operator and optional per-role preparation through original source authorities;
+base/Yield/Sacks/Lab invariants and producer identities must agree. Volume is
+Client Requested Volume; Solution is original `field_solution_bbl`, distinct
+from pure Mix Water and total preparation water. Exact material identity,
+dry/wet membership, printed Item/type and remaining quantity/dose/unit cells
+require unique visible role/title/grid/header/row evidence. Missing, extra,
+duplicate and wrong-table membership remain separate from numeric binding.
+Hidden, split or ambiguous tables withhold affected findings. Accepted findings
+and historical raw mappings remain verbatim in grouped physical report rows.
+All new findings are read-only and correction-ineligible.
+
+Optional `preparation[role] = {tank_name, dead_volume_bbl}` is shared by baseline
+checks and C09; blanks do not imply zero. C09 alone requests observed hardening
+hours. Committed and incomplete preparation drafts bind the run receipt and
+invalidate stale results. Summary-only does not require preparation. Existing
+non-UI callers without this record retain their existing C09 contract; when the
+shared record is supplied, crossed C09 preparation is refused. C03 inferred DV
+and G06 independently proposed values are unchanged. CT admits ordinary scalar
+formulation evidence only, with no ordinary NOTE substitution. Scavenger uses
+its own Section-VI physical chain and B3 NOTE attribution. Lab belongs to B5;
+remaining placement and special-fluid chemistry belong to B6. Automatic source
+mode does not certify Manual Override or dosage suitability. Authentic paired
+Word evidence, Windows/native Word and whole-R2 acceptance remain unverified.

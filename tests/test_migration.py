@@ -575,9 +575,9 @@ def test_w2_cache_after_inventory_keeps_exact_source_and_manifest(tmp_path,monke
     copy_public_candidate(checkout);add_actual_source_bundle(checkout)
     monkeypatch.setattr(provision,'ROOT',checkout)
     files=w.source_files(checkout)
-    assert len(files)==98
+    assert len(files)==99
     assert hashlib.sha256(''.join(n+'\n' for n in sorted(files)).encode()).hexdigest()==(
-        'e859a73f0a048965b29be234bfece685663aa05794ca7de1561299e17681e024')
+        '4af442385ce4b4919d50534f60728b1da993af91ae8148936f5212c38d92c760')
     clean=tmp_path/'clean';assert provision.create(clean)['verified_source_files']==170
     template=tmp_path/'empty-template';template.mkdir()
     subprocess.run(['git','init','-q','--template='+str(template),

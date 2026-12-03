@@ -229,10 +229,14 @@ def procedure_input(inputs, context, source_catalog, *, summary_only=False, choi
         if type(qualifiers) is not dict or set(qualifiers)-allowed or any(v is None for v in qualifiers.values()):return None,unavailable
         metadata['per_slurry'][role]={'volume_basis':item['volume_basis'],**qualifiers}
         if not summary_only:
+            shared=inputs.get('preparation',{}).get(role) if 'preparation' in inputs else None
+            if shared is not None:
+                if any(k in item and item[k]!=shared.get(k) for k in ('tank_name','dead_volume_bbl')):return None,unavailable
+                item={**item,**shared}
             if item.get('tank_name') not in options['tanks'][job] or any(item.get(k) is None for k in ('dead_volume_bbl','surface_hardened_hours')):return None,unavailable
             preparation[role]={k:item[k] for k in ('tank_name','dead_volume_bbl','surface_hardened_hours')}
     if not summary_only and 'Scavenger' in active:
-        scav=context.get('scavenger_preparation',{})
+        scav=inputs.get('preparation',{}).get('Scavenger',{}) if 'preparation' in inputs else context.get('scavenger_preparation',{})
         if set(scav)!={'tank_name','dead_volume_bbl'} or scav.get('tank_name') not in options['tanks'][job] or scav.get('dead_volume_bbl') is None:return None,unavailable
         preparation['Scavenger']=scav
     program={'job_type':job,'geo_md':context['geo_md'],'hardware':hop['hardware'],'fluids':fop['fluids'],
@@ -269,7 +273,9 @@ def procedure_identity(inputs, operator, source_catalog, *, summary_only=False):
             and p['placement_config']['job_type']==job and p['executive_summary_config']['job_type']==job
             and set(p['tops'])==set(p['executive_summary_config']['per_slurry'])==placement
             and all(p['tops'][n]['top_job_type']==job for n in placement)
-            and (summary_only or set(operator['preparation'])==cement and operator['well_geometry']['type']=='Vertical')
+            and (summary_only or set(operator['preparation'])==cement and operator['well_geometry']['type']=='Vertical'
+                and ('preparation' not in inputs or set(inputs['preparation'])==cement and all(
+                    same({k:operator['preparation'][n][k] for k in ('tank_name','dead_volume_bbl')},inputs['preparation'][n]) for n in cement)))
             and all(same(p['fluids'][n]['volume'],inputs['cement']['slurries'][n]['client_volume_bbl'])
                 and same(p['fluids'][n]['density'],inputs['cement']['slurries'][n]['density_pcf']) for n in cement))
     except (KeyError,TypeError,ValueError):return False
@@ -877,6 +883,8 @@ class PrivateSession:
                     if field=='slurries':value=value.get('slurries') if value else None
                     if field in widget_snapshot and digest(widget_snapshot[field])!=digest(value):
                         raise Refusal('Narrative inputs do not match the committed independent draft')
+        if widget_snapshot is not None and 'preparation' in widget_snapshot and digest(widget_snapshot['preparation'])!=digest(submitted.get('preparation')):
+            raise Refusal('Shared preparation does not match the committed independent draft')
         spacer_admission = None
         fop = submitted.get('fluids')
         spacer_context = widget_snapshot.get('standalone_spacer') if widget_snapshot is not None else None
@@ -915,6 +923,17 @@ class PrivateSession:
                 results['C03'] = baseline
                 availability['C02/C03'] = baseline['status']
                 completed.extend(['C02','C03']);admission=dict(admission,status='SOURCE_ADMITTED')
+                from cement_program import compare_document as cement_program
+                try:
+                    results['Cementing Program']=cement_program(path,cop,baseline,submitted.get('preparation'))
+                except (ValueError,TypeError,KeyError) as error:
+                    results['Cementing Program']={'status':'NOT_VERIFIABLE','reason':str(error),'findings':[]}
+                program_result=results['Cementing Program']
+                if (program_result['status']=='PARTIAL_FINDINGS_ONLY' and any(
+                        f['result'] in ('MATCH','DISCREPANCY') for f in program_result['findings'])):
+                    completed.append('Cementing Program')
+                availability['Cementing Program']=program_result['status']
+
         else: availability['C02/C03'] = admission['status']+': '+admission['reason']
         from c05_fluids import compare_document as fluids
         from c06_well import compare_document as well
@@ -1085,7 +1104,7 @@ class PrivateSession:
             raise Refusal('Document, independent inputs or source changed during checking')
         # Optional unverified C09 does not erase independently valid adapters.
         rejected=any(r['status']!='PARTIAL_FINDINGS_ONLY' for name,r in results.items()
-            if not(name in ('C08','C09') and r['status']=='NOT_VERIFIABLE'))
+            if not(name in ('C08','C09','Cementing Program') and r['status']=='NOT_VERIFIABLE'))
         outcome=admission['status'] if admission['status'] in ('INPUT_INCOMPLETE','INPUT_REJECTED') else 'INPUT_REJECTED' if rejected else 'PARTIAL_FINDINGS_ONLY' if completed else 'CHECK_NOT_RUN'
         report = {'status': 'PARTIAL_FINDINGS_ONLY', 'run_outcome':outcome,'completed_adapters':completed,'document_sha256': sha256(original).hexdigest(),
             'operator_sha256': input_sha, 'pins': pins, 'results': results, 'availability': availability,
