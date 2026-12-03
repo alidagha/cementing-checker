@@ -149,12 +149,18 @@ def compare_document(path, operator, baseline, preparation=None):
             record=notes[0] if len(notes)==1 else None
             pattern=r'^NOTE \d+: Mix above Additives in (.*?) bbl Fresh Water at (.+)\.$'
             expected_match=re.fullmatch(r'Mix above Additives in (.*?) bbl Fresh Water at (.+)\.',projected['note_body'])
+            if expected_match is None:raise ValueError('Unproved source preparation NOTE pattern')
             reported=re.fullmatch(pattern,record['raw_text']) if record else None
             for name,index in [('total_preparation_water',1),('mixing_tank',2)]:
                 token=dict(record,raw_text=reported[index]+(' bbl' if index==1 else '')) if reported else None
                 f=add(token,name,expected_match[index],projected['total_water_bbl'] if index==1 else None,
                     'bbl' if index==1 else '',numeric=index==1,role=role)
-                if record:f.update(raw_reported_text=record['raw_text'],reported_token=reported[index])
+                if reported:f.update(raw_reported_text=record['raw_text'],reported_token=reported[index])
+                elif record:
+                    f.update(locator=record['locator'],section=record['section'],raw_reported_text=record['raw_text'],
+                        reported_state='MALFORMED_PREPARATION_NOTE',
+                        association_proof='Unique role/table-chain and literal NOTE attribution; wording not parsed',
+                        reason='Malformed preparation NOTE wording; water and tank tokens are unproved')
         else:
             add(None,'preparation',None,role=role,reason='Independent tank/DV absent or incomplete; CT stage NOTE authority unavailable' if ref['ct_note_blocked'] else 'Independent tank/DV absent or incomplete; base formulation remains available')
     if baseline!=original:raise ValueError('Accepted baseline mutated')

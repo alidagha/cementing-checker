@@ -1845,3 +1845,61 @@ def test_b4_ui_shared_optional_preparation_and_independent_partial_run(ui_bounda
     app.button[0].click().run();r=app.session_state['_private'].current()
     assert r['run_outcome']=='INPUT_INCOMPLETE' and not r['receipt']['cement_source_attempted']
     assert set(r['results'])=={'C08'} and 'No discrepancies detected' not in r['message']
+
+
+def test_b4_malformed_attributed_preparation_note_preserves_other_findings(b4_program):
+    import re
+    from c09_procedure import attributed_notes
+    op,prep,source_path,source=b4_program
+    independent=deepcopy((op,prep));original=source_path.read_bytes()
+    session=g.PrivateSession();stored=session.store('original.docx',original);doc=Document(stored)
+    pattern=r'^NOTE \d+: Mix above Additives in (.*?) bbl Fresh Water at (.+)\.$'
+    notes=attributed_notes(g.parse_docx(stored),op['slurries'],doc,['Scavenger'])
+    main=[r for r in notes if r.get('narrative_identity_proved')
+        and r.get('narrative_slurry_identity')=='Main' and 'Mix above Additives in' in r['raw_text']]
+    assert len(main)==1 and re.fullmatch(pattern,main[0]['raw_text'])
+    note=main[0];malformed=note['raw_text'][:-1]
+    paragraph=next(p for p in doc.paragraphs if p._p is doc.element.body[note['locator']['body_block']])
+    paragraph.text=malformed
+    data=next(t for t in doc.tables if t.rows[0].cells[0].text=='Main Cement Slurry Data')
+    data.rows[4].cells[3].text='999.9 bbl'
+    changed=session.folder/'malformed.docx';doc.save(changed);changed_bytes=changed.read_bytes()
+    assert changed_bytes!=original and stored.read_bytes()==source_path.read_bytes()==original
+    parsed=g.parse_docx(changed)
+    attributed=attributed_notes(parsed,op['slurries'],Document(changed),['Scavenger'])
+    actual=[r for r in attributed if r.get('narrative_identity_proved')
+        and r.get('narrative_slurry_identity')=='Main' and 'Mix above Additives in' in r['raw_text']]
+    assert len(actual)==1 and actual[0]['locator']==note['locator'] and actual[0]['raw_text']==malformed
+    assert re.fullmatch(pattern,malformed) is None
+    result=session.check(changed,dict(submitted(op),preparation=prep))
+    adapter=result['results']['Cementing Program']
+    direct,baseline=b4_compare(changed,op,prep)
+    assert adapter['status']=='PARTIAL_FINDINGS_ONLY' and adapter['findings']==direct['findings']
+    assert result['results']['C03']==baseline
+    assert {'C02','C03','Cementing Program'}<=set(result['completed_adapters'])
+    projected=source['reference']['slurries']['Main']
+    expected=re.fullmatch(r'Mix above Additives in (.*?) bbl Fresh Water at (.+)\.',projected['note_body'])
+    assert expected is not None
+    for field,index in [('total_preparation_water',1),('mixing_tank',2)]:
+        affected=[f for f in adapter['findings'] if f['slurry']=='Main' and f['field']=='cement_program.'+field]
+        assert len(affected)==1
+        f=affected[0]
+        assert f['result']=='NOT_VERIFIABLE' and f['reported_state']=='MALFORMED_PREPARATION_NOTE'
+        assert f['source_rounded_expected']==expected[index]
+        assert f['full_precision_expected']==(projected['total_water_bbl'] if index==1 else None)
+        assert f['locator']==note['locator'] and f['section']==note['section'] and f['raw_reported_text']==malformed
+        assert f['source_sha']==source['source_sha'] and f['independent_reference_sha256']==source['operator_input_sha256']
+        assert f['source_document_sha256']==sha256(changed_bytes).hexdigest()
+        assert f['delta'] is None and 'reported_token' not in f and f['correction_eligible'] is False
+        assert 'malformed' in f['reason'].lower()
+    fs=adapter['findings']
+    assert any(f['slurry']=='Main' and f['field']=='cement_program.volume' and f['result']=='MATCH' for f in fs)
+    assert any(f['slurry']=='Main' and f['field']=='cement_program.solution' and f['result']=='DISCREPANCY' for f in fs)
+    assert any(f['slurry']=='Main' and '.blend.' in f['field'] and f['result']=='MATCH' for f in fs)
+    for role in ('Lead','Scavenger'):
+        for field in ('total_preparation_water','mixing_tank'):
+            assert any(f['slurry']==role and f['field']=='cement_program.'+field and f['result']=='MATCH' for f in fs)
+    assert result['original_records']==parsed['records'] and result['run_outcome']=='PARTIAL_FINDINGS_ONLY'
+    assert 'No discrepancies detected' not in result['message']
+    assert changed.read_bytes()==changed_bytes and stored.read_bytes()==source_path.read_bytes()==original
+    assert (op,prep)==independent and session.current()['receipt']==result['receipt']
