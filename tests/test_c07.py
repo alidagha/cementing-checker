@@ -57,10 +57,12 @@ def test_original_engine_oracles_and_supported_word_claims(case):
         'engineering_tools.py:validate_compressive_test','engineering_tools.py:validate_thickening_test'}<=set(source['source_calls'])
     result=compare_document(p,op)
     assert result['status']=='PARTIAL_FINDINGS_ONLY' and result['findings']
-    assert all(f['result']=='MATCH' for f in result['findings'])
+    assert all(f['result']=='MATCH' for f in result['findings'] if f['field']!='lab.recipe_lot')
+    assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in result['findings'] if f['field']=='lab.recipe_lot')
     assert field(result,'lab.rheology.surface_down.pv_cp')['reference_kind']=='SOURCE_DERIVED_FROM_INDEPENDENT_MEASUREMENTS'
     assert field(result,'lab.free_water')['reference_kind']=='INDEPENDENT_MEASUREMENT'
     assert field(result,'lab.recipe_mass',material='Cement G Delijan')['reference_kind']=='AUTOMATIC_SOURCE_FORMULATION'
+    assert field(result,'lab.recipe_lot',material='Cement G Delijan')['reported_state']=='DASH'
     assert result['unverified_record_orders']
     assert all('iod' not in f['field'] for f in result['findings'])
 
@@ -194,7 +196,8 @@ def test_two_slurries_do_not_cross_readings_or_recipe_masses(case):
     original=cop['slurries'].pop('Main');cop['slurries']={'Lead':original,'Tail':dict(original,density_pcf=118,client_volume_bbl=20)}
     target=p.parent/'two-slurries.docx';request('render_lab',op,docx=str(target))
     result=compare_document(target,op)
-    assert all(f['result']=='MATCH' for f in result['findings'])
+    assert all(f['result']=='MATCH' for f in result['findings'] if f['field']!='lab.recipe_lot')
+    assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in result['findings'] if f['field']=='lab.recipe_lot')
     assert field(result,'lab.rheology.surface_down.pv_cp','Lead')['source_rounded_expected']=='159.218'
     assert field(result,'lab.rheology.surface_down.pv_cp','Tail')['source_rounded_expected']=='163.158'
     assert field(result,'lab.api_fluid_loss','Tail')['full_precision_expected']==16
@@ -230,7 +233,8 @@ def test_configured_spacer_recipe_and_measured_rheology(case,mode,job):
     result=compare_document(target,op);spacer=[f for f in result['findings'] if f['slurry']=='Spacer']
     assert spacer
     if job=='CSG 7"':
-        assert all(f['result']=='MATCH' for f in spacer)
+        assert all(f['result']=='MATCH' for f in spacer if f['field']!='lab.recipe_lot')
+        assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in spacer if f['field']=='lab.recipe_lot')
     else:
         # Target project_state.spacer_lab_payload keeps the operational cup,
         # but returns empty rheology for shallow casing. Never promote dashes.
@@ -297,7 +301,7 @@ def test_r2d_recipe_without_measurements_never_authenticates_observations(case, 
     source=request('lab',op);monkeypatch.setattr('c07_lab.request',lambda *a,**k:source)
     result=compare_document(p,op);recipe=[f for f in result['findings'] if f['reference_kind']=='AUTOMATIC_SOURCE_FORMULATION']
     assert recipe and all(f['result']=='MATCH' for f in recipe)
-    measured=[f for f in result['findings'] if f['reference_kind']!='AUTOMATIC_SOURCE_FORMULATION']
+    measured=[f for f in result['findings'] if f['reference_kind'] in ('INDEPENDENT_MEASUREMENT','SOURCE_DERIVED_FROM_INDEPENDENT_MEASUREMENTS','SOURCE_DERIVED_STRENGTH_SUMMARY')]
     assert all(f['result']=='NOT_VERIFIABLE' for f in measured)
     assert not source['reference']['fluids']['Main']['payload_admitted']
 
@@ -314,3 +318,93 @@ def test_r2d_moved_condition_table_and_duplicate_recipe_are_unverified(case, mon
         assert field(result,'lab.condition.bhct')['result']=='NOT_VERIFIABLE'
         assert field(result,'lab.thickening_time')['result']=='NOT_VERIFIABLE'
         assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings'] if f['field']=='lab.recipe_mass')
+
+
+@pytest.fixture(scope='module')
+def b5_mixed(case):
+    p,base,_=case;op=deepcopy(base)
+    op['cement_operator']['slurries']['Main']['additives']=json.loads((ROOT/'c04/fixtures/operator-main.json').read_text())['slurries']['Main']['additives']
+    op['conditions'].update(bhct=150.45,bhst=180.65,mud_density=80.0)
+    op['lots']={'Main':{code:'ACTUAL-'+str(i) for i,code in enumerate(('CEMENT G DELIJAN','C03 Dry','C03 Powder','C03 Liquid','SALT','Fresh Water'))}}
+    target=p.parent/'b5-mixed.docx';source=request('render_lab',op,docx=str(target))
+    return target,op,source
+
+
+def test_b5_complete_source_recipe_metrics_lots_and_CT_shared_cup(b5_mixed,monkeypatch):
+    p,op,source=b5_mixed;monkeypatch.setattr('c07_lab.request',lambda *a,**k:source)
+    result=compare_document(p,op)
+    assert result['findings'] and all(f['result']=='MATCH' for f in result['findings'])
+    for name in ('lab.recipe_type','lab.recipe_code','lab.recipe_lot','lab.recipe_concentration','lab.recipe_unit','lab.recipe_total',
+                 'lab.formulation.base_fluid','lab.formulation.mix_fluid','lab.formulation.solution_density','lab.formulation.slurry_density','lab.formulation.yield'):
+        assert field(result,name)['result']=='MATCH'
+    totals=[f for f in result['findings'] if f['field']=='lab.recipe_total']
+    assert len(totals)==2 and all(Decimal(f['tolerance'])==0 for f in totals)
+    raw=source['reference']['fluids']['Main']['lab'];display=source['reference']['fluids']['Main']['display']
+    assert raw['mix_fluid']==source['reference']['cement_reference']['slurries']['Main']['calc']['mix_fluid_gal_sk']
+    assert display['bhct']=='150.5' and raw['bhct']==150.45
+    assert not any('thickening_enter_time' in f['field'] or 'surface_hardened_hours' in f['field'] for f in result['findings'])
+    assert all(f['correction_eligible'] is False for f in result['findings'])
+    monkeypatch.undo();ct=deepcopy(op);ct['job_type']=ct['cement_operator']['job_type']='CMT PLUG WITH CT'
+    target=p.parent/'b5-common-CT-Main-Lab.docx';shared=request('render_lab',ct,docx=str(target))
+    compared=compare_document(target,ct)
+    assert all(f['result']=='MATCH' for f in compared['findings'])
+    assert shared['reference']['recipe_tables']==source['reference']['recipe_tables']
+    assert shared['reference']['fluids']['Main']['lab']==source['reference']['fluids']['Main']['lab']
+    assert not any('ct_stage_projection' in call or 'require_ct_report_implementation' in call or 'prepare_calculations' in call for call in shared['source_calls'])
+
+
+def test_b5_recipe_value_and_membership_mutations_are_independent(b5_mixed,monkeypatch):
+    p,op,source=b5_mixed;monkeypatch.setattr('c07_lab.request',lambda *a,**k:source)
+    original=p.read_bytes()
+    for mode in ('values','membership'):
+        doc=Document(p);table=next(t for t in doc.tables if t.rows[0].cells[0].text=='Conventional')
+        def material(code):return next(r for r in table.rows if len(r.cells)==6 and r.cells[1].text==code)
+        if mode=='values':
+            material('C03 Powder').cells[3].text='99.0'
+            material('C03 Liquid').cells[4].text='wrong basis'
+            material('C03 Dry').cells[0].text='Wrong type'
+            material('Fresh Water').cells[2].text='WRONG LOT'
+            total=next(r for r in table.rows if len(r.cells)==6 and all(not c.text for c in r.cells[:5]))
+            total.cells[5].text='99999.0'
+            basic=next(t for t in doc.tables if t.rows[0].cells[0].text=='Test Basic Data')
+            basic.rows[4].cells[1].text='999.000 gal/sk'
+        else:
+            dry=material('C03 Dry')._tr;dry.getparent().remove(dry)
+            adds=next(r for r in table.rows if r.cells[0].text=='Additives')
+            adds._tr.getnext().addnext(dry)
+            salt=material('SALT')._tr;salt.getparent().remove(salt)
+            extra=deepcopy(material('C03 Powder')._tr);table._tbl.append(extra)
+            Table(table._tbl,doc._body).rows[-1].cells[1].text='INDEPENDENT EXTRA'
+            duplicate=deepcopy(material('C03 Liquid')._tr);table._tbl.append(duplicate)
+        changed=p.parent/('b5-'+mode+'.docx');doc.save(changed);result=compare_document(changed,op)
+        names=('lab.recipe_concentration','lab.recipe_unit','lab.recipe_type','lab.recipe_lot','lab.recipe_total','lab.formulation.mix_fluid') if mode=='values' else tuple('lab.recipe_rows.'+k for k in ('missing','extra','duplicate','misgrouped'))
+        for name in names:assert any(f['field']==name and f['result']=='DISCREPANCY' for f in result['findings']),name
+        assert field(result,'lab.formulation.solution_density')['result']=='MATCH'
+        assert field(result,'lab.rheology.surface_down.pv_cp')['result']=='MATCH'
+    assert p.read_bytes()==original
+
+
+@pytest.mark.parametrize('mutation',['hidden','split','hidden-role','header'])
+def test_b5_recipe_visibility_never_borrows_rows(b5_mixed,monkeypatch,mutation):
+    p,op,source=b5_mixed;monkeypatch.setattr('c07_lab.request',lambda *a,**k:source);doc=Document(p)
+    table=next(t for t in doc.tables if t.rows[0].cells[0].text=='Conventional')
+    if mutation=='hidden':table.rows[2].cells[3].paragraphs[0].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+    elif mutation=='split':table.rows[2].cells[3].add_paragraph('1')
+    elif mutation=='hidden-role':
+        heading=next(p for p in doc.paragraphs if p.text=='Main Cement Slurry Results')
+        heading.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+    else:table.rows[1].cells[4].text='wrong unit header'
+    target=p.parent/('b5-visible-'+mutation+'.docx');doc.save(target);result=compare_document(target,op)
+    affected=[f for f in result['findings'] if f['field'].startswith('lab.recipe_') and (mutation!='header' or f.get('material') in ('Cement G Delijan','C03 Dry','Conventional'))]
+    assert affected and all(f['result']=='NOT_VERIFIABLE' for f in affected)
+    if mutation=='header':assert field(result,'lab.recipe_mass',material='C03 Powder')['result']=='MATCH'
+    if mutation!='hidden-role':assert field(result,'lab.rheology.surface_down.pv_cp')['result']=='MATCH'
+
+
+def test_b5_lots_reject_unknown_placeholder_and_nonunique_materials(b5_mixed):
+    _,op,_=b5_mixed
+    for code,lot in [('UNKNOWN','ACTUAL'),('Fresh Water','Lab Sample'),('Fresh Water','-')]:
+        bad=deepcopy(op);bad['lots']={'Main':{code:lot}}
+        with pytest.raises(ValueError):request('lab',bad)
+    bad=deepcopy(op);bad['cement_operator']['slurries']['Main']['additives'].append(deepcopy(bad['cement_operator']['slurries']['Main']['additives'][0]))
+    with pytest.raises(ValueError):request('lab',bad)

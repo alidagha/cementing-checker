@@ -1076,9 +1076,10 @@ def test_r2d_confirmed_source_snapshot_and_stale_foreign_receipts(r2d_lab_contro
     r=s.check(p,inputs,revision=revision,draft=draft)
     assert r['receipt']['cement_admission']['status']=='SOURCE_ADMITTED'
     assert r['receipt']['lab_admission']=={'status':'SOURCE_ADMITTED_PARTIAL_REFERENCE',
-        'operator_sha256':g.digest(inputs['lab']),'payload_admitted_by_fluid':{'Main':True}}
+        'operator_sha256':g.digest(inputs['lab']),'comparison_status':'QUALIFIED_PARTIAL_FINDINGS','payload_admitted_by_fluid':{'Main':True}}
     assert r['receipt']['inputs_snapshot']['lab']==lab and r['receipt']['widget_snapshot']==draft
-    findings=r['results']['C07']['findings'];assert findings and all(f['result']=='MATCH' for f in findings)
+    findings=r['results']['C07']['findings'];assert findings and all(f['result']=='MATCH' for f in findings if f['field']!='lab.recipe_lot')
+    assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in findings if f['field']=='lab.recipe_lot')
     assert {'INDEPENDENT_MEASUREMENT','AUTOMATIC_SOURCE_FORMULATION','SOURCE_DERIVED_FROM_INDEPENDENT_MEASUREMENTS'}<=set(f['reference_kind'] for f in findings)
     other=g.PrivateSession();other.document=p;other.result=deepcopy(r);other.revision=revision
     with pytest.raises(ValueError):other.current()
@@ -1117,7 +1118,8 @@ def test_r2d_main_and_lead_independent_observations_and_recipes(r2d_lab_control)
         path=Path(folder)/'synthetic.docx';request('render_lab',lab,docx=str(path));raw=path.read_bytes()
         s=g.PrivateSession();p=s.store('synthetic.docx',raw);r=s.check(p,inputs,draft=draft)
         assert r['receipt']['lab_admission']['payload_admitted_by_fluid']=={'Main':True,'Lead':True}
-        findings=r['results']['C07']['findings'];assert all(f['result']=='MATCH' for f in findings)
+        findings=r['results']['C07']['findings'];assert all(f['result']=='MATCH' for f in findings if f['field']!='lab.recipe_lot')
+        assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in findings if f['field']=='lab.recipe_lot')
         values={f['slurry']:f for f in findings if f['field']=='lab.filtrate_30min'}
         assert values['Main']['full_precision_expected']==6.2 and values['Lead']['full_precision_expected']==8.0
         assert values['Main']['locator']!=values['Lead']['locator'] and p.read_bytes()==raw
@@ -1139,7 +1141,8 @@ def test_r2d_spacer_sample_requires_current_c05_identity(r2d_lab_control, monkey
         assert r['receipt']['standalone_spacer_admission']['status']=='SOURCE_ADMITTED'
         assert r['receipt']['lab_admission']['payload_admitted_by_fluid']=={'Main':True,'Spacer':True}
         findings=[f for f in r['results']['C07']['findings'] if f['slurry']=='Spacer']
-        assert findings and all(f['result']=='MATCH' for f in findings)
+        assert findings and all(f['result']=='MATCH' for f in findings if f['field']!='lab.recipe_lot')
+        assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in findings if f['field']=='lab.recipe_lot')
         assert {'INDEPENDENT_MEASUREMENT','AUTOMATIC_SOURCE_FORMULATION'}<=set(f['reference_kind'] for f in findings)
         inputs['lab']['spacer_operator']['fluids']['Spacer']['volume']=21
         draft['measurements']=deepcopy(inputs['lab']['measurements'])
@@ -1192,7 +1195,8 @@ def test_r2d_ui_measured_groups_confirmation_and_invalidation(r2d_lab_control, m
         assert r['receipt']['lab_admission']['payload_admitted_by_fluid']=={'Main':True}
         assert actual['confirmed'] is True and actual['measurements']['Main']['api_fl']==6.2
         assert type(actual['measurements']['Main']['api_fl']) is float
-        assert all(f['result']=='MATCH' for f in r['results']['C07']['findings'])
+        assert all(f['result']=='MATCH' for f in r['results']['C07']['findings'] if f['field']!='lab.recipe_lot')
+        assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in r['results']['C07']['findings'] if f['field']=='lab.recipe_lot')
         app.number_input(key=p+'api_fl').set_value(7.0).run()
         assert app.session_state['_private'].result is None and not box(app,'I confirm these independent Lab reference inputs (not Word approval)').value
         assert app.session_state['_private'].document.read_bytes()==raw
@@ -1903,3 +1907,52 @@ def test_b4_malformed_attributed_preparation_note_preserves_other_findings(b4_pr
     assert 'No discrepancies detected' not in result['message']
     assert changed.read_bytes()==changed_bytes and stored.read_bytes()==source_path.read_bytes()==original
     assert (op,prep)==independent and session.current()['receipt']==result['receipt']
+
+
+def test_b5_lots_draft_all_unverified_completion_and_selective_Lab(r2d_lab_control,monkeypatch):
+    raw,lab,_=r2d_lab_control;inputs,draft=r2d_inputs(lab)
+    inputs['lab']['lots']={'Main':{'Fresh Water':'ACTUAL-W'}}
+    draft['lab_lots']={'Main':{'Fresh Water':'OTHER'}}
+    import c07_lab
+    original_compare=c07_lab.compare_document
+    monkeypatch.setattr(c07_lab,'compare_document',lambda *a,**k:pytest.fail('Crossed lots reached source'))
+    s=g.PrivateSession();p=s.store('source.docx',raw);rejected=s.check(p,inputs,draft=draft)
+    assert rejected['results']['C07']['status']=='INPUT_REJECTED'
+    monkeypatch.undo();inputs,draft=r2d_inputs(lab)
+    doc=Document(p);table=next(t for t in doc.tables if t.rows[0].cells[0].text=='Test Basic Data')
+    before=doc.add_paragraph('Tail Cement Slurry Results');table._tbl.addprevious(before._p)
+    changed=s.folder/'unproved-role.docx';doc.save(changed)
+    result=s.check(changed,inputs,draft=draft)
+    assert result['results']['C07']['status']=='PARTIAL_FINDINGS_ONLY'
+    assert all(f['result']=='NOT_VERIFIABLE' for f in result['results']['C07']['findings'])
+    assert 'C07' not in result['completed_adapters']
+    assert result['receipt']['lab_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE'
+    assert result['receipt']['lab_admission']['comparison_status']=='NOT_VERIFIABLE'
+    assert 'No discrepancies detected' not in result['message']
+    partial=submitted(lab['cement_operator']);partial['cement']=None
+    partial['active_fluids']=['Main','Lead'];lop=deepcopy(lab);lop.pop('cement_operator');lop['active_fluids']=['Main','Lead'];lop['confirmed']=False
+    partial['lab']=lop
+    selected=s.check(p,partial)
+    assert selected['run_outcome']=='INPUT_INCOMPLETE' and not selected['receipt']['cement_source_attempted']
+    assert 'C07' in selected['completed_adapters'] and 'C03' not in selected['results']
+    assert any(f['field']=='lab.rheology.surface_down.pv_cp' and f['result']=='MATCH' for f in selected['results']['C07']['findings'])
+    assert p.read_bytes()==raw
+
+
+def test_b5_shared_lab_hours_reach_C09_once_and_reject_conflicts(procedure_control,procedure_catalog):
+    _,base,_=procedure_control;inputs=deepcopy(base);context=procedure_context(inputs['procedure'])
+    hours=inputs['procedure']['preparation']['Main']['surface_hardened_hours']
+    inputs['lab']={'measurements':{'Main':{'surface_hardened_hours':hours}}}
+    context['roles']['Main'].pop('surface_hardened_hours')
+    supplied,_=g.procedure_input(inputs,context,procedure_catalog)
+    assert supplied==inputs['procedure']
+    context['roles']['Main']['surface_hardened_hours']=hours+1
+    assert g.procedure_input(inputs,context,procedure_catalog)[0] is None
+    wrong=deepcopy(supplied);wrong['preparation']['Main']['surface_hardened_hours']+=1
+    assert not g.procedure_identity(inputs,wrong,procedure_catalog)
+    malformed=deepcopy(inputs);malformed['lab']['measurements']=None
+    assert not g.procedure_identity(malformed,supplied,procedure_catalog)
+    assert g.procedure_input(malformed,context,procedure_catalog)[0] is None
+    context['automatic_summary']=True
+    assert g.procedure_input(malformed,context,procedure_catalog,summary_only=True)[0]==supplied['program']
+    inputs.pop('lab');assert g.procedure_identity(inputs,supplied,procedure_catalog)

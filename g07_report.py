@@ -216,6 +216,10 @@ def procedure_input(inputs, context, source_catalog, *, summary_only=False, choi
         metadata['squeeze_scope']=context['squeeze_scope']
         if context.get('squeeze_context_row') is not None:metadata['squeeze_context_row']=context['squeeze_context_row']
         if context['squeeze_scope'] and 'squeeze_context_row' not in metadata and pc['target_row']==options['manual_target']:return None,unavailable
+    lab=None if summary_only else inputs.get('lab')
+    if lab is not None and type(lab) is not dict:return None,unavailable
+    observed=(lab or {}).get('measurements',{})
+    if type(observed) is not dict or any(type(qc) is not dict for qc in observed.values()):return None,unavailable
     tops={};preparation={}
     for role,item in context['roles'].items():
         if (item.get('top_mode') not in options['top_modes'] or item.get('volume_basis') not in options['volume_bases']
@@ -229,6 +233,10 @@ def procedure_input(inputs, context, source_catalog, *, summary_only=False, choi
         if type(qualifiers) is not dict or set(qualifiers)-allowed or any(v is None for v in qualifiers.values()):return None,unavailable
         metadata['per_slurry'][role]={'volume_basis':item['volume_basis'],**qualifiers}
         if not summary_only:
+            lab_hours=observed.get(role,{}).get('surface_hardened_hours')
+            if lab_hours is not None:
+                if item.get('surface_hardened_hours') is not None and digest(item['surface_hardened_hours'])!=digest(lab_hours):return None,unavailable
+                item={**item,'surface_hardened_hours':lab_hours}
             shared=inputs.get('preparation',{}).get(role) if 'preparation' in inputs else None
             if shared is not None:
                 if any(k in item and item[k]!=shared.get(k) for k in ('tank_name','dead_volume_bbl')):return None,unavailable
@@ -257,6 +265,10 @@ def procedure_identity(inputs, operator, source_catalog, *, summary_only=False):
     """Canonical JSON digests retain bool/int and int/float identity distinctions."""
     try:
         p=operator if summary_only else operator['program'];job=inputs['job_type'];active=inputs['active_fluids']
+        lab=None if summary_only else inputs.get('lab')
+        if lab is not None and type(lab) is not dict:return False
+        observed=(lab or {}).get('measurements',{})
+        if type(observed) is not dict or any(type(qc) is not dict for qc in observed.values()):return False
         cement=set(active)&set(source_catalog['cement_roles']);placement=set(active)&set(source_catalog['procedure']['roles'])
         same=lambda a,b:digest(a)==digest(b)
         return ((summary_only or set(operator)=={'program','preparation','well_geometry'})
@@ -276,6 +288,9 @@ def procedure_identity(inputs, operator, source_catalog, *, summary_only=False):
             and (summary_only or set(operator['preparation'])==cement and operator['well_geometry']['type']=='Vertical'
                 and ('preparation' not in inputs or set(inputs['preparation'])==cement and all(
                     same({k:operator['preparation'][n][k] for k in ('tank_name','dead_volume_bbl')},inputs['preparation'][n]) for n in cement)))
+            and (summary_only or all(same(operator['preparation'][n]['surface_hardened_hours'],hours)
+                for n,qc in observed.items() if n in placement
+                and (hours:=qc.get('surface_hardened_hours')) is not None))
             and all(same(p['fluids'][n]['volume'],inputs['cement']['slurries'][n]['client_volume_bbl'])
                 and same(p['fluids'][n]['density'],inputs['cement']['slurries'][n]['density_pcf']) for n in cement))
     except (KeyError,TypeError,ValueError):return False
@@ -1009,7 +1024,8 @@ class PrivateSession:
                             or digest(lop.get('conditions', {})) != digest(widget_snapshot.get('conditions'))
                             or type(lop.get('confirmed', False)) is not bool
                             or lop.get('confirmed', False) != widget_snapshot['lab_confirmed']
-                            or set(lop.get('measurements', {})) != set(widget_snapshot.get('measured_fluids', []))):
+                            or set(lop.get('measurements', {})) != set(widget_snapshot.get('measured_fluids', []))
+                            or 'lab_lots' in widget_snapshot and digest(lop.get('lots',{}))!=digest(widget_snapshot['lab_lots'])):
                         lab_reason = 'Lab observations and confirmation must match the committed independent draft'
             try:
                 result = ({'status':'INPUT_REJECTED','reason':lab_reason,'findings':[]} if lab_reason
@@ -1055,6 +1071,9 @@ class PrivateSession:
                         raise Refusal('C08 source/operator/template identity drift')
                     completed.append(name)
                 elif result['status']!='INPUT_REJECTED':availability[name]='NOT_VERIFIABLE: no source-backed Summary comparison completed.'
+            elif name=='C07' and result['status']=='PARTIAL_FINDINGS_ONLY':
+                if any(f.get('locator') is not None and f.get('result') in ('MATCH','DISCREPANCY') for f in result.get('findings',[])):completed.append(name)
+                else:availability[name]='NOT_VERIFIABLE: source reference admitted; no qualified Lab comparisons.'
             elif result['status']=='PARTIAL_FINDINGS_ONLY':completed.append(name)
         procedure = submitted.get('procedure')
         c09_status = BLOCKED['C09']; c09_operator_sha = None
@@ -1067,7 +1086,7 @@ class PrivateSession:
             current=all(results.get(name,{}).get('status')=='PARTIAL_FINDINGS_ONLY'
                 and results[name].get('reference',{}).get('source_sha')==pins['source_sha']
                 and results[name]['reference'].get('operator_input_sha256')==digest(submitted.get(key))
-                for name,key in dependencies)
+                and (name!='C07' or name in completed) for name,key in dependencies)
             identity=admission['status']=='SOURCE_ADMITTED' and procedure_identity(submitted,procedure,self.source_catalog)
             choice=self.current_hardware_choices(submitted['job_type'],procedure['program']['hardware']) if identity else None
             if not identity:
@@ -1141,6 +1160,7 @@ class PrivateSession:
             report['receipt']['lab_admission'] = {
                 'status': 'SOURCE_ADMITTED_PARTIAL_REFERENCE' if lab_result['status'] == 'PARTIAL_FINDINGS_ONLY' else 'INPUT_REJECTED',
                 'operator_sha256': digest(submitted['lab']),
+                'comparison_status':'QUALIFIED_PARTIAL_FINDINGS' if 'C07' in completed else 'NOT_VERIFIABLE',
                 'payload_admitted_by_fluid': {fluid: item['payload_admitted'] for fluid, item in
                     lab_result.get('reference', {}).get('reference', {}).get('fluids', {}).items()}}
         if 'C06' in results:
@@ -1247,6 +1267,8 @@ def engineer_message(report):
     if not proven:
         if flagged:
             return 'The findings table flags discrepancies requiring manual review.\nNo exact replacement is suggested; confirm physical visibility, source evidence and overlapping judgments in the table. Unverified items remain. This is a partial check.'
+        if 'C07' in report.get('results',{}) and 'C07' not in completed:
+            return 'Lab comparison NOT_VERIFIABLE: no qualified Lab claims were checked. Other completed findings remain partial; review the findings table.'
         return 'No discrepancies detected in checks completed.\nUnverified and manual-review items remain; review the findings table. This is a partial check.'
     return 'Your program contains the following discrepancies:\n'+'\n'.join(proven[:5])+(
         '\nAdditional discrepancies are listed in the findings table.' if len(proven) > 5 else '')+(

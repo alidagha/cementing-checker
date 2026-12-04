@@ -185,3 +185,22 @@ its own Section-VI physical chain and B3 NOTE attribution. Lab belongs to B5;
 remaining placement and special-fluid chemistry belong to B6. Automatic source
 mode does not certify Manual Override or dosage suitability. Authentic paired
 Word evidence, Windows/native Word and whole-R2 acceptance remain unverified.
+
+## B5 Lab intake and completion
+
+Optional actual lot metadata is entered in the existing Lab expander using
+Fluid, exact current Source Code and Actual Lot. Raw/incomplete rows and the
+converted metadata bind draft revisions; metadata edits revoke prior confirmation
+and reports. Conditions, formulation, observations and lots bind the original
+source operation and run receipt. Lab surface hours supply the existing C09
+preparation observation once; conflicting hours are refused, and C09-only entry
+remains usable when no Lab observation is supplied.
+
+Current source-reference admission and qualified comparison completion are
+separate in `lab_admission`. All-unverified C07 results do not add C07 to completed
+adapters, cannot satisfy C09's relevant current-comparison dependency, and do not
+produce a no-discrepancies Lab message. Independently runnable Lab conditions or
+observations can run while other cement inputs remain incomplete, without
+admitting C02. CT Main uses only the common Lab reference/layout; operational CT,
+stages, narratives and remaining NOTE work stay deferred to B6. Source/Word,
+preview/copy/consent and session protections remain unchanged.

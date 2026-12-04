@@ -357,7 +357,7 @@ def lab_reference(operator):
     from c02_engine import reference as cement_reference
     from checker_parser import parse_docx, norm
     from comparison_records import tables
-    allowed = {'job_type', 'active_fluids', 'measurements', 'conditions', 'cement_operator', 'spacer_operator', 'confirmed', 'mud_type'}
+    allowed = {'job_type', 'active_fluids', 'measurements', 'conditions', 'cement_operator', 'spacer_operator', 'confirmed', 'mud_type', 'lots'}
     if not isinstance(operator, dict) or set(operator) - allowed or not {'job_type', 'active_fluids', 'measurements'} <= set(operator):
         raise ValueError('Expected job_type, explicit active_fluids and independent measurements only')
     job = operator['job_type']; active = operator['active_fluids']
@@ -374,7 +374,7 @@ def lab_reference(operator):
     if not isinstance(operator.get('confirmed', False), bool):
         raise ValueError('Reference confirmation must be an explicit boolean')
     conditions = operator.get('conditions', {})
-    if not isinstance(conditions, dict) or set(conditions) - {'bhct', 'bhst', 'bhsp'}:
+    if not isinstance(conditions, dict) or set(conditions) - {'bhct', 'bhst', 'bhsp', 'mud_density'}:
         raise ValueError('Only independent source BHCT/BHST/BHSP conditions are supported')
     if any(type(v) not in (int, float) or not math.isfinite(v) for v in conditions.values()):
         raise ValueError('Lab conditions require finite independent numbers')
@@ -383,6 +383,9 @@ def lab_reference(operator):
         raise ValueError('Source BHCT/BHST validation failed')
     if 'bhsp' in conditions:
         eng.require_nonnegative_number(conditions['bhsp'], 'BHSP')
+    if 'mud_density' in conditions:eng.require_positive_density(conditions['mud_density'])
+    lots=operator.get('lots',{})
+    if type(lots) is not dict or set(lots)-set(active):raise ValueError('Lots require active role identities')
     cement = None
     if 'cement_operator' in operator:
         cop = operator['cement_operator']
@@ -398,15 +401,38 @@ def lab_reference(operator):
     result = {'conditions': conditions, 'temperature_valid': temperature_valid,
         'cement_reference': cement, 'fluids': {}, 'spacer': None,
         'confirmation_scope': 'Independent reference observations only; never Word approval or historical App review'}
+    def valid_lot(value):
+        return isinstance(value,str) and value.strip().casefold() not in ('','-','lab sample','none','n/a','nan')
+    grids={};result['recipe_tables']={}
     for fluid in active:
-        role = ('ordinary_lab' if fluid in db.PLACEMENT_SLURRIES and job != db.CT_JOB else
+        role = ('ordinary_lab' if fluid in db.PLACEMENT_SLURRIES and (job != db.CT_JOB or cement and fluid=='Main') else
                 'spacer_lab' if fluid == 'Spacer' else 'WORD_MAPPING_NOT_VERIFIABLE')
         item = {'role': role, 'rheology': {}, 'lab': dict(conditions, rheology={}), 'payload_admitted': False,
             'admission_reason': 'No complete independently confirmed recipe/measurement reference'}
         result['fluids'][fluid] = item
-        if fluid not in observations:
-            continue
-        qc = deepcopy(observations[fluid])
+        if cement and fluid in cement['slurries'] and role=='ordinary_lab':
+            base=cement['slurries'][fluid];inputs=operator['cement_operator']['slurries'][fluid]
+            frame=pd.DataFrame(inputs['additives'],columns=[*phase5.REQUIRED_ADDITIVE_COLUMNS,'Density'])
+            grid=phase7.build_lab_df_from_phase5(frame,base_cement=inputs['base_cement'],
+                slurry_weight_pcf=inputs['density_pcf'],slurry_volume_bbl=inputs['client_volume_bbl'],
+                cmt_sg=inputs['cement_sg'],recalculate_mass=True)
+            before=report.separate_lab_tables(grid,frame)
+            if [*before[0],*before[1]]!=base['lab']:raise ValueError('C02 Lab recipe invariance failed')
+            role_lots=lots.get(fluid,{})
+            if type(role_lots) is not dict:raise ValueError('Unique source Code to actual lot text required')
+            for code,lot in role_lots.items():
+                matches=[row for row in base['lab'] if row['Code']==code and row['Name']]
+                if len(matches)!=1 or not valid_lot(lot):raise ValueError('Unknown/nonunique material or placeholder lot')
+                indices=grid.index[grid['Material']==matches[0]['Name']]
+                if len(indices)!=1:raise ValueError('Nonunique original Lab material')
+                grid.loc[indices[0],'Lot No']=lot
+            conventional,additives=report.separate_lab_tables(grid,frame)
+            result['recipe_tables'][fluid]={'Conventional':conventional,'Additives':additives}
+            grids[fluid]=grid
+            for key,calc_key in (('base_fluid','base_fluid_gal_sk'),('mix_water','mix_water_gal_sk'),('mix_fluid','mix_fluid_gal_sk')):
+                item['lab'][key]=base['calc'][calc_key]
+            item['lab']['solution_density']=db.SOLUTION_DENSITY_PCF
+        qc=deepcopy(observations.get(fluid,{}))
         if not isinstance(qc, dict) or set(qc) - qc_fields:
             raise ValueError('Unsupported QC input/cached result; only independent observations accepted')
         numeric_observations = {'free_water', 'free_water_45', 'surface_hardened_hours', 'api_fl', 'thickening_cell'}
@@ -440,10 +466,9 @@ def lab_reference(operator):
                     and cement and fluid in cement['slurries']):
                 reference = cement['slurries'][fluid]; inputs = operator['cement_operator']['slurries'][fluid]
                 frame = pd.DataFrame(inputs['additives'], columns=[*phase5.REQUIRED_ADDITIVE_COLUMNS, 'Density'])
-                grid = phase7.build_lab_df_from_phase5(frame, base_cement=inputs['base_cement'],
-                    slurry_weight_pcf=inputs['density_pcf'], slurry_volume_bbl=inputs['client_volume_bbl'],
-                    cmt_sg=inputs['cement_sg'], recalculate_mass=True)
-                params = {'auto_calc': True, 'base_cement': inputs['base_cement'], 'cmt_sg': inputs['cement_sg'], 'cmt_sg_source': 'manual'}
+                grid=grids[fluid]
+                params = {'auto_calc': True, 'base_cement': inputs['base_cement'], 'cmt_sg': inputs['cement_sg'], 'cmt_sg_source': 'manual',
+                    **{k:reference['calc'][k] for k in ('base_fluid_gal_sk','mix_water_gal_sk','mix_fluid_gal_sk')}}
                 state = {'job_type': job, 'fluids_config': {'active': [fluid]},
                     'fluid_data': {fluid: {'density': reference['density'], 'effective_density': eng.require_positive_density(reference['density'])}},
                     'cement_params': {fluid: params}, 'cement_additives_dfs': {fluid: frame},
@@ -467,6 +492,7 @@ def lab_reference(operator):
             item['lab'][prefix + '_pressure'] = conditions.get('bhsp', '-') if selected else '-'
         # Run the original Word presentation over a template-only copy.
         item['display'] = report._word_quantity_context({'slurries': [{'name': fluid, 'lab': item['lab']}]})['slurries'][0]['lab']
+    if set(lots)-set(result['recipe_tables'])-({'Spacer'} if 'spacer_operator' in operator else set()):raise ValueError('No source-applicable recipe for supplied lots')
     if 'spacer_operator' in operator:
         sop = operator['spacer_operator']
         if 'Spacer' not in active or sop.get('job_type') != job or set(sop.get('fluids', {})) - set(active):
@@ -483,6 +509,14 @@ def lab_reference(operator):
         state = {'job_type': job, 'fluids_config': {'active': list(sop['fluids']), 'params': sop['fluids']},
             'standalone_spacer_config': sop['standalone_spacer']}
         grid = state_source.spacer_lab_grid(state)
+        role_lots=lots.get('Spacer',{})
+        if type(role_lots) is not dict:raise ValueError('Unique Spacer source Code to lot required')
+        for code,lot in role_lots.items():
+            indices=grid.index[grid['Material']==code]
+            if len(indices)!=1 or not valid_lot(lot):raise ValueError('Unknown/nonunique Spacer material or placeholder lot')
+            grid.loc[indices[0],'Lot No']=lot
+        state['lab_grid_dfs']={'Spacer':grid}
+
         if operator.get('confirmed') is True and temperature_valid and 'rheology' in observations.get('Spacer', {}):
             qc = deepcopy(observations['Spacer'])
             state.update(well_data=conditions,lab_qc_params={'Spacer':qc})
@@ -549,19 +583,10 @@ def render_lab_fixture(reference, destination):
             row.update(density_pcf=base['density'], volume_bbl=cement['operator_inputs']['slurries'][fluid]['client_volume_bbl'],
                 yield_cuft_sk=calc['yield_ft3_per_sk'], solution=calc['field_solution_bbl'],
                 blends=base['blend'], additives=base['additives'])
-            # Original separate_lab_tables and build_master_context projection; no new recipe.
-            import pandas as pd
-            import phase_5_cement as phase5
-            import phase_7_lab as phase7
-            op = cement['operator_inputs']['slurries'][fluid]
-            frame = pd.DataFrame(op['additives'], columns=[*phase5.REQUIRED_ADDITIVE_COLUMNS, 'Density'])
-            grid = phase7.build_lab_df_from_phase5(frame, base_cement=op['base_cement'], slurry_weight_pcf=op['density_pcf'],
-                slurry_volume_bbl=op['client_volume_bbl'], cmt_sg=op['cement_sg'], recalculate_mass=True)
-            conventional, additives = report.separate_lab_tables(grid, frame)
-            row['lab_conventional'] = [dict(r, Name=r['Material Type']) for r in conventional]
-            row['lab_additives'] = [dict(r, Name=r['Material Type']) for r in additives]
+            row['lab_conventional']=[dict(r,Name=r['Material Type']) for r in reference['recipe_tables'][fluid]['Conventional']]
+            row['lab_additives']=[dict(r,Name=r['Material Type']) for r in reference['recipe_tables'][fluid]['Additives']]
         slurries.append(row)
-    context = {'slurries': slurries, 'well_data': {}, 'hardware': [], 'fluids_train': [],
+    context = {'slurries': slurries, 'well_data': reference['conditions'], 'hardware': [], 'fluids_train': [],
         'has_preflush': False, 'has_spacer': reference['spacer'] is not None, 'has_scavenger': False,
         'executive_summary': 'SYNTHETIC C07 source-rendered control. Observations independently specified; NOT measured production evidence.',
         'procedure_steps': []}

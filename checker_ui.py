@@ -147,9 +147,9 @@ def main():
             st.caption('Vertical only; Survey excluded. Source validates applicable excess/host/geometry. Capacity and placement are INFORMATIONAL; Client Requested Volume is never replaced by capacity.')
     with st.expander('Independent laboratory observations (partial C07)'):
         lab_on = st.checkbox('Check partial laboratory evidence')
-        conditions = {}; measurements = {}; measured_fluid = None; measured_fluids = []; lab_confirmed = False; lab_groups = {}
+        conditions = {}; measurements = {}; measured_fluid = None; measured_fluids = []; lab_confirmed = False; lab_groups = {}; lab_lots={}; lab_lot_rows=[]
         if lab_on:
-            for key, label in (('bhct', 'BHCT (degF)'), ('bhst', 'BHST (degF)'), ('bhsp', 'BHSP (psi)')):
+            for key, label in (('bhct', 'BHCT (degF)'), ('bhst', 'BHST (degF)'), ('bhsp', 'BHSP (psi)'),('mud_density','Lab independent mud density (pcf; optional)')):
                 value = st.number_input(label, value=None, key=f'lab:{job}:{key}')
                 if value is not None: conditions[key] = value
             lab_roles = [f for f in active if f in catalog['lab']['roles']]
@@ -192,13 +192,22 @@ def main():
                                 compressive[test][field] = st.number_input(fluid+' '+test.upper()+' '+label, value=None, key=prefix+test+':'+field)
                     if any(r['selected'] for r in compressive.values()): qc['compressive'] = compressive
                 measurements[fluid] = qc
+            lab_lot_rows=report.clean_rows(st.data_editor(pd.DataFrame(columns=['Fluid','Source Code','Actual Lot']),
+                num_rows='dynamic',hide_index=True,key=f'lab-lots:{job}').to_dict('records'))
+            for row in lab_lot_rows:
+                if (set(row)!={'Fluid','Source Code','Actual Lot'} or row['Fluid'] not in active
+                        or lab_lots is None or row['Source Code'] in lab_lots.get(row['Fluid'],{})):
+                    lab_lots=None;break
+                lab_lots.setdefault(row['Fluid'],{})[row['Source Code']]=row['Actual Lot']
+            if lab_lots is None:st.warning('Lab lot entries require an active fluid, unique exact source Code and actual independent lot text.')
             lab_confirmed = st.checkbox('I confirm these independent Lab reference inputs (not Word approval)',
                 key='lab-confirmed:'+report.digest({'job':job,'mud':mud,'active':active,'conditions':conditions,
-                    'measurements':measurements,'cement':cop,'fluids':fop}))
-            st.caption('Observations are independent; PV/YP and admitted API/strength use original source functions. Automatic 600-mL recipe masses are not measurements. CT/stage and unsupported Word roles remain NOT_VERIFIABLE; this is not historical review or program approval.')
+                    'measurements':measurements,'cement':cop,'fluids':fop,'lots':lab_lots,'lot_rows':lab_lot_rows}))
+            st.caption('Observations are independent; PV/YP and admitted API/strength use original source functions. Automatic 600-mL recipe masses are not measurements. Shared Main Lab applies to CT only with its current independent formulation and proved Lab layout; stages and unsupported Word roles remain NOT_VERIFIABLE. Optional lots use exact source Code; placeholders are not actual lots.')
     lop = None
     if lab_on and job and active and (conditions or measurements or cop):
         lop = {'job_type': job, 'mud_type': mud, 'active_fluids': active, 'conditions': conditions, 'measurements': measurements, 'confirmed': lab_confirmed}
+        if lab_lots or lab_lots is None:lop['lots']=lab_lots
         if cop: lop['cement_operator'] = cop
         if fop is not None and spacer_config is not None: lop['spacer_operator'] = fop
     with st.expander('Independently approved Executive Summary text (C08)'):
@@ -254,8 +263,10 @@ def main():
                         qualifiers[number]=st.number_input('Narrative '+role+' independent '+label,value=None,key=key+number)
                         qualifiers[host]=st.selectbox('Narrative '+role+' '+label+' source host',list(scopes['host']),index=None,format_func=lambda token:scopes['host'][token]['label'],key=key+host)
                 if qualifiers:procedure['roles'][role]['qualifiers']=qualifiers
-                if procedure['selected']:procedure['roles'][role].update({
-                    'surface_hardened_hours': st.number_input('C09 '+role+' observed surface-hardened hours', value=None, key=key+'hours')})
+                if procedure['selected']:
+                    hours=measurements.get(role,{}).get('surface_hardened_hours')
+                    if hours is None:hours=st.number_input('C09 '+role+' observed surface-hardened hours',value=None,key=key+'hours')
+                    procedure['roles'][role]['surface_hardened_hours']=hours
             st.caption('Independent source job, fluid, Hardware and placement context. CT readiness remains unavailable. Summary-only needs no C09 preparation measurements; narrative findings are read-only.')
         inputs['procedure'], procedure_status = report.procedure_input(inputs, procedure, catalog,choices=choices)
         if procedure['selected']: st.text('C09: '+procedure_status)
@@ -268,6 +279,7 @@ def main():
         'well_context':well_context,
         'measurements': measurements, 'measured_fluid': measured_fluid, 'neat_confirmations':neat_confirmations,
         'measured_fluids': measured_fluids, 'lab_confirmed': lab_confirmed, 'lab_groups': lab_groups,
+        'lab_lots':lab_lots,'lab_lot_rows':lab_lot_rows,
         'summary_text': text, 'approval': approval, 'confirmed': confirmed, 'procedure': procedure,
         'standalone_spacer': spacer_context, 'preflush_config':preflush_context,'preparation':preparation}
     raw = upload.getvalue() if upload else b''
@@ -280,7 +292,8 @@ def main():
     with st.expander('Review committed independent inputs'):
         with st.container(key='g07-input-review'):
             st.code(json.dumps({'revision':revision,'inputs':inputs,'draft':draft},sort_keys=True,indent=2),language='json')
-    independent_runnable=fop is not None or hop is not None or sop is not None and not procedure['automatic_summary']
+    independent_runnable=(fop is not None or hop is not None or sop is not None and not procedure['automatic_summary']
+        or lop is not None and (bool(conditions) or any(bool(qc) for qc in measurements.values())))
     if st.button('Run Check', disabled=not(upload and job and mud and active) or summary_conflict or admission['status'] in ('INPUT_INCOMPLETE','INPUT_REJECTED') and not independent_runnable, type='primary'):
         session.result = None; st.session_state.pop('engineer_message', None)
         try:

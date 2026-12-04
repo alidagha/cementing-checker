@@ -157,3 +157,15 @@ Manual Override reference mode, CT stages/NOTES/readiness, remaining placement,
 Lab completeness and noncement chemistry remain outside this increment. Synthetic
 controls do not establish authentic paired evidence, native Windows/Word or
 release acceptance. W2 HOLD; `PARTIAL_FINDINGS_ONLY`.
+
+B5 extends the existing C07 Lab path with complete source cup recipe fields,
+Conventional/Additives membership and separate totals, optional actual lots keyed
+by active fluid and unique exact source Code, and printed Test Basic Data
+formulation metrics. Missing lot references remain unverified without blocking
+other checks. The original source owns cup arithmetic, mass tolerances, condition
+rounding, measured-data validation and derived results. CT Main uses the shared
+Lab cup/layout with a current independent formulation; CT stages, operational
+readiness and narratives remain B6 work. Lab surface hours are entered once and
+reused by C09, with conflicts refused. All-unverified C07 results do not complete
+Lab checking. Source-generated controls are synthetic; authentic paired evidence,
+native Windows/Word and full R2 acceptance remain unverified. W2 HOLD.
