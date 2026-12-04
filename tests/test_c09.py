@@ -25,6 +25,102 @@ def operator():
         'well_geometry':{'version':1,'type':'Vertical','td_m':1000}}
 
 
+def b6_CT_operator(volume=10,count=None):
+    from test_c07 import operator as lab_operator
+    from engineering_source import request as engineering_request
+    job='CMT PLUG WITH CT';op=operator();p=op['program'];p['job_type']=job;p['mud_type']='WBM'
+    p['hardware']=[{'Description':'CT','MD (m)':500,'Size (in)':0,'ID (in)':0},
+        {'Description':'Casing','MD (m)':'0-1000','Size (in)':'7','ID (in)':6}]
+    p['fluids']={'Main':{'volume':volume,'density':104,'pump_rate':2},'Displacement Fluid':{'volume':20,'density':80,'pump_rate':2}}
+    p['cement_operator'].update(job_type=job,active_fluids=['Main','Displacement Fluid'])
+    p['cement_operator']['slurries']['Main'].update(client_volume_bbl=volume,additives=[])
+    p['tops']={'Main':{'top_job_type':job,'top_mode':'Depth (m MD)','top_depth':400}}
+    p['executive_summary_config'].update(job_type=job)
+    choices=engineering_request('well',{'job_type':job,'hardware':p['hardware']})['reference']['source_hardware_token_scopes']['target']
+    assert len(choices)==1
+    p['placement_config']={'job_type':job,'target_row':next(iter(choices)),'chart_excess_mode':'ignore'}
+    op['preparation']['Main']={'tank_name':'Cement Unit Tanks','dead_volume_bbl':1,'surface_hardened_hours':8}
+    lab=lab_operator();lab.update(job_type=job,mud_type='WBM',active_fluids=['Main','Displacement Fluid'],cement_operator=deepcopy(p['cement_operator']))
+    lab['conditions']={'bhct':100,'bhst':140,'bhsp':1000,'mud_density':80}
+    op['ct_context']={'lab':lab,'geothermal_config':{'version':1,'source':'BHST','surface_temp':80,'value':140}}
+    if count is not None:op['ct_context']['ct_stage_config']={'job_type':job,'main_volume':str(volume),'count':count}
+    return op
+
+
+@pytest.mark.parametrize('volume,count,wording',[(10,1,'one stage'),(20,2,'a minimum of two stages'),(24.1,3,'three stages')])
+def test_b6_CT_real_review_gate_original_report_and_physical_branches(volume,count,wording):
+    op=b6_CT_operator(volume,None if count==1 else count)
+    if count==2:
+        p=op['program'];p['fluids']['Pre Flush']={'volume':10,'density':70,'pump_rate':2}
+        p['preflush_config']={'type':'Combined (Water + NaCl + Wash)','nacl_multiplier':126,'wash_multiplier':3}
+        p['cement_operator']['active_fluids']=['Pre Flush','Main','Displacement Fluid']
+        op['ct_context']['lab']['active_fluids']=deepcopy(p['cement_operator']['active_fluids'])
+        op['ct_context']['lab']['cement_operator']=deepcopy(p['cement_operator'])
+    path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b6-CT-'))/'source.docx';original=deepcopy(op)
+    source=request(op,'render_procedure',str(path));ref=source['reference'];admission=ref['ct_admission']
+    assert admission['state']=='ORIGINAL_SOURCE_GATE_ADMITTED' and admission['review_signature'] and admission['source_signature']
+    assert admission['stage_projection']['count']==count and admission['setting_depth_m']==500
+    assert {'phase_7_lab.py:render','project_state.py:require_ct_report_implementation','project_state.py:prepare_calculations','phase_10_procedure.py:build_master_context'}<=set(ref['source_calls'])
+    assert wording in ref['summary_text'] and 'Important:' in ref['summary_text']
+    assert 'planned; confirm final volume at rig site' in ref['official_generated_text']
+    assert len(admission['stage_projection']['cement_bbl'])==count
+    from decimal import Decimal
+    stages=admission['stage_projection']
+    cement=[Decimal(v) for v in stages['cement_bbl']];water=[Decimal(v) for v in stages['water_bbl']]
+    assert cement=={1:[Decimal('10')],2:[Decimal('10'),Decimal('10')],3:[Decimal('8'),Decimal('8'),Decimal('8.1')]}[count]
+    assert sum(cement)==Decimal(str(volume))==Decimal(stages['source_main_bbl'])
+    assert sum(water)==Decimal(stages['display_water_bbl']) and all(v>0 and v*10==(v*10).to_integral_value() for v in water)
+    result=compare_document(path,op,_current_reference=source)
+    assert result['status']=='PARTIAL_FINDINGS_ONLY' and any(f['field']=='procedure' and f['result']=='MATCH' for f in result['findings'])
+    assert all(f['result']=='MATCH' for f in result['findings'] if f['field'].startswith('placement.'))
+    assert all(f['result']=='MATCH' for f in result['findings'] if f['field']=='ordered_notes')
+    assert any(f['field']=='procedure.ct_main_stages' and f['result']=='MATCH' and f['atom_proof'] for f in result['findings'])
+    from c08_summary import compare_document as compare_summary
+    summary=compare_summary(path,op,_current_reference=source)
+    assert any(f.get('source_expression')=='important' and f['result']=='MATCH' for f in summary['findings']),summary['findings']
+    raw=path.read_bytes();doc=Document(path)
+    paragraph=next(p for p in doc.paragraphs if p.text.startswith('Enclosed are'))
+    paragraph.text=paragraph.text.replace(wording,'wrong independent stage count')
+    setting=next(p for p in doc.paragraphs if 'RIH Coiled Tubing to 500.0' in p.text);setting.text=setting.text.replace('500.0','501.0')
+    pump=next(p for p in doc.paragraphs if 'Mix and pump' in p.text and 'Main cement slurry' in p.text)
+    prefix,clause=pump.text.rsplit('(',1);pump.text=prefix+'(Wrong independent stage quantities.)'
+    data=next(t for t in doc.tables if t.rows[0].cells[0].text=='Main Cement Slurry Data')
+    bottom=next(r for r in data.rows if len(r.cells)==4 and r.cells[0].text=='Bottom');bottom.cells[1].text='501.0 m MD'
+    note=next(p for p in doc.paragraphs if 'Mix above Additives in' in p.text);note.text=note.text.replace('8.0','99.0') if count==1 else note.text.replace('bbl. fresh water','999 bbl. fresh water',1)
+    altered=path.with_name('altered.docx');doc.save(altered)
+    assert any(f.get('source_expression')=='important' and f['result']=='DISCREPANCY' for f in compare_summary(altered,op,_current_reference=source)['findings'])
+    changed=compare_document(altered,op,_current_reference=source)
+    for field in ('ordered_notes','procedure.ct_main_stages','placement.bottom'):
+        assert any(f['field']==field and f['result']=='DISCREPANCY' for f in changed['findings']),field
+    if count==2:
+        from engineering_source import request as engineering_request
+        from c05_fluids import compare_document as compare_fluids
+        fluid_op={k:op['program'][k] for k in ('job_type','mud_type','fluids','preflush_config')}
+        projected=engineering_request('fluids',fluid_op)['reference']['preflush']
+        assert projected==ref['section_vi_reference']['preflush']
+        compared=compare_fluids(path,fluid_op)
+        assert all(f['result']=='MATCH' for f in compared['findings'] if f['field'].startswith('preflush.'))
+    assert path.read_bytes()==raw and op==original
+
+
+def test_b6_CT_rejects_missing_stale_and_forged_prerequisites():
+    base=b6_CT_operator(20,2);original=deepcopy(base)
+    for mode in ('confirmation','measurement','well','surface-temperature','setting','stale-stage','invalid-stage','fake-review','fake-prepared','wrong-role'):
+        op=deepcopy(base)
+        if mode=='confirmation':op['ct_context']['lab']['confirmed']=False
+        elif mode=='measurement':op['ct_context']['lab']['measurements']['Main'].pop('free_water_45')
+        elif mode=='well':op['ct_context']['geothermal_config']['value']=141
+        elif mode=='surface-temperature':op['ct_context']['geothermal_config'].pop('surface_temp')
+        elif mode=='setting':op['program']['hardware']=[r for r in op['program']['hardware'] if r['Description']!='CT']
+        elif mode=='stale-stage':op['ct_context']['ct_stage_config']['main_volume']='19'
+        elif mode=='invalid-stage':op['ct_context']['ct_stage_config']['count']=1
+        elif mode=='fake-review':op['ct_context']['lab']['measurements']['Main']['reviewed']=True
+        elif mode=='fake-prepared':op['ct_context']['calculations_prepared']=True
+        else:op['program']['cement_operator']['active_fluids']=['Tail']
+        with pytest.raises(ValueError):request(op)
+    assert base==original
+
+
 @pytest.fixture(scope='module')
 def case():
     with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='c09-') as folder:
@@ -52,6 +148,39 @@ def test_actual_source_state_signature_and_independent_wording_oracles(case):
     assert all(f['result']=='MATCH' for f in result['findings'] if f['field']=='ordered_notes')
     assert any(f['slurry']=='Main' and 'Mix above' in str(f['source_wording']) for f in result['findings'])
     assert result['records']==parse_docx(p)['records'] and result['unverified_record_orders']
+
+
+@pytest.mark.parametrize('job,bottom',[('CSG 7"','950.0 m MD'),('CMT PLUG','1000.0 m MD')])
+def test_b6_original_placement_overrides_named_notes_and_local_visibility(job,bottom,monkeypatch):
+    op=operator();op['program']=program(job);op['program']['tops']['Main']['report_bottom_depth']=950
+    path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b6-placement-'))/'source.docx';source=request(op,'render_procedure',str(path));raw=path.read_bytes()
+    assert source['reference']['printed_placement']['Main']['bottom']==bottom
+    monkeypatch.setattr('c09_procedure.request',lambda *a,**k:source)
+    result=compare_document(path,op)
+    assert all(f['result']=='MATCH' for f in result['findings'] if f['field'].startswith('placement.'))
+    scalars=[f for f in result['findings'] if f['field'] in ('ordered_notes.max_pumping_time','ordered_notes.surface_hardened_hours','ordered_notes.preparation_water','ordered_notes.mixing_tank')]
+    assert {f['field'] for f in scalars}=={'ordered_notes.max_pumping_time','ordered_notes.surface_hardened_hours','ordered_notes.preparation_water','ordered_notes.mixing_tank'}
+    assert all(f['result']=='MATCH' and f['atom_proof'] and f['correction_eligible'] is False for f in scalars)
+    assert next(f for f in scalars if f['field']=='ordered_notes.max_pumping_time')['source_rounded_expected']=='31'
+    for mode in ('values','hidden-note'):
+        doc=Document(path)
+        note=next(p for p in doc.paragraphs if 'Max Pumping Time' in p.text)
+        if mode=='values':
+            note.text=note.text.replace('31 min','99 min')
+            hours=next(p for p in doc.paragraphs if 'Exhibited Hardening' in p.text);hours.text=hours.text.replace('8 Hours','80 Hours')
+            data=next(t for t in doc.tables if t.rows[0].cells[0].text=='Main Cement Slurry Data')
+            row=next(r for r in data.rows if len(r.cells)==4 and r.cells[0].text=='Bottom');row.cells[1].text='999.0 m TVD'
+        else:
+            from docx.oxml import OxmlElement
+            note.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+        altered=path.with_name(mode+'.docx');doc.save(altered);changed=compare_document(altered,op)
+        if mode=='values':
+            for name in ('placement.bottom','ordered_notes.max_pumping_time','ordered_notes.surface_hardened_hours'):
+                assert any(f['field']==name and f['result']=='DISCREPANCY' for f in changed['findings']),name
+        else:
+            assert any(f['field']=='ordered_notes' and f['result']=='NOT_VERIFIABLE' and 'Max Pumping Time' in str(f.get('raw_reported_text')) for f in changed['findings'])
+            assert any(f['field']=='ordered_notes' and f['result']=='MATCH' and 'Exhibited Hardening' in str(f.get('raw_reported_text')) for f in changed['findings'])
+    assert path.read_bytes()==raw
 
 
 @pytest.mark.parametrize('mutation',['wording','numbering','reorder','omit','duplicate','tank','water','mix-time','cross-fluid','cross-section','unknown-heading'])
@@ -198,7 +327,14 @@ def test_automatic_word_numbering_fails_closed(case,monkeypatch,location,mechani
     else:para.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
     target=p.parent/(mechanism+'-'+location+'.docx');d.save(target)
     r=compare_summary(target,op['program']) if location=='summary' else compare_document(target,op)
-    assert all(f['result']=='NOT_VERIFIABLE' for f in r['findings'])
+    if location=='summary':
+        assert all(f['result']=='NOT_VERIFIABLE' for f in r['findings'] if f['field'].startswith('executive_summary'))
+    elif location=='procedure':
+        assert all(f['result']=='NOT_VERIFIABLE' for f in r['findings'] if f['field'].startswith('procedure'))
+        assert any(f['field']=='ordered_notes' and f['result']=='MATCH' for f in r['findings'])
+    else:
+        assert all(f['result']=='NOT_VERIFIABLE' for f in r['findings'] if f['field']=='ordered_notes' and 'Mix above Additives in' in str(f.get('raw_reported_text')))
+        assert any(f['field']=='ordered_notes' and f['result']=='MATCH' and 'Exhibited Hardening' in str(f.get('raw_reported_text')) for f in r['findings'])
 
 
 def test_r2f_source_placeholders_never_complete_an_ordered_sequence(case,monkeypatch):
@@ -247,9 +383,12 @@ def test_r2f_physical_visibility_failure_is_distinct_from_source_admission(case,
     p,op,source=case;monkeypatch.setattr('c09_procedure.request',lambda *a:source);d=Document(p)
     para=next(x for x in d.paragraphs if x.text.startswith('1. '));para.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
     target=p.parent/'r2f-hidden.docx';d.save(target);r=compare_document(target,op)
-    assert r['status']=='NOT_VERIFIABLE' and r['availability']['source_reference_admitted']
-    assert all(s['state']=='PHYSICAL_ASSOCIATION_UNPROVEN' and not s['sequence_complete'] for s in r['availability']['stages'])
-    assert r['records']==parse_docx(target)['records'] and len(r['unverified_record_orders'])==len(r['records'])
+    assert r['status']=='PARTIAL_FINDINGS_ONLY' and r['availability']['source_reference_admitted']
+    assert all(f['result']=='NOT_VERIFIABLE' for f in r['findings'] if f['field'].startswith('procedure'))
+    stages={s['stage']:s for s in r['availability']['stages']}
+    assert stages['procedure']['state']=='PHYSICAL_ASSOCIATION_UNPROVEN' and not stages['procedure']['sequence_complete']
+    assert stages['ordered_notes']['state']=='SOURCE_PROVEN' and stages['ordered_notes']['sequence_complete']
+    assert r['records']==parse_docx(target)['records'] and r['unverified_record_orders']
 
 
 def test_r2f_manual_text_cannot_bypass_special_source_or_forge_approval(case):
@@ -442,7 +581,7 @@ def test_r2g2_crossed_source_receipts_and_formatting_have_no_atom(case,monkeypat
 
 def test_r2g2_global_literal_does_not_promote_embedded_numbers_or_slurry_fields(case,monkeypatch):
     p,op,source=case;monkeypatch.setattr('c09_procedure.request',lambda *a:source)
-    result=compare_document(p,op);atoms=[f for f in result['findings'] if f.get('atom_proof')]
+    result=compare_document(p,op);atoms=[f for f in result['findings'] if f.get('atom_proof') and f['field']=='ordered_notes.density_conditions.atom']
     assert len(atoms)==1 and atoms[0]['slurry'] is None
     assert atoms[0]['association_scope']=='GLOBAL_DENSITY_DISPLAY_CONVENTION_NOT_A_SLURRY'
     assert atoms[0]['unit'] is atoms[0]['full_precision_expected'] is None

@@ -66,7 +66,7 @@ python -B -m streamlit run c10_delivery.py --server.address 127.0.0.1 --server.h
 
 The single page accepts DOCX only, gathers independent engineering inputs, and runs compatible implemented checks only when their source-valid prerequisites are supplied. It shows English traceable partial findings and an editable, run-bound engineer message with native copy. Missing or unsupported coverage remains explicitly NOT_RUN / NOT_VERIFIABLE. See the [G07 contract](docs/specifications/g07-ui-report.md) for historical implementation evidence; current behavior also includes the separately approved later bindings.
 
-Optional automatic source-backed Executive Summary (C08) and Procedure/NOTES (C09) share one independently entered ordinary casing/LNR/Plug program, including checked Hardware. Automatic Summary defaults off and needs no C09 preparation measurements. Independently approved manual Summary remains separate; conflicting modes are rejected. Current source admission and physical narrative proof are required for completion. Narrative findings remain read-only; CT, Tie Back, Squeeze and incomplete special-fluid native contexts remain unadmitted. These are bounded synthetic component checks, not authentic Golden or whole-R2 acceptance.
+Optional automatic source-backed Executive Summary (C08) and Procedure/NOTES (C09) share one independently entered ordinary casing/LNR/Plug program, including checked Hardware. Automatic Summary defaults off and needs no C09 preparation measurements. Independently approved manual Summary remains separate; conflicting modes are rejected. Current source admission and physical narrative proof are required for completion. Narrative findings remain read-only; current job/context admission follows the B3/B6 developments below. These are bounded synthetic component checks, not authentic Golden or whole-R2 acceptance.
 
 After a current admitted C02/C03 run, the optional [G06-A client-volume preview](docs/specifications/g06a-client-volume.md) accepts one eligible active ordinary slurry and an independently proposed positive volume. It displays a separate source-reference impact: the authoritative client request, baseline findings, engineer message and original Word bytes remain unchanged. C09 Dead Volume is not carried into G06-A.
 
@@ -141,7 +141,7 @@ Cementing App, its installed packages and its port must remain untouched.
 B3 dependent development adds source-bound Tie Back/Squeeze and conditional-fluid
 Summary/Procedure/NOTE context through the existing optional shared intake. The
 pinned J16 Procedure size defect is explicitly withheld; its independent valid
-Summary can still be checked. CT full project review/readiness remains unadmitted.
+Summary can still be checked. CT full project review/readiness was deferred from B3 to B6.
 This Mode B checkpoint is partial component evidence, not R2 completion, Golden
 acceptance or a Windows/Word certificate. W2 remains HOLD.
 
@@ -169,3 +169,18 @@ readiness and narratives remain B6 work. Lab surface hours are entered once and
 reused by C09, with conflicts refused. All-unverified C07 results do not complete
 Lab checking. Source-generated controls are synthetic; authentic paired evidence,
 native Windows/Word and full R2 acceptance remain unverified. W2 HOLD.
+
+
+B6 completes additional read-only Fluid Sequence/Section VI identities, membership,
+source order and Pre Flush chemistry, configured Spacer headers, visible Temperature
+binding, and original report Top/Bottom/Excess fields. Original source semantics
+own report overrides and N/A. Named NOTE findings retain original paragraph/order
+judgments; a hidden/unproved NOTE does not erase unrelated qualified findings.
+CT references require current independent Vertical/temperature/Hardware setting,
+Main/preparation/stage inputs and complete explicitly confirmed B5 observations.
+The real original Phase VII sync/confirmation and unmodified report gate run in a
+fresh isolated session before original Summary/Important/Procedure/NOTES rendering.
+One Main cup remains shared; source admission and physical comparison are separate.
+No rig-site displacement/capacity, historical Manual Override, J16 Procedure fix,
+Hardware completion, authentic Golden, Windows/Word or full R2 certificate is claimed.
+Mode B publishes no PR or Hosted CI; W2 HOLD and PARTIAL_FINDINGS_ONLY remain.

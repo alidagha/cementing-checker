@@ -204,3 +204,8 @@ observations can run while other cement inputs remain incomplete, without
 admitting C02. CT Main uses only the common Lab reference/layout; operational CT,
 stages, narratives and remaining NOTE work stay deferred to B6. Source/Word,
 preview/copy/consent and session protections remain unchanged.
+
+
+## B6 current shared CT intake
+
+CT uses existing C06 Vertical/geothermal and actual setting-depth Hardware choices, B4 preparation, and the exact confirmed current B5 Lab observations. Stage choices and canonical Main-volume identity come from original `ct_stages`; changing Main volume requires new choice inspection/selection. No second well, temperature, measured Lab or surface-hours authority is introduced. C08/C09 can reuse one fresh exact-input CT source projection within a run; source admission, qualified comparison and original operational gate metadata remain distinct in receipts. Missing/unconfirmed context withholds CT narratives while independent comparisons continue. New Section VI, placement and named NOTE findings are read-only; C10/G06 behavior and Mode B publication boundaries are unchanged.

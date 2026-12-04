@@ -57,6 +57,20 @@ def test_well_hardware_and_independent_geometry_oracles(case):
     assert 'well_profile.py:resolve_well_profile' in source['source_calls']
 
 
+def test_b6_temperature_visibility_and_split_cells_preserve_hardware(case,monkeypatch):
+    p,op,source=case;monkeypatch.setattr('c06_well.request',lambda *a,**k:source)
+    original=p.read_bytes()
+    for mode in ('hidden','split','header'):
+        doc=Document(p);table=next(t for t in doc.tables if t.rows[0].cells[0].text=='Temperature')
+        if mode=='hidden':table.rows[2].cells[2].paragraphs[0].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+        elif mode=='split':table.rows[2].cells[2].add_paragraph('180')
+        else:table.rows[1].cells[2].text='BHST (degC)'
+        changed=p.parent/('b6-temperature-'+mode+'.docx');doc.save(changed);result=compare_document(changed,op)
+        assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings'] if f['field'].startswith('well.'))
+        assert any(f['result']=='MATCH' for f in result['findings'] if f['field'].startswith('hardware.'))
+    assert p.read_bytes()==original
+
+
 def test_source_matrix_has_all_fifteen_jobs_without_golden_claim(case):
     _,_,source=case;matrix=source['reference']['job_support_matrix']
     assert len(matrix)==16
@@ -301,7 +315,8 @@ def test_scalar_column_grid_must_be_proven():
         p2=Path(folder)/'changed-grid.docx';d.save(p2)
         result=compare_document(p2,operator())
         assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings']
-                   if f.get('fluid')=='Spacer')
+                   if f.get('fluid')=='Spacer' and f['field'].startswith('fluid.'))
+        assert all(f['result']=='MATCH' for f in result['findings'] if f['field'] in ('spacer.volume','spacer.density'))
 
 
 def test_r2e_hardware_above_unit_grid_cannot_be_bound(case, monkeypatch):

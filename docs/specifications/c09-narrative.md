@@ -132,12 +132,21 @@ receipts, plus owning-session purpose-scoped Hardware receipt. Source-only and
 NOT_VERIFIABLE-only results do not complete a narrative adapter. No C10/G06 rights
 or original Word bytes change.
 
-CT is not admitted. Actual original `require_ct_report_implementation` invokes
-`prepare_calculations` and refuses the unreviewed synthetic 1/2/3-stage projects.
-Its Phase-VII gate requires current project Lab rows, source ownership and review
-signature. Original confirmation is owned by the inline `phase_7_lab.render`
-button handler; the detached C07 adapter's partial confirmation is not transferred
-into a CT project. No review/cache/signature flag is injected. A legitimate full
-current-project review transition and all source readiness prerequisites remain
-unproved; a source API change, if necessary, needs separate App authority. Stage
-unit controls and refusal evidence are not CT Summary/Procedure/Word acceptance.
+B3's unreviewed CT stage-only projects remain refused. B6 admits a CT reference
+only after the fresh canonical independent state, current material schema and
+well/formulation/conditions/lots are established, the real Phase VII grid is synced
+and verified, and its enabled confirmation runs under the current explicit user
+confirmation. Source-generated signatures are checked; none is injected. The
+unmodified original report gate/producer supplies stage allocation, original
+Important/Procedure/ordered NOTES and placement. Implicit one and explicit two or
+three stages retain original source limits, decimal identity and residuals.
+Source-only rig-site statements do not prove actual displacement/capacity.
+
+Named maximum-time, preparation-water/tank and independently observed surface-hours
+findings retain exact source expression/template/span proof and original paragraph
+and sequence judgments. Malformed NOTE/Procedure visibility withholds affected
+claims while retaining unrelated qualified NOTES/placement. All new findings are
+read-only. Current CT source/qualified-comparison metadata is separate from authentic
+Golden or whole-R2 acceptance. J16's defective Procedure and affected sequence stay
+withheld; its independently valid Summary/NOTES remain available. No correction,
+Hardware completion, source repin or Windows/Word certificate is introduced.

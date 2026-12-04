@@ -21,7 +21,8 @@ def render_reference(reference, destination):
     if destination.suffix!='.docx' or not destination.is_relative_to(ROOT/'tmp') or destination.resolve()!=destination or destination.exists():
         raise ValueError('New synthetic reference must remain in runtime/tmp')
     template=DocxTemplate(str(SNAPSHOT/'master_template.docx'))
-    template.render(report._escape_xml_special_chars(report._word_quantity_context(reference.pop('context'))))
+    context=reference.pop('context')
+    template.render(report._word_quantity_context(context) if reference.get('context_is_escaped') else report._escape_xml_special_chars(report._word_quantity_context(context)))
     template.save(str(destination))
     parsed=parse_docx(destination)
     if parsed['status']=='REJECTED':raise ValueError('Source-rendered structural reference rejected')
@@ -58,7 +59,7 @@ def attributed_notes(parsed, active, document=None, special_roles=()):
     proved={}
     for name in active:
         candidates=groups.get(name,[])
-        if len(candidates)==1 and candidates[0]['complete'] and len(candidates[0]['notes'])==1 and not unassigned:
+        if len(candidates)==1 and candidates[0]['complete'] and len(candidates[0]['notes'])==1:
             record=candidates[0]['notes'][0]
             proved[record['source_order']]=name
     # Special Section-VI groups are printed by separate original template slots.
@@ -81,8 +82,10 @@ def attributed_notes(parsed, active, document=None, special_roles=()):
             if len(chain)!=len(anchors) or chain!=sorted(set(chain)):continue
             body=document.element.body
             from docx.oxml.ns import qn
-            for index in chain:
-                for paragraph in body[index].iter(qn('w:p')):literal_paragraph(paragraph,document)
+            try:
+                for index in chain:
+                    for paragraph in body[index].iter(qn('w:p')):literal_paragraph(paragraph,document)
+            except ValueError:continue
             if any(text_of(body[i]).strip() for left,right in zip(chain,chain[1:]) for i in range(left+1,right)):continue
             next_index=chain[-1]+1
             while next_index<len(body) and not text_of(body[next_index]).strip():next_index+=1
@@ -94,11 +97,15 @@ def attributed_notes(parsed, active, document=None, special_roles=()):
     result=[]
     for r in parsed['records']:
         if r['note'] is None:continue
+        visible=True
         if document is not None:
             loc=r['locator']
-            if loc.get('table') is not None:raise ValueError('NOTE in a table has no proved paragraph projection')
-            literal_paragraph(document.element.body[loc['body_block']],document)
+            try:
+                if loc.get('table') is not None:raise ValueError('NOTE in a table has no proved paragraph projection')
+                literal_paragraph(document.element.body[loc['body_block']],document)
+            except ValueError:visible=False
         copy=dict(r)
+        copy['physical_binding_proved']=visible
         if 'Mix above Additives in' in r['raw_text'] and r['section'] in ('cement','preflush'):
             copy['narrative_slurry_identity']=proved.get(r['source_order'])
             copy['narrative_identity_proved']=r['source_order'] in proved
@@ -114,8 +121,8 @@ def sequence_findings(actual, expected, field, reference):
     kind=reference['kind'] if field=='procedure' else 'LOCKED_SOURCE_FROM_INDEPENDENT_INPUTS'
     compatible=bool(expected) and len(actual)==len(expected) and all(a['section']==e['section'] and
         a['association']==e['association'] and a['association_state']==e['association_state'] and
-        a.get('narrative_slurry_identity')==e.get('narrative_slurry_identity') and
-        a.get('narrative_identity_proved',True) and e.get('narrative_identity_proved',True) and
+        (a.get('narrative_slurry_identity')==e.get('narrative_slurry_identity') or field=='ordered_notes' and not a.get('narrative_identity_proved',True)) and
+        (field=='ordered_notes' or a.get('narrative_identity_proved',True) and e.get('narrative_identity_proved',True)) and
         (a['locator'].get('table') is None)==(e['locator'].get('table') is None)
         for a,e in zip(actual,expected))
     for i in range(max(len(actual),len(expected),1)):
@@ -131,7 +138,9 @@ def sequence_findings(actual, expected, field, reference):
             'association_proof':'Complete physical paragraph sequence, semantic section and explicit slurry group, compared to independent pinned-template source projection',
             'reason':'Missing/repeated/cross-section or ambiguous sequence; no positional recovery'}
         if compatible and a is not None and e is not None:
-            if a['association_state']=='AMBIGUOUS':
+            if not a.get('physical_binding_proved',True) or not a.get('narrative_identity_proved',True):
+                finding['reason']='This individual NOTE has unproved physical visibility or role; other proved records remain available'
+            elif a['association_state']=='AMBIGUOUS':
                 finding['reason']='Ambiguous source/document slurry identity'
             elif a['value_state'] in ('MISSING','DASH','NA_PRINTED'):
                 finding['reason']='Printed absence is not a source narrative'
@@ -165,7 +174,7 @@ def stage_availability(operator, source, findings):
     if not source:
         reason='Current C09 independent source reference/projection was not admitted; no stage or role is credited.'
         if program.get('job_type')=='CMT PLUG WITH CT':
-            reason='Original CT stages/report paths exist, but the current Checker narrative input schema does not admit a complete CT project.'
+            reason='Current independent CT context, genuine Phase VII review or original operational report gate was not admitted; separable checks remain available.'
         elif any(n in roles for n in ('Spacer','Scavenger','Pre Flush','Diesel')):
             reason='Current C09 has no complete independently admitted NOTE context for the selected special fluid; no whole-reference fallback.'
     stages=[];role_stages=[]
@@ -272,12 +281,80 @@ def density_condition_atom(parsed, source, findings, document, operator):
     return atom
 
 
-def compare_document(path, operator):
+def note_scalar_findings(source,findings,document):
+    """Named source NOTE expressions only; never infer rig-site observations."""
+    from comparison_records import finding
+    from docx import Document
+    from checker_parser import text_of
+    source_path=SNAPSHOT/'phase_10_procedure.py';raw=source_path.read_bytes();tree=ast.parse(raw)
+    producer=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='build_ordered_notes')
+    template=Document(SNAPSHOT/'master_template.docx');result=[]
+    patterns=[('max_pumping_time',r'NOTE \d+: Max Pumping Time for Slurry & Displacement with Safety Factor is (\d+(?:\.\d+)?) min','note_maxpump','Max Pumping Time'),
+        ('surface_hardened_hours',r'NOTE \d+: The Surface Sample Exhibited Hardening After (\d+(?:\.\d+)?) Hours','s.lab.note_thickening','The Surface Sample Exhibited'),
+        ('preparation_water',r'NOTE \d+: Mix above Additives in (\d+(?:\.\d+)?) bbl\.? [Ff]resh [Ww]ater at .+?(?:\..*)?','s.note_mix','Mix above Additives'),
+        ('mixing_tank',r'NOTE \d+: Mix above Additives in \d+(?:\.\d+)? bbl\.? [Ff]resh [Ww]ater at (.+?)\.(?: \(.*\))?','s.note_mix','Mix above Additives')]
+    for field,pattern,slot,prefix in patterns:
+        expressions=[n for n in ast.walk(producer) if isinstance(n,ast.JoinedStr) and any(isinstance(v,ast.Constant) and isinstance(v.value,str) and prefix in v.value for v in n.values)]
+        if not expressions or sum('{{ '+slot+' }}' in p.text for p in template.paragraphs)!=1:continue
+        for parent in findings:
+            if parent['field']!='ordered_notes' or parent['result'] not in ('MATCH','DISCREPANCY') or parent.get('locator') is None:continue
+            expected=re.fullmatch(pattern,parent.get('source_wording') or '')
+            if not expected:continue
+            actual=re.fullmatch(pattern,parent['raw_reported_text']);role=parent.get('slurry')
+            known=source['reference'].get('note_source_values',{})
+            full=known.get(field) if field=='max_pumping_time' else known.get('roles',{}).get(role,{}).get(field)
+            if full is None:continue
+            try:literal_paragraph(document.element.body[parent['locator']['body_block']],document)
+            except ValueError:continue
+            record={'locator':parent['locator'],'section':parent['section'],'association':role,'value_state':parent['reported_state'],
+                'raw_text':actual[1] if actual else parent['raw_reported_text']}
+            numeric=field!='mixing_tank';f=finding(record,'ordered_notes.'+field,expected[1],full,'',
+                'phase_10_procedure.build_ordered_notes',numeric=numeric)
+            if not actual:f.update(result='NOT_VERIFIABLE',reason='Named NOTE scalar/unit envelope is unproved; complete paragraph judgment retained')
+            f.update(slurry=role,raw_reported_text=parent['raw_reported_text'],reported_scalar=actual[1] if actual else None,
+                unit={'max_pumping_time':'min','surface_hardened_hours':'hours','preparation_water':'bbl','mixing_tank':'text'}[field],
+                reference_kind='INDEPENDENT_OBSERVATION' if field=='surface_hardened_hours' else 'SOURCE_DERIVED_CURRENT_PROGRAM',
+                read_only=True,correction_eligible=False,independent_reference_sha256=source['operator_input_sha256'],
+                atom_proof={'source_path':source_path.name,'source_symbol':'build_ordered_notes','source_file_sha256':hashlib.sha256(raw).hexdigest(),
+                    'source_lines':[n.lineno for n in expressions],'source_expression_sha256':[hashlib.sha256(ast.dump(n,include_attributes=False).encode()).hexdigest() for n in expressions],
+                    'template_field':slot,'template_sha256':source['template_sha256'],'character_span':list(actual.span(1)) if actual else None})
+            result.append(f)
+    return result
+
+
+def ct_stage_clause(records,source):
+    """One unique source-owned Main pump clause; no positional step recovery."""
+    ref=source['reference']
+    if not ref.get('ct_admission') or ref['kind']!='LOCKED_SOURCE_FROM_INDEPENDENT_INPUTS':return []
+    raw=(SNAPSHOT/'phase_10_procedure.py').read_bytes();tree=ast.parse(raw)
+    producer=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='_ct_procedure')
+    expressions=[n for n in ast.walk(producer) if isinstance(n,ast.Assign) and isinstance(n.value,ast.JoinedStr)
+        and any(isinstance(v,ast.Constant) and ' bbl Main cement slurry (' in str(v.value) for v in n.value.values)]
+    body=ref.get('procedure_role_bodies',{}).get('Main','')
+    if len(expressions)!=1 or not body.startswith('Mix and pump ') or not body.endswith(')'):return []
+    prefix,expected=body.rsplit('(',1);expected=expected[:-1]
+    pattern=re.compile(r'^\s*\d+[.)]\s*'+re.escape(prefix)+r'\(([^()]*)\)\s*$')
+    matches=[(r,pattern.fullmatch(r['raw_text'])) for r in records if pattern.fullmatch(r['raw_text'])]
+    from comparison_records import finding
+    record,match=matches[0] if len(matches)==1 else (None,None)
+    scalar=dict(record,raw_text=match[1]) if record else None
+    f=finding(scalar,'procedure.ct_main_stages',expected,ref['ct_admission']['stage_projection']['cement_bbl'],'',
+        'phase_10_procedure._ct_procedure / ct_stages.ct_stage_projection',numeric=False)
+    f.update(slurry='Main',raw_reported_text=record['raw_text'] if record else None,reported_scalar=match[1] if match else None,
+        reference_kind='SOURCE_DERIVED_CURRENT_CT_STAGES',read_only=True,correction_eligible=False,
+        independent_reference_sha256=source['operator_input_sha256'],
+        atom_proof={'source_path':'phase_10_procedure.py','source_symbol':'_ct_procedure','source_line':expressions[0].lineno,
+            'source_file_sha256':hashlib.sha256(raw).hexdigest(),'source_expression_sha256':hashlib.sha256(ast.dump(expressions[0],include_attributes=False).encode()).hexdigest(),
+            'template_field':'procedure_steps','template_sha256':source['template_sha256'],'character_span':list(match.span(1)) if match else None})
+    return [f]
+
+
+def compare_document(path, operator, *, _current_reference=None):
     parsed=parse_docx(path)
     if parsed['status']=='REJECTED':return parsed
-    source={};findings=[];document=None
+    source={};findings=[];document=None;procedure_visible=False
     try:
-        candidate=request(operator,'procedure')
+        candidate=request(operator,'procedure') if _current_reference is None else _current_reference
         if (candidate.get('source_sha')!=SOURCE_SHA or candidate.get('operator_input_sha256')!=
                 hashlib.sha256(json.dumps(operator,sort_keys=True,allow_nan=False).encode()).hexdigest()):
             raise ValueError('C09 independent source/operator identity is unproved')
@@ -293,16 +370,25 @@ def compare_document(path, operator):
                 or candidate.get('template_sha256')!=hashlib.sha256((SNAPSHOT/'master_template.docx').read_bytes()).hexdigest()
                 or manual is not None and (ref.get('manual_reference')!=manual or ref.get('text')!=manual['text'])):
             raise ValueError('C09 producer, mode, template or actual source-call identity is unproved')
+        if operator['program']['job_type']=='CMT PLUG WITH CT':
+            required={'phase_7_lab.py:render','project_state.py:require_ct_report_implementation','project_state.py:prepare_calculations','phase_10_procedure.py:build_master_context'}
+            if ref.get('ct_admission',{}).get('state')!='ORIGINAL_SOURCE_GATE_ADMITTED' or not required<=set(ref.get('source_calls',[])):
+                raise ValueError('CT original source review/gate identity is unproved')
         source=candidate;reference=source['reference']
-        procedures=procedure_roles(section_records(path,parsed,'procedure'),reference)
         from docx import Document
         from checker_parser import safe_input
         from io import BytesIO
         original=safe_input(path)
         if hashlib.sha256(original).hexdigest()!=parsed['source_document_sha256']:raise ValueError('Document drift')
         document=Document(BytesIO(original))
+        try:procedures=procedure_roles(section_records(path,parsed,'procedure'),reference);procedure_visible=True
+        except ValueError:
+            procedures=[dict(r,physical_binding_proved=False,narrative_identity_proved=False) for r in parsed['records'] if r['section']=='procedure']
+            procedure_visible=False
         notes=attributed_notes(parsed,reference['preparation'],document,reference.get('special_roles',[]))
         findings=sequence_findings(procedures,reference['expected_procedure_records'],'procedure',reference)
+        if not procedure_visible:
+            for f in findings:f.update(result='NOT_VERIFIABLE',reason='Procedure physical envelope is unproved; independent NOTE and placement findings remain available')
         if SOURCE_SHA=='f25267d139d7ff5dd518280bfe8db2bbde4fe39e' and operator['program']['job_type']=='TIE BACK LNR 4 1/2"':
             # Keep the original defective source text for diagnosis. Never turn its
             # 5-inch running/lap steps into a valid J16 engineering reference.
@@ -311,13 +397,14 @@ def compare_document(path, operator):
                     reason='Pinned upstream J16 Procedure uses 5-inch running/lap instructions for the canonical 4 1/2-inch job; source remediation and controlled sync required.')
         findings+=sequence_findings(notes,reference['expected_note_records'],'ordered_notes',reference)
         for f in findings:f['independent_reference_sha256']=source['operator_input_sha256']
-    except (ValueError,KeyError,TypeError,OSError):
+    except (ValueError,KeyError,TypeError,OSError) as error:
         # Raw records are retained without pretending their physical association
         # or a failed source projection has been proved.
         findings=[{'field':'ordered_notes' if r['note'] is not None else 'procedure',
             'section':r['section'],'slurry':r['association'],'locator':r['locator'],
             'original_source_order':r['source_order'],'result':'NOT_VERIFIABLE',
             'reason':'C09 independent source reference or physical narrative association is unproved; no stage completion.',
+            'reference_refusal':str(error),
             'source_function':None,'source_wording':None,'raw_reported_text':r['raw_text'],'reported_state':r['value_state']}
             for r in parsed['records'] if r['section']!='excluded' and (r['section']=='procedure' or r['note'] is not None)]
         if not findings:findings=[{'field':'procedure_and_notes','section':'procedure','slurry':None,'locator':None,
@@ -325,10 +412,14 @@ def compare_document(path, operator):
             'source_function':None,'source_wording':None,'raw_reported_text':None}]
     if source:
         findings.append(density_condition_atom(parsed,source,findings,document,operator))
+        from c08_summary import placement_findings
+        if document is not None:findings+=placement_findings(parsed,source,document)
+        if document is not None:findings+=note_scalar_findings(source,findings,document)
+        if document is not None and procedure_visible:findings+=ct_stage_clause(procedures,source)
     result=finish(parsed,source,findings,[
         'PARTIAL_FINDINGS_ONLY; original C01R claims and all unresolved records remain indexed.',
         'Text/order equivalence is not engineering or full App export-readiness certification.',
-        'CT, Scavenger, Pre Flush, Diesel and Standalone Spacer NOTE contexts are NOT VERIFIED in C09.',
+        'Each special-role NOTE needs its own current source reference and physical binding; CT additionally requires the original operational gate.',
         'Source rig-site blanks remain NOT_VERIFIABLE; no unknown numeric value is reconstructed.',
         'Notes excluded by C01R (Pore/Frac, Centralizer) remain outside scope; all source notes are retained in reference.',
         'No measured Lab result is synthesized; surface hardening hours must be independently supplied.'])

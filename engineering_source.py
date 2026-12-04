@@ -164,6 +164,16 @@ def fluid_reference(operator):
         issues=state_source.refresh_preflush(state)
         if issues:raise ValueError(' | '.join(issues))
         reference['preflush']=deepcopy(state['preflush_calc'])
+        # Report-only serialization from the locked build_master_context. The
+        # original Phase VI payload owns every quantity and conditional branch.
+        data=reference['preflush'];preflush_rows=[{'Item':1,'Name':'Fresh Water','Material Type':'Water',
+            'amount':f"{data['water_bbl']:.1f} bbl",'ratio':'-'}]
+        for quantity,multiplier,name,kind,unit in (('nacl_lbs','nacl_multiplier','Salt','NaCl','lb'),
+                ('wash_gal','wash_multiplier','Chemical Wash','Wash','gal')):
+            if data.get(quantity,0)>0:
+                preflush_rows.append({'Item':len(preflush_rows)+1,'Name':name,'Material Type':kind,
+                    'amount':f"{data[quantity]:.1f} {unit}",'ratio':f"{data[multiplier]:.1f}"})
+        data.update(rows=preflush_rows,volume=data['volume_bbl'],weight=data['density_pcf'])
     projected = report._word_quantity_context({'fluids_train': list(state['fluid_data'].values())})['fluids_train']
     reference['word_fluids'] = dict(zip(reference['order'], projected, strict=True))
     if 'standalone_spacer' in operator:
@@ -195,9 +205,10 @@ def render_fluid_fixture(reference, destination):
     import phase_10_procedure as report
     context = {'fluids_train': list(reference['fluids'].values()), **reference['notes'],
         'slurries': [], 'has_spacer': reference['spacer'] is not None,
-        'well_data': {}, 'hardware': [], 'has_preflush': False, 'has_scavenger': False,
+        'well_data': {}, 'hardware': [], 'has_preflush': 'preflush' in reference, 'has_scavenger': False,
         'executive_summary': 'SYNTHETIC C05 structural control; not an App golden or measured laboratory report.',
         'procedure_steps': []}
+    if 'preflush' in reference:context['preflush']=reference['preflush']
     if reference['spacer']:
         s = reference['spacer']
         from standalone_spacer import lab_sample

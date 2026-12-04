@@ -185,6 +185,8 @@ def procedure_input(inputs, context, source_catalog, *, summary_only=False, choi
     if type(context) is not dict or type(context.get(selection,False)) is not bool or not context.get(selection):
         return None, BLOCKED['C09']
     options=source_catalog['procedure'];job=inputs.get('job_type');active=inputs.get('active_fluids',[])
+    ct=job=='CMT PLUG WITH CT';requested_summary=summary_only
+    if ct:summary_only=False  # The original CT Summary also requires full readiness.
     if job not in options['jobs'] or not active or set(active)-set(source_catalog['eligible'].get(job,{}).get(inputs.get('mud_type'),[])):
         return None,unavailable
     if context.get('well_type')!='Vertical':return None,unavailable
@@ -226,6 +228,7 @@ def procedure_input(inputs, context, source_catalog, *, summary_only=False, choi
                 or item.get('top_mode')!='Surface' and item.get('top_depth') is None):return None,unavailable
         tops[role]={'top_job_type':job,'top_mode':item['top_mode'],
             'top_depth':0 if item['top_mode']=='Surface' and item.get('top_depth') is None else item['top_depth']}
+        if item.get('report_bottom_depth') is not None:tops[role]['report_bottom_depth']=item['report_bottom_depth']
         allowed={'volume_basis',*(f for f,_ in options['excess_fields'])}
         if 'LNR' in job:allowed|={'wet_stands','wet_inside_host_row'}
         if 'LNR' in job and 'TIE BACK' not in job:allowed|={'liner_lap_m','liner_lap_host_row'}
@@ -252,26 +255,44 @@ def procedure_input(inputs, context, source_catalog, *, summary_only=False, choi
     for key in ('mud_type','preflush_config','standalone_spacer'):
         if key in fop:program[key]=fop[key]
     # Old ordinary callers retain their exact eight-key program schema.
-    if 'Diesel' not in active and set(active)<=set(options['roles']):program.pop('mud_type',None)
+    if not ct and 'Diesel' not in active and set(active)<=set(options['roles']):program.pop('mud_type',None)
     if not summary_only and ('Pre Flush' in active and 'preflush_config' not in program or 'Spacer' in active and 'standalone_spacer' not in program):return None,unavailable
     if not narrative_tokens(program,choices,options['manual_target']):return None,unavailable
     operator=program if summary_only else {'program':program,'preparation':preparation,
         'well_geometry':{'version':options['well_version'],'type':context['well_type'],'td_m':context.get('td_m')}}
-    if not procedure_identity(inputs,operator,source_catalog,summary_only=summary_only):return None,unavailable
+    if ct:
+        stage=(choices or {}).get('ct_stage_choice',{});volume=cop['slurries'].get('Main',{}).get('client_volume_bbl')
+        if (not lab or lab.get('confirmed') is not True or 'geothermal_config' not in hop
+                or stage.get('job_type')!=job or stage.get('volume_input_sha256')!=digest(volume)
+                or stage.get('implicit') and context.get('ct_stage_count') is not None
+                or not stage.get('implicit') and (type(context.get('ct_stage_count')) is not int or context['ct_stage_count'] not in stage.get('counts',[]))):return None,unavailable
+        operator['ct_context']={'lab':lab,'geothermal_config':hop['geothermal_config']}
+        if not stage['implicit']:operator['ct_context']['ct_stage_config']={'job_type':job,'main_volume':stage['main_volume'],'count':context['ct_stage_count']}
+    if not procedure_identity(inputs,operator,source_catalog,summary_only=requested_summary):return None,unavailable
     return operator,'READY: selected narrative source validation will run only on Run Check.'
 
 
 def procedure_identity(inputs, operator, source_catalog, *, summary_only=False):
     """Canonical JSON digests retain bool/int and int/float identity distinctions."""
     try:
-        p=operator if summary_only else operator['program'];job=inputs['job_type'];active=inputs['active_fluids']
+        job=inputs['job_type'];active=inputs['active_fluids'];ct=job=='CMT PLUG WITH CT'
+        if ct:summary_only=False
+        p=operator if summary_only else operator['program']
         lab=None if summary_only else inputs.get('lab')
         if lab is not None and type(lab) is not dict:return False
         observed=(lab or {}).get('measurements',{})
         if type(observed) is not dict or any(type(qc) is not dict for qc in observed.values()):return False
         cement=set(active)&set(source_catalog['cement_roles']);placement=set(active)&set(source_catalog['procedure']['roles'])
         same=lambda a,b:digest(a)==digest(b)
-        return ((summary_only or set(operator)=={'program','preparation','well_geometry'})
+        ct_valid=(not ct or set(operator)=={'program','preparation','well_geometry','ct_context'}
+            and type(operator['ct_context']) is dict
+            and {'lab','geothermal_config'}<=set(operator['ct_context'])
+            and not set(operator['ct_context'])-{'lab','geothermal_config','ct_stage_config'}
+            and same(operator['ct_context']['lab'],inputs.get('lab')) and inputs['lab'].get('confirmed') is True
+            and same(operator['ct_context']['geothermal_config'],inputs['hardware'].get('geothermal_config'))
+            and same(operator['well_geometry'],inputs['hardware'].get('well_geometry'))
+            and operator['well_geometry']['td_m']==p['geo_md'])
+        return (ct_valid and (summary_only or set(operator)=={'program','preparation','well_geometry'} or ct)
             and job in source_catalog['procedure']['jobs'] and len(active)==len(set(active))
             and active==[n for n in source_catalog['order'] if n in active]
             and not set(active)-set(source_catalog['eligible'][job][inputs['mud_type']])
@@ -296,10 +317,10 @@ def procedure_identity(inputs, operator, source_catalog, *, summary_only=False):
     except (KeyError,TypeError,ValueError):return False
 
 
-def catalog():
+def catalog(ct_main_volume=None):
     identities()
     process = subprocess.run([sys.executable, '-B', str(Path(__file__).resolve()), '--catalog'],
-        capture_output=True, text=True, cwd=ROOT, timeout=60,
+        input=json.dumps(ct_main_volume,allow_nan=False),capture_output=True, text=True, cwd=ROOT, timeout=60,
         env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1', TMPDIR=str(ROOT/'tmp'),
             XDG_CACHE_HOME=str(ROOT/'cache'), XDG_CONFIG_HOME=str(ROOT/'cache/config'), MPLCONFIGDIR=str(ROOT/'cache/mpl')))
     if process.returncode: raise Refusal('Pinned source catalog unavailable')
@@ -337,7 +358,7 @@ class PrivateSession:
         identities()
 
     @locked
-    def inspect_hardware_choices(self, job, hardware):
+    def inspect_hardware_choices(self, job, hardware, ct_main_volume=None):
         self.folder_check();self.well_choices=None
         from engineering_source import request
         operator=json.loads(json.dumps({'job_type':job,'hardware':hardware},allow_nan=False))
@@ -346,6 +367,8 @@ class PrivateSession:
                 or digest(source['reference']['hardware'])!=digest(operator['hardware']) or identities()!=pins):
             raise Refusal('Hardware choice source identity rejected')
         value={'session_id':self.session_id,'operator':operator,'pins':pins,'source':source}
+        if job=='CMT PLUG WITH CT' and ct_main_volume is not None:
+            value['ct_stage_choice']={**catalog(ct_main_volume),'volume_input_sha256':digest(ct_main_volume)}
         value['choice_id']=digest(value)
         file=self.folder/('well-choices-'+value['choice_id']+'.json')
         if not file.exists():
@@ -900,7 +923,7 @@ class PrivateSession:
                         raise Refusal('Narrative inputs do not match the committed independent draft')
         if widget_snapshot is not None and 'preparation' in widget_snapshot and digest(widget_snapshot['preparation'])!=digest(submitted.get('preparation')):
             raise Refusal('Shared preparation does not match the committed independent draft')
-        spacer_admission = None
+        spacer_admission = None;ct_projection=None
         fop = submitted.get('fluids')
         spacer_context = widget_snapshot.get('standalone_spacer') if widget_snapshot is not None else None
         if spacer_context is None and type(fop) is dict and type(fop.get('standalone_spacer')) is dict:
@@ -971,8 +994,14 @@ class PrivateSession:
                             or reference.get('operator_input_sha256')!=digest(submitted.get(dependency_key))):
                         lab_reason='Automatic Summary requires current source-admitted C02/C05/C06 references'
                 if not lab_reason:
-                    choice=self.current_hardware_choices(submitted['job_type'],summary_operator['hardware'])
-                    if not narrative_tokens(summary_operator,choice,self.source_catalog['procedure']['manual_target']):
+                    summary_program=summary_operator.get('program',summary_operator)
+                    choice=self.current_hardware_choices(submitted['job_type'],summary_program['hardware'])
+                    if submitted['job_type']=='CMT PLUG WITH CT':
+                        prior=results.get('C07',{});ref=prior.get('reference',{})
+                        if ('C07' not in completed or prior.get('status')!='PARTIAL_FINDINGS_ONLY'
+                                or ref.get('source_sha')!=pins['source_sha'] or ref.get('operator_input_sha256')!=digest(submitted.get('lab'))):
+                            lab_reason='CT Summary requires the exact current qualified C07 reference and independent confirmation'
+                    if not narrative_tokens(summary_program,choice,self.source_catalog['procedure']['manual_target']):
                         lab_reason='Automatic Summary requires current purpose-scoped source-issued Hardware choice receipt'
             if name == 'C06':
                 hop=submitted[key]
@@ -1028,8 +1057,13 @@ class PrivateSession:
                             or 'lab_lots' in widget_snapshot and digest(lop.get('lots',{}))!=digest(widget_snapshot['lab_lots'])):
                         lab_reason = 'Lab observations and confirmation must match the committed independent draft'
             try:
-                result = ({'status':'INPUT_REJECTED','reason':lab_reason,'findings':[]} if lab_reason
-                          else compare(path, submitted[key]))
+                if not lab_reason and name=='C08' and submitted['job_type']=='CMT PLUG WITH CT':
+                    from narrative_source import request as narrative_request
+                    ct_projection=narrative_request(submitted[key],'procedure')
+                    result=compare(path,submitted[key],_current_reference=ct_projection)
+                else:
+                    result = ({'status':'INPUT_REJECTED','reason':lab_reason,'findings':[]} if lab_reason
+                              else compare(path, submitted[key]))
             except (subprocess.TimeoutExpired, ValueError, OSError, KeyError, TypeError):
                 if name!='C08':raise
                 result={'status':'NOT_VERIFIABLE','findings':[],
@@ -1071,9 +1105,9 @@ class PrivateSession:
                         raise Refusal('C08 source/operator/template identity drift')
                     completed.append(name)
                 elif result['status']!='INPUT_REJECTED':availability[name]='NOT_VERIFIABLE: no source-backed Summary comparison completed.'
-            elif name=='C07' and result['status']=='PARTIAL_FINDINGS_ONLY':
+            elif name in ('C05','C07') and result['status']=='PARTIAL_FINDINGS_ONLY':
                 if any(f.get('locator') is not None and f.get('result') in ('MATCH','DISCREPANCY') for f in result.get('findings',[])):completed.append(name)
-                else:availability[name]='NOT_VERIFIABLE: source reference admitted; no qualified Lab comparisons.'
+                else:availability[name]='NOT_VERIFIABLE: source reference admitted; no qualified '+('Lab' if name=='C07' else 'fluid')+' comparisons.'
             elif result['status']=='PARTIAL_FINDINGS_ONLY':completed.append(name)
         procedure = submitted.get('procedure')
         c09_status = BLOCKED['C09']; c09_operator_sha = None
@@ -1097,7 +1131,9 @@ class PrivateSession:
                 from c09_procedure import compare_document as procedure_compare, stage_availability
                 c09_operator_sha = digest(procedure)
                 try:
-                    result = procedure_compare(path, procedure)
+                    if ct_projection is not None and digest(procedure)==ct_projection['operator_input_sha256']:
+                        result=procedure_compare(path,procedure,_current_reference=ct_projection)
+                    else:result = procedure_compare(path, procedure)
                 except (subprocess.TimeoutExpired, ValueError, OSError, KeyError, TypeError):
                     result = {'status': 'NOT_VERIFIABLE', 'availability':stage_availability(procedure,{},[]),
                         'findings': [{'field': 'procedure_and_notes',
@@ -1168,7 +1204,24 @@ class PrivateSession:
             report['receipt']['well_admission']={'status':'SOURCE_ADMITTED_PARTIAL_REFERENCE' if result['status']=='PARTIAL_FINDINGS_ONLY' else 'INPUT_REJECTED',
                 'operator_sha256':digest(submitted['hardware']),
                 'geometry_status':result.get('reference',{}).get('reference',{}).get('geometry',{}).get('status','NOT_RUN')}
+        if submitted['job_type']=='CMT PLUG WITH CT':
+            admitted=[(name,item.get('reference',{})) for name,item in results.items() if name in ('C08','C09')
+                and (name!='C08' or item.get('source_reference_admitted') is True)
+                and item.get('reference',{}).get('reference',{}).get('ct_admission',{}).get('state')=='ORIGINAL_SOURCE_GATE_ADMITTED']
+            operational={'source_state':'NOT_VERIFIABLE','comparison_state':'NOT_VERIFIABLE',
+                'reason':'Current confirmed independent CT report reference and qualified physical comparisons have not completed.'}
+            if admitted:
+                name,envelope=admitted[-1]
+                operational={'source_state':'ORIGINAL_SOURCE_GATE_ADMITTED',
+                    'comparison_state':'QUALIFIED_PARTIAL_FINDINGS' if name in completed else 'NOT_VERIFIABLE',
+                    'operator_sha256':envelope['operator_input_sha256'],**envelope['reference']['ct_admission']}
+            report['receipt']['ct_operational_admission']=operational
         report['message']=engineer_message(report)
+        context=(widget_snapshot or {}).get('procedure',{})
+        if (submitted['job_type']=='CMT PLUG WITH CT' and (context.get('selected') or context.get('automatic_summary')
+                or submitted.get('procedure') is not None or summary_automatic)
+                and report['receipt']['ct_operational_admission']['comparison_state']=='NOT_VERIFIABLE'):
+            report['message']='CT operational report NOT_VERIFIABLE; current source admission and physical comparison remain incomplete.\n'+report['message']
         report['report_id']=report_identity(report);report['receipt']['report_id']=report['report_id']
         receipt_path=self.folder/('run-'+report['receipt']['run_id']+'.json')
         descriptor=exclusive_create(receipt_path)
@@ -1224,6 +1277,7 @@ def findings_table(results, records=()):
             'job_type':j['finding'].get('job_type'),'unit':j['finding'].get('unit'),
             'full_precision_expected':j['finding'].get('full_precision_expected'),
             'granularity':'READ_ONLY_SOURCE_PARAGRAPH' if j['adapter']=='C08' and j['finding'].get('block_proof') else
+                'READ_ONLY_SOURCE_PLACEMENT' if j['finding'].get('reference_kind')=='SOURCE_REPORT_PLACEMENT' else
                 'READ_ONLY_LITERAL_ATOM' if j['finding'].get('atom_proof') else
                 'UNPROVED_LITERAL_ATOM' if j['finding'].get('read_only') else 'WHOLE_PARAGRAPH_OR_SEQUENCE',
             'atom_proof':j['finding'].get('atom_proof'),
@@ -1286,6 +1340,18 @@ if __name__ == '__main__' and sys.argv[1:] == ['--catalog']:
     import engineering_tools, rheology
     import placement, well_profile, cement_chart_model
     from narrative_source import summary_reference
+    stage_volume=json.loads(sys.stdin.read() or 'null')
+    if stage_volume is not None:
+        import ct_stages
+        total=ct_stages.main_volume({'fluids_config':{'params':{'Main':{'volume':stage_volume}}}})
+        implicit=False;counts=[]
+        try:ct_stages.allocate_stages(total);implicit=True
+        except ValueError:
+            for count in (2,3):
+                try:ct_stages.allocate_stages(total,count)
+                except ValueError:continue
+                counts.append(count)
+        print(json.dumps({'job_type':db.CT_JOB,'main_volume':ct_stages.decimal_text(total),'implicit':implicit,'counts':counts},allow_nan=False));sys.exit(0)
     # These validators expose no public enum constants; read their locked literals.
     def choices(function, member):
         return next(list(c) for c in function.__code__.co_consts if isinstance(c, tuple) and member in c)
@@ -1306,7 +1372,7 @@ if __name__ == '__main__' and sys.argv[1:] == ['--catalog']:
             'datasets': list(rheology.RHEOLOGY_DATASETS), 'rpm_order': list(rheology.RPM_ORDER),
             'thickening_fields': list(engineering_tools.THICKENING_TEST_FIELDS),
             'compressive_fields': engineering_tools.COMPRESSIVE_TEST_FIELDS},
-        'procedure': {'jobs': [job for job in db.JOB_TYPES if cement_chart_model.CHART_JOBS.get(job) in ('casing','liner','tieback') or job in ('CMT PLUG','CMT SQUEEZE')],
+        'procedure': {'jobs': [job for job in db.JOB_TYPES if cement_chart_model.CHART_JOBS.get(job) in ('casing','liner','tieback') or job in ('CMT PLUG','CMT SQUEEZE',db.CT_JOB)],
             'roles': db.PLACEMENT_SLURRIES, 'tie_back_origins':placement.TIE_BACK_ORIGINS, 'squeeze_scopes':placement.SQUEEZE_SCOPES,
             'preflush_types':sorted(next(c for c in project_state.refresh_preflush.__code__.co_consts if isinstance(c,frozenset) and 'Fresh Water Only' in c)), 'tanks': {job: db.get_available_tanks(job) for job in db.JOB_TYPES},
             'well_types': [v for v in choices(well_profile.validate_well_inputs, 'Vertical') if v is not None],

@@ -103,3 +103,8 @@ The original generator can otherwise print a pandas missing-size label or silent
 fall back to generic wording. The Checker calls original `positive_size` before
 admitting that selected reference. Explicit source-defined generic scope remains
 valid without an invented size; the source itself is unchanged.
+
+
+## B6 current CT and placement boundary
+
+Current CT automatic Summary requires the complete independent operational wrapper, the genuine original Phase VII measured-review transition and original report gate. Its source-owned p1/p2/p3/Important return is proved against the actual locked template; source admission alone does not establish a physical match. Current C09-produced CT reference may be reused within one exact-input G07 run because it includes the actual original Summary producer/call proof; no persistent cache or caller approval is accepted. Non-CT Summary-only retains independence from Lab/preparation. Four printed placement fields use original source report semantics, including optional independent Bottom overrides where applicable. All new findings are read-only; J16 Procedure, authentic evidence and full engineering acceptance remain separate.

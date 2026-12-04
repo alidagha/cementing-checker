@@ -628,7 +628,7 @@ def procedure_context(operator):
     p = operator['program']; pc = p['placement_config']
     return {'selected': True, 'well_type': operator['well_geometry']['type'],
         'td_m': operator['well_geometry']['td_m'], 'geo_md': p['geo_md'],
-        'target_mode': pc['target_row'], 'target_depth_m': pc['manual_depth_m'],
+        'target_mode': pc['target_row'], 'target_depth_m': pc.get('manual_depth_m'),
         'excess_mode': pc['chart_excess_mode'], 'excess': {}, 'no_additional_context': True,
         'roles': {name: {**setup, 'top_mode': p['tops'][name]['top_mode'],
             'top_depth': p['tops'][name]['top_depth'],
@@ -1227,7 +1227,9 @@ def test_r2e_crossed_C05_volume_never_reaches_C06(r2e_well_control,monkeypatch):
     monkeypatch.setattr(c06_well,'compare_document',lambda *a,**k:pytest.fail('Crossed C05 volume reached C06'))
     s=g.PrivateSession();p=s.store('synthetic.docx',raw);r=s.check(p,inputs)
     assert r['results']['C06']['status']=='INPUT_REJECTED' and 'C06' not in r['completed_adapters']
-    assert 'C05' in r['completed_adapters'] and p.read_bytes()==raw
+    assert 'C05' not in r['completed_adapters'] and 'NOT_VERIFIABLE' in r['availability']['C05']
+    assert r['results']['C05']['status']=='PARTIAL_FINDINGS_ONLY' and r['results']['C05']['reference']['operator_input_sha256']==g.digest(inputs['fluids'])
+    assert p.read_bytes()==raw
 
 
 def r2e_draft(op):
@@ -1358,8 +1360,9 @@ def test_r2f_source_jobs_do_not_borrow_ordinary_C09_intake(procedure_control,pro
     assert op is None and 'NOT_VERIFIABLE' in status
     assert job in procedure_catalog['jobs']
     # Historical R2F rejection remains a crossed-job negative. B3 independently proves the new complete paths.
-    if job!='CMT PLUG WITH CT':assert job in procedure_catalog['procedure']['jobs']
-    else:assert job not in procedure_catalog['procedure']['jobs']
+    # B6 admits CT only with its full current measured/source context. This
+    # historical crossed-job input still cannot borrow the ordinary reference.
+    assert job in procedure_catalog['procedure']['jobs']
 
 
 @pytest.mark.parametrize('role',['Spacer','Pre Flush','Scavenger','Diesel','Spacer Ahead','Spacer Behind'])
@@ -1468,6 +1471,7 @@ def test_b2_shared_native_source_summary_and_procedure_physical_controls(job):
             assert f['read_only'] and f['correction_eligible'] is False and f['measurement'] is False
         rows=[r for r in result['rows'] if any(j['adapter']=='C08' for j in r['Judgments'])]
         assert any('READ_ONLY_SOURCE_PARAGRAPH' in r['Reason/locator'] for r in rows)
+        assert any('READ_ONLY_SOURCE_PLACEMENT' in r['Reason/locator'] for r in rows)
         assert not any('UNPROVED_LITERAL_ATOM' in r['Reason/locator'] for r in rows)
         assert result['receipt']['C08_mode']=='AUTOMATIC_SOURCE'
         assert result['receipt']['C08_operator_sha256']==g.digest(p)
@@ -1956,3 +1960,60 @@ def test_b5_shared_lab_hours_reach_C09_once_and_reject_conflicts(procedure_contr
     context['automatic_summary']=True
     assert g.procedure_input(malformed,context,procedure_catalog,summary_only=True)[0]==supplied['program']
     inputs.pop('lab');assert g.procedure_identity(inputs,supplied,procedure_catalog)
+
+
+def test_b6_CT_shared_source_projection_current_receipt_and_stale_choice(monkeypatch):
+    from test_c09 import b6_CT_operator
+    from narrative_source import request
+    import narrative_source
+    op=b6_CT_operator(20,2);program=op['program'];job=program['job_type'];session=g.PrivateSession()
+    inputs=submitted(program['cement_operator'])
+    inputs.update(fluids={k:program[k] for k in ('job_type','mud_type','fluids')},
+        hardware={'job_type':job,'hardware':program['hardware'],'well_geometry':op['well_geometry'],'geothermal_config':op['ct_context']['geothermal_config']},
+        lab=op['ct_context']['lab'],summary=op,procedure=op,
+        preparation={'Main':{k:v for k,v in op['preparation']['Main'].items() if k!='surface_hardened_hours'}})
+    choices=session.inspect_hardware_choices(job,program['hardware'],ct_main_volume=20)
+    assert choices['ct_stage_choice']['main_volume']=='20' and choices['ct_stage_choice']['counts']==[2,3]
+    context=procedure_context(op);context.update(automatic_summary=True,ct_stage_count=2)
+    assert g.procedure_input(inputs,context,session.source_catalog,choices=choices)[0]==op
+    assert g.procedure_input(inputs,context,session.source_catalog,summary_only=True,choices=choices)[0]==op
+    invalid_count=deepcopy(context);invalid_count['ct_stage_count']=2.0
+    assert g.procedure_input(inputs,invalid_count,session.source_catalog,choices=choices)[0] is None
+    changed=deepcopy(inputs);changed['cement']['slurries']['Main']['client_volume_bbl']=21
+    changed['fluids']['fluids']['Main']['volume']=21
+    changed['lab']['cement_operator']['slurries']['Main']['client_volume_bbl']=21
+    assert g.procedure_input(changed,context,session.source_catalog,choices=choices)[0] is None
+    generated=Path(tempfile.mkdtemp(dir=g.ROOT/'tmp',prefix='b6-G07-'))/'source.docx'
+    fixture_reference=request(op,'render_procedure',str(generated));raw=generated.read_bytes();path=session.store('source.docx',raw)
+    calls=[]
+    def tracked(*a,**k):calls.append((a,k));return request(*a,**k)
+    monkeypatch.setattr(narrative_source,'request',tracked)
+    result=session.check(path,inputs,draft={'procedure':context})
+    assert len(calls)==1 and {'C07','C08','C09'}<=set(result['completed_adapters'])
+    admission=result['receipt']['ct_operational_admission']
+    assert admission['source_state']=='ORIGINAL_SOURCE_GATE_ADMITTED' and admission['comparison_state']=='QUALIFIED_PARTIAL_FINDINGS'
+    assert admission['stage_projection']['count']==2
+    assert result['receipt']['inputs_snapshot']==inputs and session.current()['receipt']==result['receipt']
+    other=g.PrivateSession();other.document=path;other.result=deepcopy(result);other.revision=session.revision
+    with pytest.raises(ValueError):other.current()
+    forged=deepcopy(fixture_reference);forged['source_sha']='0'*40
+    monkeypatch.setattr(narrative_source,'request',lambda *a,**k:forged)
+    refused=session.check(path,inputs,draft={'procedure':context})
+    assert refused['receipt']['ct_operational_admission']['source_state']=='NOT_VERIFIABLE'
+    assert 'C08' not in refused['completed_adapters'] and 'C09' not in refused['completed_adapters']
+    assert {'C02','C05','C07'}<=set(refused['completed_adapters'])
+    stale=deepcopy(context);stale['ct_stage_count']=3
+    session.invalidate(g.digest(stale));assert session.result is None and path.read_bytes()==raw
+
+
+def test_b6_source_only_C05_does_not_complete_physical_check(procedure_control):
+    raw,inputs,_=procedure_control;session=g.PrivateSession();path=session.store('source.docx',raw)
+    document=Document(path);table=next(t for t in document.tables if t.rows[0].cells[0].text=='Fluids')
+    table.rows[1].cells[3].text='Unproved fluid volume unit'
+    changed=session.folder/'unproved-fluids.docx';document.save(changed)
+    independent=deepcopy(inputs);independent['procedure']=None;independent['summary']=None
+    result=session.check(changed,independent)
+    assert result['results']['C05']['status']=='PARTIAL_FINDINGS_ONLY'
+    assert all(f['result']=='NOT_VERIFIABLE' for f in result['results']['C05']['findings'])
+    assert 'C05' not in result['completed_adapters'] and 'NOT_VERIFIABLE' in result['availability']['C05']
+    assert 'C02' in result['completed_adapters'] and path.read_bytes()==raw

@@ -23,6 +23,36 @@ def operator(mode='Barite'):
             'limestone_available_lb': 1500, 'barite_available_lb': 10000}}
 
 
+@pytest.mark.parametrize('config',[
+    {'type':'Fresh Water Only'},
+    {'type':'Brine (Water + NaCl)','nacl_multiplier':126},
+    {'type':'Water + Chemical Wash','wash_multiplier':3},
+    {'type':'Combined (Water + NaCl + Wash)','nacl_multiplier':126,'wash_multiplier':3},
+    {'type':'Combined (Water + NaCl + Wash)','nacl_multiplier':0,'wash_multiplier':0}])
+def test_b6_source_Pre_Flush_branches_and_physical_rows(config,monkeypatch,tmp_path):
+    op=operator();op['fluids']['Pre Flush']={'volume':10,'density':70,'pump_rate':2};op['preflush_config']=config
+    path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b6-preflush-'))/'source.docx';source=request('render_fluids',op,docx=str(path))
+    monkeypatch.setattr('c05_fluids.request',lambda *a,**k:source)
+    result=compare_document(path,op);ref=source['reference']['preflush'];actual=[r['Name'] for r in ref['rows']]
+    assert actual==['Fresh Water']+(['Salt'] if config.get('nacl_multiplier',0)>0 else [])+(['Chemical Wash'] if config.get('wash_multiplier',0)>0 else [])
+    assert ref['rows'][0]['amount']=='10.0 bbl' and ref['volume']==10 and float(ref['weight'])==70
+    assert all(f['result']=='MATCH' for f in result['findings']),[(f['field'],f['result']) for f in result['findings'] if f['result']!='MATCH']
+    original=path.read_bytes()
+    for mode in ('values','membership','hidden'):
+        doc=Document(path);table=next(t for t in doc.tables if t.rows[0].cells[0].text=='Pre Flush Data')
+        row=table.rows[3]
+        if mode=='values':row.cells[3].text='999.0 gal';row.cells[4].text='99.0';row.cells[2].text='Wrong type'
+        elif mode=='membership':
+            table._tbl.append(deepcopy(row._tr));table.rows[-1].cells[1].text='Extra independent material'
+        else:
+            from docx.oxml import OxmlElement
+            row.cells[1].paragraphs[0].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+        altered=path.with_name(path.stem+'-'+mode+'.docx');doc.save(altered);changed=compare_document(altered,op)
+        assert any(f['field'].startswith('preflush.') and f['result']==('NOT_VERIFIABLE' if mode=='hidden' else 'DISCREPANCY') for f in changed['findings'])
+        assert all(f['result']=='MATCH' for f in changed['findings'] if f['field'].startswith('fluid.'))
+    assert path.read_bytes()==original
+
+
 @pytest.fixture(scope='module')
 def case():
     with tempfile.TemporaryDirectory(dir=ROOT/'tmp', prefix='c05-') as folder:
@@ -62,6 +92,26 @@ def test_source_parity_order_and_independent_time_oracle(case):
     assert result['unverified_record_orders']  # unsupported prose/Lab never disappears
 
 
+def test_b6_fluid_identity_membership_order_and_visibility(case,monkeypatch):
+    p,op,source=case;monkeypatch.setattr('c05_fluids.request',lambda *a,**k:source);raw=p.read_bytes()
+    for mode in ('reorder','missing','extra','duplicate','hidden'):
+        doc=Document(p);table=next(t for t in doc.tables if t.rows[0].cells[0].text=='Fluids')
+        if mode=='reorder':table.rows[2]._tr.addprevious(table.rows[3]._tr)
+        elif mode=='missing':row=table.rows[2]._tr;row.getparent().remove(row)
+        elif mode=='extra':
+            table._tbl.append(deepcopy(table.rows[2]._tr));table.rows[-1].cells[0].text='Unknown independent fluid'
+        elif mode=='duplicate':table._tbl.append(deepcopy(table.rows[2]._tr))
+        else:
+            from docx.oxml import OxmlElement
+            table.rows[2].cells[3].paragraphs[0].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+        altered=p.parent/('b6-fluid-'+mode+'.docx');doc.save(altered);result=compare_document(altered,op)
+        if mode=='reorder':assert select(result,'fluid.execution_order')[0]['result']=='DISCREPANCY'
+        elif mode=='hidden':assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings'] if f['field'].startswith('fluid.'))
+        else:assert any(f['field']=='fluid.row_membership' and f['result']=='DISCREPANCY' for f in result['findings'])
+        assert all(f['result']=='MATCH' for f in result['findings'] if f['field'].startswith('spacer.'))
+    assert p.read_bytes()==raw
+
+
 @pytest.mark.parametrize('mode,density', [('Limestone',90), ('Barite',110), ('Ferro Bar',140), ('Limestone + Barite',110)])
 def test_all_configured_spacer_modes_and_display(case, mode, density):
     path, _, _ = case
@@ -94,7 +144,9 @@ def test_optional_source_fluids(case, name):
         'material_name':'Salt Saturated Water' if name=='Pre Flush' else 'Operator Fluid'}}}
     target = path.parent/(name.replace(' ','_')+'.docx')
     request('render_fluids', op, docx=str(target))
-    assert all(f['result'] == 'MATCH' for f in compare_document(target,op)['findings'])
+    findings=compare_document(target,op)['findings']
+    assert all(f['result']=='MATCH' for f in findings if f['field']!='preflush.reference')
+    if name=='Pre Flush':assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_CONFIGURATION' for f in findings if f['field']=='preflush.reference')
 
 
 @pytest.mark.parametrize('mutation', ['volume', 'time', 'gross', 'tank', 'duplicate', 'wrong-header', 'split-paragraph', 'cross-fluid'])
@@ -114,7 +166,9 @@ def test_negative_mutations_fail_closed(case, tmp_path, mutation):
     result = mutate(case, tmp_path, change)
     assert any(f['result'] != 'MATCH' for f in result['findings'])
     if mutation in ('duplicate','wrong-header'):
-        assert all(f['result'] == 'NOT_VERIFIABLE' for f in result['findings'] if f['field'].startswith('spacer.'))
+        assert all(f['result'] == 'NOT_VERIFIABLE' for f in result['findings'] if f['field'].startswith('spacer.') and
+            (mutation=='duplicate' or f['field'] not in ('spacer.volume','spacer.density')))
+        if mutation=='wrong-header':assert all(f['result']=='MATCH' for f in result['findings'] if f['field'] in ('spacer.volume','spacer.density'))
 
 
 @pytest.mark.parametrize('raw,state', [('', 'MISSING'), ('0','ZERO'), ('-','DASH'), ('N/A','NA_PRINTED'), ('bad','MALFORMED_OR_UNIT_UNPROVEN')])

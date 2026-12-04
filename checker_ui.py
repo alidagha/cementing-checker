@@ -110,7 +110,8 @@ def main():
             except (ValueError,RuntimeError,OSError,KeyError,TypeError):st.error('NOT_VERIFIABLE: Hardware choice receipt rejected; inspect current independent rows again.')
             if st.button('Inspect source Hardware target and host choices',disabled=not(job and hardware and all('Description' in r and 'MD (m)' in r for r in hardware))):
                 try:
-                    with st.spinner('Inspecting independent source Hardware choices'):choices=session.inspect_hardware_choices(job,hardware)
+                    with st.spinner('Inspecting independent source Hardware choices'):choices=session.inspect_hardware_choices(job,hardware,
+                        ct_main_volume=fluid_inputs.get('Main',{}).get('volume') if job=='CMT PLUG WITH CT' else None)
                 except (ValueError,RuntimeError,OSError,KeyError,TypeError,TimeoutExpired):st.error('NOT_VERIFIABLE: source Hardware choices unavailable; no target or host is inferred.')
             options=catalog['well'];prefix=f'c06:{job}:'
             well_context['well_geometry']={'version':options['geometry_version'],
@@ -223,17 +224,26 @@ def main():
         if summary_conflict:st.warning('Resolve the Summary mode conflict: deselect automatic Summary or independent manual approval.')
         if procedure['selected'] or procedure['automatic_summary']:
             options = catalog['procedure']; prefix = f'c09:{job}:'
+            ct=job=='CMT PLUG WITH CT';shared_well=(hop or {}).get('well_geometry',{})
             scopes=choices['source']['reference']['source_hardware_token_scopes'] if choices else {'target':{},'host':{},'summary_context':{}}
             procedure.update(
-                well_type=st.selectbox('Narrative canonical well type', options['well_types'], index=None, key=prefix+'well_type'),
-                td_m=st.number_input('C09 independent vertical well depth (m)', value=None, key=prefix+'td') if procedure['selected'] else None,
-                geo_md=st.number_input('Narrative independent measured MD (m)', value=None, key=prefix+'md'),
-                target_mode=st.selectbox('Narrative placement target', [options['manual_target'],*scopes['target']], index=None,
+                well_type=shared_well.get('type') if ct else st.selectbox('Narrative canonical well type', options['well_types'], index=None, key=prefix+'well_type'),
+                td_m=shared_well.get('td_m') if ct else st.number_input('C09 independent vertical well depth (m)', value=None, key=prefix+'td') if procedure['selected'] else None,
+                geo_md=shared_well.get('td_m') if ct else st.number_input('Narrative independent measured MD (m)', value=None, key=prefix+'md'),
+                target_mode=st.selectbox('Narrative placement target', [*scopes['target']] if ct else [options['manual_target'],*scopes['target']], index=None,
                     format_func=lambda token:'Independent manual target depth' if token==options['manual_target'] else scopes['target'][token]['label'], key=prefix+'target_mode'),
-                target_depth_m=st.number_input('Narrative independent placement target depth (m MD)', value=None, key=prefix+'target'),
+                target_depth_m=None if ct else st.number_input('Narrative independent placement target depth (m MD)', value=None, key=prefix+'target'),
                 excess_mode=st.selectbox('Narrative source excess mode', options['excess_modes'], index=None, key=prefix+'excess_mode'),
                 no_additional_context=st.checkbox('Narrative summary context has no additional hardware qualifiers', key=prefix+'context'),
                 excess={}, roles={})
+            if ct:
+                st.caption('CT reuses the independent Vertical well/temperature, Main formulation, preparation and confirmed Lab observations above. Final field displacement and CT capacity still require rig-site confirmation.')
+                stage=(choices or {}).get('ct_stage_choice',{})
+                if stage.get('volume_input_sha256')==report.digest(fluid_inputs.get('Main',{}).get('volume')):
+                    if not stage['implicit']:
+                        procedure['ct_stage_count']=st.selectbox('CT stage count for current Main volume',stage['counts'],index=None,
+                            key=prefix+'stages:'+stage['main_volume'])
+                else:st.info('Inspect source Hardware choices for the current Main volume before selecting CT stages.')
             if not procedure['no_additional_context']:
                 procedure['placement_context_rows']=st.multiselect('Narrative source summary context rows',list(scopes['summary_context']),format_func=lambda token:scopes['summary_context'][token]['label'],key=prefix+'summary_rows')
                 procedure['additional_context_selected']=st.checkbox('I confirm the selected narrative hardware qualifiers',key=prefix+'qualifiers_confirmed')
@@ -263,11 +273,13 @@ def main():
                         qualifiers[number]=st.number_input('Narrative '+role+' independent '+label,value=None,key=key+number)
                         qualifiers[host]=st.selectbox('Narrative '+role+' '+label+' source host',list(scopes['host']),index=None,format_func=lambda token:scopes['host'][token]['label'],key=key+host)
                 if qualifiers:procedure['roles'][role]['qualifiers']=qualifiers
-                if procedure['selected']:
+                if job not in ('CMT PLUG','CMT SQUEEZE'):
+                    procedure['roles'][role]['report_bottom_depth']=st.number_input('Narrative '+role+' independent Word Bottom override (m MD; optional)',value=None,key=key+'report-bottom')
+                if procedure['selected'] or ct:
                     hours=measurements.get(role,{}).get('surface_hardened_hours')
                     if hours is None:hours=st.number_input('C09 '+role+' observed surface-hardened hours',value=None,key=key+'hours')
                     procedure['roles'][role]['surface_hardened_hours']=hours
-            st.caption('Independent source job, fluid, Hardware and placement context. CT readiness remains unavailable. Summary-only needs no C09 preparation measurements; narrative findings are read-only.')
+            st.caption('Independent source job, fluid, Hardware and placement context. CT needs current measured review and the original operational gate. Non-CT Summary-only needs no C09 preparation measurements; narrative findings are read-only.')
         inputs['procedure'], procedure_status = report.procedure_input(inputs, procedure, catalog,choices=choices)
         if procedure['selected']: st.text('C09: '+procedure_status)
         if procedure['automatic_summary'] and not summary_conflict:

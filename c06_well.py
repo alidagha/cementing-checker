@@ -55,7 +55,9 @@ def compare_document(docx, operator):
             f.update(hardware=name, unit=HW_UNITS[col])
             findings.append(f)
     if ref['well']:
-        table = unique_table(parsed, 'Temperature', 'geothermal')
+        from c05_fluids import visible_table
+        from docx import Document
+        table = visible_table(parsed, 'Temperature', 'geothermal',Document(docx))
         candidates = [r for r in rows(table) if regular_columns(r)] if table else []
         headers = [r for r in candidates if [norm(c['raw_text']) for c in r] == [norm(x) for x in TEMP_HEADERS]]
         data = [r for r in candidates if len(r) == 4 and len(headers) == 1 and r[0]['locator']['row'] > headers[0][0]['locator']['row']]
