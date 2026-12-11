@@ -86,7 +86,7 @@ Known limit: the original pinned-template control is refused by G06-A with `PLAI
 
 ## Current governance and historical records
 
-Current work follows v5.4 rev1 and the [governance references](docs/governance/authority.md); the [Codex operative card](docs/codex_operative_card_v5_4_rev1.md) is a derived summary. The complete Charter remains private. Older specifications retain their dated v5.3 references and SHA/baseline evidence as historical technical records, not current governance or fresh acceptance. The original M00 migration instructions are historical, not a new publication authorization.
+Current work follows v5.5 rev1 and the [governance references](docs/governance/authority.md); the [Codex operative card](docs/codex_operative_card_v5_5_rev1.md) is a derived summary. The complete Charter remains private. Older specifications retain their dated v5.3 references and SHA/baseline evidence as historical technical records, not current governance or fresh acceptance. The original M00 migration instructions are historical, not a new publication authorization.
 
 ## G01 engineering extensions
 
