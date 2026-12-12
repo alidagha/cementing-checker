@@ -50,7 +50,7 @@ conftest.py
 docs/architecture/local-engine-bundle.md
 docs/checkpoints/recovery-reference.md
 docs/ci/native-test-runtime-policy.md
-docs/codex_operative_card_v5_4_rev1.md
+docs/codex_operative_card_v5_5_rev1.md
 docs/coverage/R2A-inventory.md
 docs/coverage/R2B-input-binding.md
 docs/coverage/R2C-fluid-spacer.md

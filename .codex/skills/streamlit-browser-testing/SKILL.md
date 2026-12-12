@@ -11,7 +11,7 @@ Before doing anything, read and follow, in this order of precedence (more restri
 
 1. `AGENTS.md` and `zero_regression_contract.md`
 2. the active owner-approved Batch prompt (STOP and permission map)
-3. `docs/codex_operative_card_v5_4_rev1.md` (derived summary, no independent authority)
+3. `docs/codex_operative_card_v5_5_rev1.md` (derived summary, no independent authority)
 
 If a governing file is missing, report that before any production change.
 
