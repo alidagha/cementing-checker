@@ -577,7 +577,7 @@ def test_w2_cache_after_inventory_keeps_exact_source_and_manifest(tmp_path,monke
     files=w.source_files(checkout)
     assert len(files)==99
     assert hashlib.sha256(''.join(n+'\n' for n in sorted(files)).encode()).hexdigest()==(
-        '4af442385ce4b4919d50534f60728b1da993af91ae8148936f5212c38d92c760')
+        'd3ea8a00491cb52c253f90ca2f6670bd826f4cfd3a25a33df1d13939d6ea5df5')
     clean=tmp_path/'clean';assert provision.create(clean)['verified_source_files']==170
     template=tmp_path/'empty-template';template.mkdir()
     subprocess.run(['git','init','-q','--template='+str(template),

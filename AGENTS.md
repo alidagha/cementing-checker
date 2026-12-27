@@ -143,7 +143,7 @@ When the task instead specifies one-bug-per-cycle behavior, follow the stricter 
 
 Before editing:
 
-1. Read this `AGENTS.md`.
+1. Read this `AGENTS.md` and `docs/codex_operative_card_v5_5_rev1.md` before every work unit.
 2. Read `zero_regression_contract.md` when the task falls under its scope.
 3. Read the active owner-approved bug specification or task instructions.
 4. Inspect the relevant implementation and tests.
@@ -186,16 +186,17 @@ The preferred solution is the smallest clear root-cause fix that preserves all r
 
 ---
 
-# Collaboration Charter v5.4 — Batch Pipeline Pointer
+# Collaboration Charter v5.5 rev1 — Batch Pipeline Pointer
 
 This section only points to the operating rules for owner-approved Batches. It grants no authority by itself; authority comes from the active owner-approved Batch prompt and the Collaboration Charter.
 
-- When a Batch prompt cites v5.4 rev1, follow `docs/codex_operative_card_v5_4_rev1.md` for the execution loop, local verification budget, same-class test/pin alignment, three-shard test registration, GitHub pipeline mode, and STOP conditions.
-- Precedence: this file and `zero_regression_contract.md` first, then the active Batch prompt's STOP/permission map, then the Card. The Card never expands authority; if it conflicts with anything above it, the more restrictive rule applies and an unresolved conflict is a STOP.
+- When a Batch prompt cites v5.5 rev1, follow `docs/codex_operative_card_v5_5_rev1.md` for the execution loop, local verification budget, same-class test/pin alignment, three-shard test registration, GitHub pipeline mode, and STOP conditions.
+- Precedence: this file and `zero_regression_contract.md` first, then the active Batch prompt's STOP/permission map, applicable traceable Owner decisions, the adopted Charter, then the Card. The Card never expands authority; if it conflicts with anything above it, the more restrictive rule applies and an unresolved conflict is a STOP.
 - Inside an owner-approved Batch scope, the Ponytail step "Question complex requests" does not apply: do not re-ask whether the approved scope is needed. Raise a question only for a genuine uncovered boundary, as listed in the Card.
+- Execution and verification: use the Card's delta-first impact ledger, economical diagnosis and minimum sufficient verification; reuse valid evidence, preserve cumulative budgets and stricter STOPs, and never weaken mandatory gates.
 - Tests: prefer adding new tests to an existing registered test module. A new `test_*.py` module must be registered in exactly one regression shard in the same Batch, as described in the Card.
-- Batch completion: when a Batch prompt cites v5.4 rev1, "complete" in the Batch rules above means committed and published according to the Batch's pipeline mode (push, PR, and the allowed Hosted CI run), not only a local commit. Do not begin the next Batch before that, and before the single consolidated report.
-- Repository separation: the Checker never edits the Cementing App or retargets the pinned App source (`upstream.lock.json`). Accepted identities (`accepted.lock.json`) and upstream pins are protected; they change only under the Card's same-class alignment conditions or an exact Owner authorization, with the `original -> revised` record.
+- Batch completion: when a Batch prompt cites v5.5 rev1, "complete" in the Batch rules above means committed and published according to the Batch's pipeline mode (push, PR, and the allowed Hosted CI run), not only a local commit. Do not begin the next Batch before that, and before the single consolidated report.
+- Repository separation: the Checker never edits the Cementing App or retargets the pinned App source (`upstream.lock.json`). Accepted identities (`accepted.lock.json`) and upstream pins are protected; they change only under exact Owner authorization naming each affected lock or accepted path, with the `original -> revised` record. Ordinary same-class test alignment cannot change them.
 - Roles: the Owner decides outcomes and safety boundaries; the Architect (ChatGPT) analyzes, writes the Batch prompt and independently reviews GitHub/CI evidence; Codex executes inside the approved prompt. Codex's own verification never replaces the Architect's `ACCEPTED`, and Codex never invents requirements or expands scope.
 - Do not re-ask the Owner for steps already covered by `OWNER AUTHORIZED — DO NOT RE-ASK`. Do not create or update GitHub Issues unless the Owner explicitly asks.
 - Real-browser verification of Streamlit UI uses `.codex/skills/streamlit-browser-testing`.
