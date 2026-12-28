@@ -82,7 +82,8 @@ try:
     stage='postprocess_well_report'
     final=postprocess_well_report(stream.getvalue(),context['well_profile_report'],context['note_vertical'],
         context['cement_chart_report'],context['centralizer_report'],pumping_report=pumping,schematic_report=schematic,
-        section_vi_programs={key:context[key] for key in ('has_preflush','has_spacer','has_scavenger')})
+        section_vi_programs={**{key:context[key] for key in ('has_preflush','has_spacer','has_scavenger')},
+            **({'has_mud_system_spacer':True} if 'mud_system_spacer' in context else {})})
     destination=Path(OUTPUT);destination.write_bytes(final)
     result={'docx':str(destination),'document_sha256':hashlib.sha256(final).hexdigest()}
 except (ValueError,TypeError,KeyError,RuntimeError,OSError,ArithmeticError) as error:

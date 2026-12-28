@@ -171,8 +171,10 @@ def compare_document(docx, operator):
     parsed = parse_docx(docx)
     if parsed['status'] == 'REJECTED':
         return {'status':'INPUT_REJECTED','reason':parsed['error'],'findings':[]}
+    from comparison_records import spacer_claim_route
+    blocked=spacer_claim_route(parsed,operator.get('spacer_operator'),Document(docx))
     try:
-        source = request('lab',operator)
+        source = request('lab',operator,**({'exclude_spacer':True} if blocked else {}))
     except (ValueError, TypeError) as error:
         return {'status':'REFERENCE_INPUT_ERROR','reason':str(error),'findings':[],'records':parsed['records']}
     ref = source['reference']
@@ -324,11 +326,10 @@ def compare_document(docx, operator):
         findings.extend(spacer_findings)
     if not findings:
         findings.append(finding(None,'lab.reference',None,None,'','Independent active Lab reference unavailable',numeric=False))
-    from comparison_records import mud_system_spacer_document
-    if mud_system_spacer_document(parsed):
-        for f in findings:
-            if f.get('field','').startswith('spacer.') or f.get('slurry')=='Spacer':
-                f.update(result='NOT_VERIFIABLE',reason='Mud System Spacer comparison deferred to B8; no conventional substitution',read_only=True,correction_eligible=False)
+    if blocked or ref.get('mud_system_review'):
+        f=finding(None,'lab.mud_system_boundary',None,None,'','Original operational review; no printed Mud System Lab claim',numeric=False)
+        f.update(reason=blocked or 'Current source operational review admitted separately; no printed Mud System Lab/cup comparison',read_only=True,correction_eligible=False)
+        findings.append(f)
     return finish(parsed,source,findings,[
         'PARTIAL only. Every measured observation is independently supplied; automatic recipes never predict Lab measurements',
         'API derivation requires original complete-source admission and explicit independent reference confirmation; absence is not zero',

@@ -1,6 +1,6 @@
 ## R2-SYNC2 current amendment — 27 December 2026
 
-The C06 editor supplies independent source prerequisites; it does not check Equipment Word claims. Exact Equipment claims are excluded from eligible rows, counts, engineer text, correction and Golden credit; raw records/locators remain. Source admission is distinct from qualified physical completion. Optional Pre Flush DV, three original Spacer doses and applicable per-role Overlap use existing typed/stale/session boundaries. Ordinary comparison needs no legacy provenance workflow; G03 production provenance remains strict. Mud System Spacer comparison remains deferred to B8.
+The C06 editor supplies independent source prerequisites; it does not check Equipment Word claims. Exact Equipment claims are excluded from eligible rows, counts, engineer text, correction and Golden credit; raw records/locators remain. Source admission is distinct from qualified physical completion. Optional Pre Flush DV, three original Spacer doses and applicable per-role Overlap use existing typed/stale/session boundaries. Ordinary comparison needs no legacy provenance workflow; G03 production provenance remains strict. Mud System source admission and physical completion are separate; no conventional projection is admitted for a Mud System Word claim.
 
 Earlier dated implementation notes below are historical where superseded by this amendment.
 
@@ -215,3 +215,7 @@ preview/copy/consent and session protections remain unchanged.
 ## B6 current shared CT intake
 
 CT uses existing C06 Vertical/geothermal and actual setting-depth Hardware choices, B4 preparation, and the exact confirmed current B5 Lab observations. Stage choices and canonical Main-volume identity come from original `ct_stages`; changing Main volume requires new choice inspection/selection. No second well, temperature, measured Lab or surface-hours authority is introduced. C08/C09 can reuse one fresh exact-input CT source projection within a run; source admission, qualified comparison and original operational gate metadata remain distinct in receipts. Missing/unconfirmed context withholds CT narratives while independent comparisons continue. New Section VI, placement and named NOTE findings are read-only; C10/G06 behavior and Mode B publication boundaries are unchanged.
+
+## B8 exclusive Mud System boundary
+
+The existing Spacer controls select the exclusive source system; Mud System hides the second Spacer density/material and conventional recipe controls. Shared independent Mud Weight is read-only for Spacer. Numeric zero/null and current measured confirmation use the existing committed-draft/revision/session boundary; changes revoke dependent reports and review eligibility. Legacy `standalone_spacer_admission` receipt naming now carries either exclusive system, with explicit system-specific source evidence. Source admission never means completed physical C07 or whole-program approval. See [C05](c05.md); all correction, Hardware, Golden and delivery protections remain.

@@ -202,5 +202,17 @@
       "authentic_golden_uat": "NOT_RUN",
       "remaining_gap": "Admission rejection tested; no complete authenticated program/correction chain"
     }
-  ]
+  ],
+  "B8_scope": {
+    "phase_IV_role": "Spacer",
+    "source_systems": [
+      "Spacer",
+      "Mud System"
+    ],
+    "source_system_config": "fluids_config.spacer_system_config",
+    "review": "Original current dedicated measured rheology confirmation required; never printed Mud System Lab credit",
+    "CT": "WITHHELD across new Mud System reference scope; no genuine CT terminal witness",
+    "golden_status": "NOT_RUN",
+    "verified_claim_credit": 0
+  }
 }

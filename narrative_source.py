@@ -67,7 +67,7 @@ def summary_reference(operator):
     if isinstance(operator,dict) and 'manual_summary' in operator:return manual_reference(operator)
     required={'job_type','fluids','hardware','placement_config','cement_operator','tops',
         'executive_summary_config','geo_md'}
-    if not isinstance(operator,dict) or not required<=set(operator) or set(operator)-required-{'mud_type','preflush_config','standalone_spacer'}:
+    if not isinstance(operator,dict) or not required<=set(operator) or set(operator)-required-{'mud_type','preflush_config','standalone_spacer','spacer_system_config','mud_density','mud_system_review'}:
         raise ValueError('Explicit independent narrative fields required; no state/approval flags')
     job=operator['job_type']
     if job not in db.JOB_TYPES:raise ValueError('Unknown canonical job')
@@ -80,7 +80,7 @@ def summary_reference(operator):
         raise ValueError('Independent measured depth required')
     eng.require_nonnegative_number(depth,'MD')
     # Existing adapters execute genuine validation/calculation authorities.
-    f=fluid_reference({k:operator[k] for k in ('job_type','fluids','mud_type','preflush_config','standalone_spacer') if k in operator})
+    f=fluid_reference({k:operator[k] for k in ('job_type','fluids','mud_type','preflush_config','standalone_spacer','spacer_system_config','mud_density','mud_system_review') if k in operator})
     well=well_reference({k:operator[k] for k in ('job_type','hardware','placement_config')})
     scopes=well['source_hardware_token_scopes']
     pc=operator['placement_config']

@@ -37,15 +37,19 @@ def main():
         st.text('Source pumping order: '+', '.join(active))
         st.caption('Enter independent facts only. Nothing is populated from Word. Optional fluids are never mandatory.')
     fluid_inputs = {}; slurries = {}; completion = True; neat_confirmations={}; preparation={}
-    spacer_context = {'selected': False}; spacer_config = None; preflush_context=None
+    spacer_context = {'selected': False}; spacer_config = None; preflush_context=None; spacer_system=None; mud_system_measurements=None
     for fluid in active:
         with st.expander(fluid+' — independent fluid / formulation inputs', expanded=True):
             prefix = f'{job}:{fluid}:'
             volume = st.number_input(fluid+' client volume (bbl)', value=None, key=prefix+'volume')
-            density = st.number_input(fluid+' density (pcf)', value=None, key=prefix+'density')
+            if fluid=='Spacer':spacer_system=st.selectbox('Spacer system',catalog['spacer_systems'],index=None,key=prefix+'system')
+            density = None if fluid=='Spacer' and spacer_system=='Mud System' else st.number_input(fluid+' density (pcf)', value=None, key=prefix+'density')
             rate = st.text_input(fluid+' pump rate (bbl/min; original source range syntax allowed)', key=prefix+'rate')
-            material = st.text_input(fluid+' material name (optional independent name)', key=prefix+'material')
+            material = '' if fluid=='Spacer' and spacer_system=='Mud System' else st.text_input(fluid+' material name (optional independent name)', key=prefix+'material')
             fluid_inputs[fluid] = {'volume': volume, 'density': density, 'pump_rate': rate}
+            if fluid=='Spacer' and spacer_system=='Mud System':
+                fluid_inputs[fluid].pop('density')
+                material=''
             if material: fluid_inputs[fluid]['material_name'] = material
             if fluid == 'Pre Flush':
                 kind=st.selectbox('Pre Flush source formulation type',catalog['procedure']['preflush_types'],index=None,key=prefix+'preflush:type')
@@ -56,7 +60,13 @@ def main():
                     preflush_context['nacl_multiplier']=st.number_input('Pre Flush independent salt ratio (lb/bbl)',value=None,key=prefix+'preflush:salt')
                 if kind in ('Water + Chemical Wash','Combined (Water + NaCl + Wash)'):
                     preflush_context['wash_multiplier']=st.number_input('Pre Flush independent chemical wash ratio (gal/bbl)',value=None,key=prefix+'preflush:wash')
-            if fluid == 'Spacer':
+            if fluid=='Spacer' and spacer_system=='Mud System':
+                spacer_context={'selected':True,'system':'Mud System',
+                    'dead_vol':st.number_input('Mud System independent Dead Volume (bbl)',value=None,key=prefix+'mud:dead'),
+                    'thinner_dose':st.number_input('Magneset Thinner independent dose (lb/bbl)',value=None,step=0.001,format='%.3f',key=prefix+'mud:dose')}
+                spacer_config,spacer_status=report.standalone_spacer_input({'active_fluids':active},spacer_context,catalog)
+                st.text('Mud System: '+spacer_status['status'])
+            if fluid == 'Spacer' and spacer_system!='Mud System':
                 spacer_context = {'selected': st.checkbox('Check configured Standalone Spacer', key=prefix+'standalone:selected')}
                 if spacer_context['selected']:
                     options = catalog['standalone_spacer']
@@ -93,11 +103,18 @@ def main():
                     'base_cement': base, 'cement_sg': sg, 'additives': adds}
     cop = {'job_type': job, 'active_fluids': active, 'slurries': slurries} if job and active and slurries and completion else None
     fop = {'job_type': job, 'mud_type': mud, 'fluids': fluid_inputs} if job and active and all(
-        f['volume'] is not None and f['density'] is not None and f['pump_rate'].strip() for f in fluid_inputs.values()) else None
+        f['volume'] is not None and (name=='Spacer' and spacer_system=='Mud System' or f.get('density') is not None) and f['pump_rate'].strip() for name,f in fluid_inputs.items()) else None
     if fop is not None and spacer_config is not None:
-        fop['standalone_spacer'] = spacer_config
+        fop['spacer_system_config' if spacer_system=='Mud System' else 'standalone_spacer'] = spacer_config
     if fop is not None and preflush_context is not None and all(v is not None for v in preflush_context.values()):
         fop['preflush_config']=preflush_context
+    if spacer_system=='Mud System':
+        weight=fluid_inputs.get('Displacement Fluid',{}).get('density')
+        if 'Displacement Fluid' not in active:
+            weight=st.number_input('Independent Mud Weight (pcf)',value=None,key=f'{job}:mud-weight')
+            if fop is not None:fop['mud_density']=weight
+        st.text('Effective Mud Weight (pcf): '+str(weight if weight is not None else 'INPUT_INCOMPLETE'))
+        if spacer_config is None:fop=None
     choices=None
     with st.expander('Independent source prerequisites (C06)'):
         hardware_on = st.checkbox('Provide independent equipment and well prerequisites')
@@ -155,6 +172,7 @@ def main():
         conditions = {}; measurements = {}; measured_fluid = None; measured_fluids = []; lab_confirmed = False; lab_groups = {}; lab_lots={}; lab_lot_rows=[]
         if lab_on:
             for key, label in (('bhct', 'BHCT (degF)'), ('bhst', 'BHST (degF)'), ('bhsp', 'BHSP (psi)'),('mud_density','Lab independent mud density (pcf; optional)')):
+                if key=='mud_density' and spacer_system=='Mud System':continue
                 value = st.number_input(label, value=None, key=f'lab:{job}:{key}')
                 if value is not None: conditions[key] = value
             lab_roles = [f for f in active if f in catalog['lab']['roles']]
@@ -165,7 +183,7 @@ def main():
             for fluid in measured_fluids:
                 qc = {}; prefix = f'lab:{job}:{fluid}:'
                 st.text(fluid+' — independent laboratory observations')
-                for key, label in (('free_water', 'Free water (ml)'), ('free_water_45', 'Free water at 45 degrees (ml)'), ('surface_hardened_hours', 'Surface hardened hours')):
+                for key, label in (() if fluid=='Spacer' and spacer_system=='Mud System' else (('free_water', 'Free water (ml)'), ('free_water_45', 'Free water at 45 degrees (ml)'), ('surface_hardened_hours', 'Surface hardened hours'))):
                     value = st.number_input(fluid+' '+label, value=None, key=prefix+key)
                     if value is not None: qc[key] = value
                 rheology = {}
@@ -204,11 +222,17 @@ def main():
                         or lab_lots is None or row['Source Code'] in lab_lots.get(row['Fluid'],{})):
                     lab_lots=None;break
                 lab_lots.setdefault(row['Fluid'],{})[row['Source Code']]=row['Actual Lot']
+            if spacer_system=='Mud System' and 'Spacer' in measurements:
+                mud_system_measurements=measurements.pop('Spacer')
+                measured_fluids=[f for f in measured_fluids if f!='Spacer']
             if lab_lots is None:st.warning('Lab lot entries require an active fluid, unique exact source Code and actual independent lot text.')
             lab_confirmed = st.checkbox('I confirm these independent Lab reference inputs (not Word approval)',
                 key='lab-confirmed:'+report.digest({'job':job,'mud':mud,'active':active,'conditions':conditions,
-                    'measurements':measurements,'cement':cop,'fluids':fop,'lots':lab_lots,'lot_rows':lab_lot_rows}))
+                    'measurements':measurements,'mud_system_measurements':mud_system_measurements,'cement':cop,'fluids':fop,'lots':lab_lots,'lot_rows':lab_lot_rows}))
             st.caption('Observations are independent; PV/YP and admitted API/strength use original source functions. Automatic 600-mL recipe masses are not measurements. Shared Main Lab applies to CT only with its current independent formulation and proved Lab layout; stages and unsupported Word roles remain NOT_VERIFIABLE. Optional lots use exact source Code; placeholders are not actual lots.')
+    if fop is not None and spacer_system=='Mud System':
+        fop['mud_system_review']={'conditions':{k:conditions[k] for k in ('bhct','bhst') if k in conditions},
+            'measurements':mud_system_measurements,'confirmed':lab_confirmed}
     lop = None
     if lab_on and job and active and (conditions or measurements or cop):
         lop = {'job_type': job, 'mud_type': mud, 'active_fluids': active, 'conditions': conditions, 'measurements': measurements, 'confirmed': lab_confirmed}
@@ -296,7 +320,7 @@ def main():
     draft = {'job': job, 'mud': mud, 'active': active, 'fluid_inputs': fluid_inputs, 'slurries': slurries,
         'hardware_on': hardware_on, 'hardware': hardware, 'lab_on': lab_on, 'conditions': conditions,
         'well_context':well_context,
-        'measurements': measurements, 'measured_fluid': measured_fluid, 'neat_confirmations':neat_confirmations,
+        'measurements': measurements, 'mud_system_measurements':mud_system_measurements, 'measured_fluid': measured_fluid, 'neat_confirmations':neat_confirmations,
         'measured_fluids': measured_fluids, 'lab_confirmed': lab_confirmed, 'lab_groups': lab_groups,
         'lab_lots':lab_lots,'lab_lot_rows':lab_lot_rows,
         'summary_text': text, 'approval': approval, 'confirmed': confirmed, 'procedure': procedure,

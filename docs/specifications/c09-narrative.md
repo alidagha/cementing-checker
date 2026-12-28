@@ -156,3 +156,7 @@ read-only. Current CT source/qualified-comparison metadata is separate from auth
 Golden or whole-R2 acceptance. J16's defective Procedure and affected sequence stay
 withheld; its independently valid Summary/NOTES remain available. No correction,
 Hardware completion, source repin or Windows/Word certificate is introduced.
+
+## B8 exclusive Mud System boundary
+
+Ordinary Procedure/NOTES carry the same independent Mud System configuration, shared weight and original current review as [C05](c05.md). No conventional Spacer Fresh Water mixing NOTE or cup is invented. Current source admission is distinct from physically completed C07 claims; all independent C02–C04, C05/C06, geometry, target/host/session and J16 guards remain. Mud System CT and unsupported physical source-title contexts stay withheld; no manual override or correction expansion is introduced.

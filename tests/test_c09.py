@@ -861,3 +861,24 @@ def test_b3_source_qualifiers_use_unique_current_purpose_tokens(bad):
     elif bad=='wrong-qualifier':p['executive_summary_config']['per_slurry']['Main']['liner_lap_m']=0
     else:p['hardware'][0]['MD (m)']='1300'
     with pytest.raises(ValueError):request(op,'procedure')
+
+
+
+def test_b8_ordinary_narratives_keep_current_system_and_no_conventional_note():
+    from test_c05 import mud_system_operator
+    op=operator();p=op['program'];mud=mud_system_operator();p.update({k:v for k,v in mud.items() if k!='fluids'})
+    p['fluids'].update(mud['fluids']);p['cement_operator']['job_type']=p['job_type']
+    p['cement_operator']['active_fluids']=['Spacer','Main','Displacement Fluid']
+    p['tops']['Main']['top_job_type']=p['job_type'];p['executive_summary_config']['job_type']=p['job_type'];p['placement_config']['job_type']=p['job_type']
+    doc=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b8-narrative-'))/'source.docx'
+    source=request(op,'render_procedure',str(doc));ref=source['reference']
+    word=Document(doc);tables={t.cell(0,0).text:t for t in word.tables}
+    assert 'Spacer Data' in tables and 'Spacer Additives Data' not in tables
+    assert tables['Spacer Data'].cell(1,4).text=='147 pcf'
+    assert not any('fresh water' in note.lower() and 'spacer' in note.lower() for note in ref['all_source_notes'])
+    assert 'standalone_spacer.py:calculate_spacer' not in ref['source_calls']
+    assert 'project_state.py:confirm_operational_lab_review' in ref['source_calls']
+    result=compare_document(doc,op)
+    assert any(f.get('locator') and f['result']=='MATCH' for f in result['findings']),result
+    stale=deepcopy(op);stale['program']['mud_system_review']['confirmed']=False
+    with pytest.raises(ValueError):request(stale,'procedure')

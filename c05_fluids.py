@@ -17,20 +17,37 @@ from c10_corrections import literal
 FLUID_HEADERS = ['Type', 'Name', 'Density (lb/ft3)', 'Volume (bbl)', 'Pump Rate (bbl/min)',
                  'Duration (hr:mn)', 'Cumulated Time (hr:mn)']
 SPACER_HEADERS = ['Item', 'Name', 'Material Type', 'lbs or gal', 'lbs / bbl or gal / bbl', 'lbs or gal (with dead Vol.)']
+MUD_SPACER_HEADERS = ['Item','Name','Material Type','Lbs or gal or bbl','(lbs or gal) / bbl']
 PREFLUSH_HEADERS = ['Item','Name','Material Type','lbs or gal','(lbs or gal) / bbl']
 
 
 def visible_table(parsed,anchor,section,document):
     """Existing unique-table binding plus the B4 literal section/grid proof."""
     table=unique_table(parsed,anchor,section)
+    source_title=False
+    if not table and anchor in ('Spacer Data','Spacer Additives Data') and section=='preflush':
+        from comparison_records import tables
+        candidates=[t for t in tables(parsed) if t[0]['table_anchor']==anchor
+            and t[0]['section']=='unknown' and norm(t[0].get('heading') or '')==norm('VI. Spacer Program')]
+        if len(candidates)!=1:return None
+        table=candidates[0];source_title=True
     if not table:return None
     loc=table[0]['locator'];body=document.element.body
     if loc['table_path'] or len({(r['locator']['row'],r['locator']['column']) for r in table})!=len(table):return None
-    boundaries=[b for b in list(body)[:loc['body_block']] if b.tag==qn('w:p') and heading(text_of(b)) is not None]
+    def boundary(element):
+        text=text_of(element)
+        if source_title and norm(text)==norm('VI. Spacer Program'):return 'preflush'
+        return heading(text) or ('unknown' if source_title and re.match(r'^\s*[IVX]+\.',text,re.I) else None)
+    boundaries=[b for b in list(body)[:loc['body_block']] if b.tag==qn('w:p') and boundary(b) is not None]
     try:
-        if not boundaries or heading(text_of(boundaries[-1]))!=section:return None
-        if sum(b.tag==qn('w:p') and heading(text_of(b))==section for b in body)!=1:return None
+        if not boundaries or boundary(boundaries[-1])!=section:return None
+        if sum(b.tag==qn('w:p') and boundary(b)==section for b in body)!=1:return None
         literal(boundaries[-1],document);literal(body[loc['body_block']],document)
+        if source_title:
+            ends=[b for b in list(body)[loc['body_block']+1:] if b.tag==qn('w:p') and boundary(b) is not None]
+            if not ends or norm(text_of(ends[0]))!=norm('VII. Laboratory Report'):return None
+            if sum(b.tag==qn('w:p') and heading(text_of(b))=='lab' for b in body)!=1:return None
+            literal(ends[0],document)
     except ValueError:return None
     return table
 
@@ -53,8 +70,10 @@ def compare_document(docx, operator):
     parsed = parse_docx(docx)
     if parsed['status'] == 'REJECTED':
         return {'status': 'INPUT_REJECTED', 'reason': parsed['error'], 'findings': []}
+    from comparison_records import spacer_claim_route
+    document=Document(docx);blocked=spacer_claim_route(parsed,operator,document)
     try:
-        source = request('fluids', operator)
+        source = request('fluids', operator, **({'exclude_spacer':True} if blocked else {}))
     except (ValueError, TypeError) as error:
         return {'status': 'REFERENCE_INPUT_ERROR', 'reason': str(error), 'findings': [], 'records': parsed['records']}
     ref = source['reference']
@@ -70,13 +89,14 @@ def compare_document(docx, operator):
         if row:
             seen.append((row[0]['locator']['row'], name))
         for col, key in ((1, 'material_name'), (2, 'density'), (3, 'volume'), (4, 'pump_rate'), (5, 'duration_str'), (6, 'cumul_time_str')):
+            if blocked and key in ('duration_str','cumul_time_str'):continue
             numeric = key == 'volume' and not (name=='Displacement Fluid' and str(values[key]).endswith('*'))
             record = row[col] if row and norm(row[col]['column_label'] or '') == norm(FLUID_HEADERS[col]) else None
             f = finding(record, 'fluid.' + key, values[key], ref['fluids'][name][key], '',
                 'project_state.refresh_fluids / phase_10_procedure._word_quantity_context', numeric=numeric)
             f.update(fluid=name, unit={'density': 'lb/ft3', 'volume': 'bbl', 'pump_rate': 'bbl/min', 'duration_str': 'hr:mn', 'cumul_time_str': 'hr:mn'}.get(key, 'text'))
             findings.append(f)
-    actual=[r for r in valid if len(r)==7 and r[0]['locator']['row']>headers[0][0]['locator']['row']] if valid else []
+    actual=[r for r in valid if len(r)==7 and r[0]['locator']['row']>headers[0][0]['locator']['row'] and not (blocked and r[0]['raw_text']=='Spacer')] if valid else []
     material_membership(findings,actual,ref['order'],'fluid.row_membership',0,None,bool(valid))
     for name in ref['order']:
         matches=[r for r in actual if r[0]['raw_text']==name]
@@ -95,6 +115,8 @@ def compare_document(docx, operator):
         'source_function': 'materials_db.HYDRAULIC_EXECUTION_ORDER / project_state.refresh_fluids',
         'result': ('MATCH' if printed==ref['order'] else 'DISCREPANCY') if valid and len(printed)==len(set(printed)) and set(printed)==set(ref['order']) else 'NOT_VERIFIABLE',
         'reason': 'Complete unique active-fluid rows required; not a program PASS', 'association_proof': 'One labeled Fluids table', 'delta': None, 'tolerance': None})
+    if blocked:
+        findings[-1].update(result='NOT_VERIFIABLE',source_rounded_expected=None,full_precision_expected=None,reason='Complete train order withheld at Spacer system boundary')
     if ref['spacer']:
         s = ref['spacer']
         table = visible_table(parsed, 'Spacer Additives Data', 'preflush',document)
@@ -189,11 +211,38 @@ def compare_document(docx, operator):
         f.update(fluid='Pre Flush',reference_state='MISSING_INDEPENDENT_CONFIGURATION',read_only=True,correction_eligible=False,
             reason='Independent Pre Flush type and applicable multipliers absent; fluid-train claims remain independently available')
         findings.append(f)
-    from comparison_records import mud_system_spacer_document
-    if mud_system_spacer_document(parsed):
+    if blocked:
+        findings.append(dict(field='spacer.system_boundary',locator=None,result='NOT_VERIFIABLE',
+            reason=blocked,source_rounded_expected=None,full_precision_expected=None,delta=None,
+            read_only=True,correction_eligible=False))
+    if ref.get('mud_system_spacer'):
+        values=ref['mud_system_spacer'];table=visible_table(parsed,'Spacer Data','preflush',document)
+        rr=rows(table) if table else []
+        labels=[r for r in rr if len(r)==4 and [c['raw_text'] for c in (r[0],r[2])]==['Volume','Weight']
+            and [c['locator']['column'] for c in r]==[0,2,3,4]]
+        pair=labels[0] if len(labels)==1 else None
+        for col,key,value,unit in ((1,'volume',values['volume'],'bbl'),(3,'density',values['weight'],'pcf')):
+            f=finding(pair[col] if pair else None,'mud_system_spacer.'+key,value,values['recipe']['volume_bbl' if key=='volume' else 'density_pcf'],unit,'Original source Mud System report projection')
+            f.update(fluid='Spacer',read_only=True,correction_eligible=False);findings.append(f)
+        headers=[row for row in rr if regular_columns(row) and [norm(c['raw_text']) for c in row]==[norm(h) for h in MUD_SPACER_HEADERS]]
+        actual=[row for row in rr if len(row)==5 and regular_columns(row) and row[0]['locator']['row']>headers[0][0]['locator']['row']] if len(headers)==1 else []
+        material_membership(findings,actual,[row['Name'] for row in values['rows']],'mud_system_spacer.row_membership',1,'Spacer',bool(headers))
+        for item,expected in enumerate(values['rows'],1):
+            matches=[row for row in actual if row[1]['raw_text']==expected['Name'] and all(c['association'] in (None,'Spacer') for c in row)]
+            row=matches[0] if len(matches)==1 else None
+            for col,key in enumerate(('Item','Name','Material Type','amount','ratio')):
+                value=str(item) if key=='Item' else expected[key]
+                f=finding(row[col] if row else None,'mud_system_spacer.'+key.lower().replace(' ','_'),value,value,'',
+                    'standalone_spacer.mud_system_formulation / original report display',numeric=False)
+                f.update(fluid='Spacer',material=expected['Name'],read_only=True,correction_eligible=False)
+                if key=='amount':f['full_precision_expected']=values['recipe']['required_mud_bbl' if expected['Name']=='Mud' else 'required_thinner_lb']
+                if key=='ratio' and expected['Name']=='Magneset Thinner':f['full_precision_expected']=operator['spacer_system_config']['thinner_dose']
+                if key=='ratio' and value=='-' and row and row[col]['value_state']=='DASH':
+                    f.update(result='MATCH',reason='Source-defined nonapplicability literal; never zero',reference_kind='SOURCE_NOT_APPLICABLE_LITERAL')
+                findings.append(f)
+    if ref.get('mud_system_spacer'):
         for f in findings:
-            if f.get('field','').startswith('spacer.') or f.get('slurry')=='Spacer':
-                f.update(result='NOT_VERIFIABLE',reason='Mud System Spacer comparison deferred to B8; no conventional substitution',read_only=True,correction_eligible=False)
+            if f.get('fluid')=='Spacer' or f.get('slurry')=='Spacer':f.update(read_only=True,correction_eligible=False)
     return finish(parsed, source, findings, [
         'PARTIAL only: optional fluids follow source applicability; no mandatory Pre Flush/Spacer/Diesel',
         'Operational Spacer Ahead/Behind have no independent chemical recipe; no unprinted total-time slot is invented',

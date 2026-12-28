@@ -353,6 +353,12 @@ def compare_document(path, operator, *, _current_reference=None):
     parsed=parse_docx(path)
     if parsed['status']=='REJECTED':return parsed
     source={};findings=[];document=None;procedure_visible=False
+    from comparison_records import spacer_claim_route
+    from docx import Document
+    program=operator.get('program',operator)
+    if 'manual_summary' not in program:
+        reason=spacer_claim_route(parsed,program,Document(path))
+        if reason:return {'status':'NOT_VERIFIABLE','reason':reason,'findings':[], 'records':parsed['records']}
     try:
         candidate=request(operator,'procedure') if _current_reference is None else _current_reference
         if (candidate.get('source_sha')!=SOURCE_SHA or candidate.get('operator_input_sha256')!=

@@ -401,3 +401,40 @@ def test_b5_lots_reject_unknown_placeholder_and_nonunique_materials(b5_mixed):
         with pytest.raises(ValueError):request('lab',bad)
     bad=deepcopy(op);bad['cement_operator']['slurries']['Main']['additives'].append(deepcopy(bad['cement_operator']['slurries']['Main']['additives'][0]))
     with pytest.raises(ValueError):request('lab',bad)
+
+
+def test_b8_dedicated_review_never_creates_printed_spacer_lab_claims(tmp_path):
+    sop={'job_type':'CSG 7"','mud_type':'WBM','fluids':{'Spacer':{'volume':10,'pump_rate':2}},'mud_density':147,
+        'spacer_system_config':{'system':'Mud System','dead_vol':2,'thinner_dose':35},
+        'mud_system_review':{'confirmed':True,'conditions':{'bhct':100,'bhst':140},
+            'measurements':{'rheology':{'bhct_down':{'selected':True,'readings':dict(zip(map(str,(300,200,100,60,30,6,3)),(168,116,64,41,24,8,6))),'gel_10_sec':8,'gel_10_min':10}}}}}
+    path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b8-lab-'))/'source.docx';request('render_fluids',sop,docx=str(path))
+    op={'job_type':sop['job_type'],'mud_type':'WBM','active_fluids':['Spacer'],'measurements':{},'conditions':{},'confirmed':True,'spacer_operator':sop}
+    result=compare_document(path,op)
+    assert result['reference']['reference']['mud_system_review']['status']=='ORIGINAL_SOURCE_REVIEW_ADMITTED'
+    assert result['reference']['reference']['spacer'] is None
+    assert not any(f.get('slurry')=='Spacer' and f.get('locator') for f in result['findings'])
+    assert not any('lab_sample' in c or 'spacer_lab_payload' in c for c in result['reference']['source_calls'])
+    conventional=deepcopy(sop);conventional.pop('spacer_system_config');conventional.pop('mud_system_review');conventional.pop('mud_density')
+    conventional['fluids']['Spacer']['density']=110
+    conventional['standalone_spacer']={'mode':'Barite','dead_vol':2,'tank_name':'Mud Reserve Tanks','limestone_available_lb':1500,'barite_available_lb':10000}
+    op['spacer_operator']=conventional
+    blocked=compare_document(path,op)
+    assert blocked['reference']['reference']['spacer_scope']=='WITHHELD_BEFORE_CHEMISTRY'
+    assert not any('lab_sample' in c or 'calculate_spacer' in c for c in blocked['reference']['source_calls'])
+    op['spacer_operator']=sop;op['measurements']={'Spacer':{'rheology':{}}}
+    assert compare_document(path,op)['status']=='REFERENCE_INPUT_ERROR'
+
+
+
+@pytest.mark.parametrize('cross',['job','mud','inactive','assembly','temperature'])
+def test_b8_operational_review_requires_current_shared_assembly(cross):
+    from test_c05 import mud_system_operator
+    sop=mud_system_operator();op={'job_type':sop['job_type'],'mud_type':'WBM','active_fluids':['Spacer','Displacement Fluid'],
+        'conditions':{'bhct':100,'bhst':140},'measurements':{},'confirmed':True,'spacer_operator':sop}
+    if cross=='job':sop['job_type']='CMT PLUG'
+    elif cross=='mud':sop['mud_type']='OBM'
+    elif cross=='inactive':op['active_fluids']=['Displacement Fluid']
+    elif cross=='assembly':sop['fluids'].pop('Displacement Fluid');sop['mud_density']=147
+    else:op['conditions']['bhct']=101
+    with pytest.raises(ValueError):request('lab',op)

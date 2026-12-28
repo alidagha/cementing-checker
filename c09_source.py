@@ -21,6 +21,7 @@ def ct_reference(operator,summary_only=False):
     import phase_10_procedure as report
     import well_profile
     from ct_stages import validate_stage_config,ct_stage_projection,decimal_text,main_volume
+    if 'spacer_system_config' in operator.get('program',{}):raise ValueError('Mud System CT report applicability not witnessed; no conventional substitution')
     from engineering_source import lab_reference
     if type(operator) is not dict or not {'program','preparation','well_geometry','ct_context'}<=set(operator) or set(operator)-{'program','preparation','well_geometry','ct_context','manual_procedure'}:
         raise ValueError('Complete independent CT program, preparation, well and measured Lab context required')
@@ -173,7 +174,7 @@ def procedure_reference(operator):
     active=summary['fluid_order'];slurries=list(program['cement_operator']['slurries'])
     if 'Pre Flush' in active and 'preflush_config' not in program:
         raise ValueError('Current independent Pre Flush chemistry required for Procedure')
-    if 'Spacer' in active and 'standalone_spacer' not in program:
+    if 'Spacer' in active and not set(program)&{'standalone_spacer','spacer_system_config'}:
         raise ValueError('Current independent Standalone Spacer recipe required for NOTES')
     if set(operator['preparation'])!=set(slurries):raise ValueError('Exactly active slurry preparation inputs required')
     geometry=deepcopy(operator['well_geometry'])
@@ -194,6 +195,11 @@ def procedure_reference(operator):
     for key in ('preflush_config','standalone_spacer'):
         if key in program:state['standalone_spacer_config' if key=='standalone_spacer' else key]=deepcopy(program[key])
     state['fluids_config']={'active':active,'params':deepcopy(program['fluids'])}
+    if 'spacer_system_config' in program:
+        from engineering_source import mud_system_state
+        original=mud_system_state(program)
+        for key in ('fluids_config','mud_density','well_data','mud_system_spacer_lab_qc','operational_lab_review_receipts'):
+            state[key]=deepcopy(original[key])
     state['hardware_table']=pd.DataFrame(program['hardware'])
     state['geo_md']=program['geo_md'];state['placement_config']=deepcopy(program['placement_config'])
     state['executive_summary_config']=deepcopy(program['executive_summary_config'])
@@ -259,7 +265,7 @@ def procedure_reference(operator):
             'total_sacks':p['total_sacks'],'total_water_bbl':p['mix_water']+p['dead_vol'],
             'mixing_tank':p['tank_name'],'blends':state['cement_blend_Scavenger'].to_dict('records'),
             'additives':state['cement_calc_Scavenger'].to_dict('records')}
-    if 'Spacer' in active:
+    if 'Spacer' in active and 'spacer_system_config' not in program:
         from engineering_source import fluid_reference
         scoped=fluid_reference({k:program[k] for k in ('job_type','fluids','mud_type','standalone_spacer') if k in program})['spacer']
         from standalone_spacer import lab_sample
@@ -271,13 +277,17 @@ def procedure_reference(operator):
                 'Material Type':'Water' if row['Material']=='Fresh Water' else types[row['Material']],
                 'Lot Number':'','Design Unit':row['Unit']}) for row in sample['rows']],
             'lab_mass_g':sample['mass_g']}
+    mud_spacer=None
+    if 'spacer_system_config' in program:
+        from engineering_source import fluid_reference
+        mud_spacer=fluid_reference({k:program[k] for k in ('job_type','fluids','mud_type','spacer_system_config','mud_density','mud_system_review') if k in program})['mud_system_spacer']
     notes=report.build_ordered_notes(program['job_type'],{},state['total_pump_time_min'],payload,
         report.centralizer_applicable(program['job_type']),is_vertical=geometry['type']=='Vertical',
         scavenger_payload=scavenger,spacer_payload=spacer)
     context={**notes,'executive_summary':summary['text'],'procedure_steps':lines,
         'slurries':payload,'fluids_train':list(state['fluid_data'].values()),
         'well_data':{},'hardware':[],'has_preflush':False,'has_spacer':spacer is not None,'has_scavenger':scavenger is not None,
-        'standalone_spacer':spacer,'scavenger':scavenger,
+        'standalone_spacer':spacer,'scavenger':scavenger,**({'mud_system_spacer':mud_spacer} if mud_spacer else {}),
         'has_open_hole_notes':report.centralizer_applicable(program['job_type'])}
     return {'text':text,'official_generated_text':official,'procedure_steps':lines,
         'kind':kind,'function':'phase_10_procedure.py:generate_official_procedure; build_ordered_notes; synchronize_report_texts',

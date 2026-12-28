@@ -38,7 +38,7 @@ The fresh runtime must be outside this checkout and all Git worktrees. Provision
 
 `--seed` generates new structural equivalents needed by unchanged tests. Files historically named `red-baseline.json` or `c03-baseline.json` are fresh runtime controls here, never evidence of a historical RED. Accepted historical files remain private and unchanged. No sanitized replacement or byte identity of original customer DOCX is asserted. The only packaged DOCX is the exact locked template inside the verified source archive.
 
-The R2-SYNC2 authority is exact App commit `a7f356118ac3e633cf2c891c5423f32e42308ab4`. Its single 176-member bundle includes the original 170 paths at target bytes, `ui_sections.py`, `cfw128_method_context.py` and four exact Owner-authorized Arial faces. The original source font guard is retained. Pumping Simulation is fixed OFF through the source preference; numerical charts/AGCO/CFW remain outside Checker verification. J16 Procedure withholding remains. Tubular and Casing Hardware Word verification is permanently excluded (B7 cancelled); raw records and independent equipment/geometry prerequisites remain. Mud System Spacer comparison remains B8. Native Windows/Word and authentic Golden remain unverified.
+The R2-SYNC2 authority is exact App commit `a7f356118ac3e633cf2c891c5423f32e42308ab4`. Its single 176-member bundle includes the original 170 paths at target bytes, `ui_sections.py`, `cfw128_method_context.py` and four exact Owner-authorized Arial faces. The original source font guard is retained. Pumping Simulation is fixed OFF through the source preference; numerical charts/AGCO/CFW remain outside Checker verification. J16 Procedure withholding remains. Tubular and Casing Hardware Word verification is permanently excluded (B7 cancelled); raw records and independent equipment/geometry prerequisites remain. Mud System Spacer uses exclusive independent source-shaped configuration and current original measured-review admission; field findings are read-only. Native Windows/Word and authentic Golden remain unverified.
 
 ## Selected-DV example
 
@@ -184,3 +184,7 @@ One Main cup remains shared; source admission and physical comparison are separa
 No rig-site displacement/capacity, historical Manual Override, J16 Procedure fix,
 Hardware completion, authentic Golden, Windows/Word or full R2 certificate is claimed.
 Mode B publishes no PR or Hosted CI; W2 HOLD and PARTIAL_FINDINGS_ONLY remain.
+
+## B8 exclusive Mud System boundary
+
+B8 adds explicit exclusive Mud System selection for the Phase IV Spacer role, source-backed read-only field/Fluid Sequence findings and a current dedicated measured-review prerequisite. See [C05](docs/specifications/c05.md) for the independent schema and physical binding. Printed Mud System Lab/cup/rheology claims, unwitnessed CT applicability and authentic Golden remain unqualified; Hardware and all existing exclusions stay unchanged.

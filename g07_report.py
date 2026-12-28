@@ -96,6 +96,14 @@ def standalone_spacer_input(inputs, context, source_catalog):
         return outcome('INPUT_REJECTED', 'Explicit configured-Spacer selection required')
     if not context['selected']:
         return outcome('NOT_RUN', 'Configured Standalone Spacer not selected')
+    if context.get('system')=='Mud System':
+        if set(context)!={'selected','system','dead_vol','thinner_dose'} or 'Spacer' not in inputs.get('active_fluids',[]):
+            return outcome('INPUT_REJECTED','Exact active independent Mud System fields required')
+        if any(context[k] is None for k in ('dead_vol','thinner_dose')):
+            return outcome('INPUT_INCOMPLETE','Independent Mud System DV and thinner dose required; null is not zero')
+        if any(type(context[k]) not in (int,float) or not math.isfinite(context[k]) for k in ('dead_vol','thinner_dose')):
+            return outcome('INPUT_REJECTED','Finite typed Mud System numbers required')
+        return {k:v for k,v in context.items() if k!='selected'}, {'status':'STRUCTURALLY_COMPLETE','reason':'Original system validation and current measured review run on explicit check'}
     dose_fields=set(source_catalog['standalone_spacer']['dose_defaults'])
     fields = {'mode', 'dead_vol', 'tank_name', 'limestone_available_lb', 'barite_available_lb'} | dose_fields
     if set(context) - fields - {'selected'}:
@@ -254,11 +262,11 @@ def procedure_input(inputs, context, source_catalog, *, summary_only=False, choi
         preparation['Scavenger']=scav
     program={'job_type':job,'geo_md':context['geo_md'],'hardware':hop['hardware'],'fluids':fop['fluids'],
         'cement_operator':cop,'placement_config':pc,'tops':tops,'executive_summary_config':metadata}
-    for key in ('mud_type','preflush_config','standalone_spacer'):
+    for key in ('mud_type','preflush_config','standalone_spacer','spacer_system_config','mud_density','mud_system_review'):
         if key in fop:program[key]=fop[key]
     # Old ordinary callers retain their exact eight-key program schema.
     if not ct and 'Diesel' not in active and set(active)<=set(options['roles']):program.pop('mud_type',None)
-    if not summary_only and ('Pre Flush' in active and 'preflush_config' not in program or 'Spacer' in active and 'standalone_spacer' not in program):return None,unavailable
+    if not summary_only and ('Pre Flush' in active and 'preflush_config' not in program or 'Spacer' in active and not set(program)&{'standalone_spacer','spacer_system_config'}):return None,unavailable
     if not narrative_tokens(program,choices,options['manual_target']):return None,unavailable
     operator=program if summary_only else {'program':program,'preparation':preparation,
         'well_geometry':{'version':options['well_version'],'type':context['well_type'],'td_m':context.get('td_m')}}
@@ -304,7 +312,7 @@ def procedure_identity(inputs, operator, source_catalog, *, summary_only=False):
             and same(p['cement_operator'],inputs['cement']) and inputs['cement']['active_fluids']==active
             and set(inputs['cement']['slurries'])==cement and set(p['fluids'])==set(active)
             and same(p['fluids'],inputs['fluids']['fluids']) and same(p['hardware'],inputs['hardware']['hardware'])
-            and all(same(p.get(k),inputs['fluids'].get(k)) for k in ('preflush_config','standalone_spacer'))
+            and all(same(p.get(k),inputs['fluids'].get(k)) for k in ('preflush_config','standalone_spacer','spacer_system_config','mud_density','mud_system_review'))
             and p['placement_config']['job_type']==job and p['executive_summary_config']['job_type']==job
             and set(p['tops'])==set(p['executive_summary_config']['per_slurry'])==placement
             and all(p['tops'][n]['top_job_type']==job for n in placement)
@@ -928,13 +936,14 @@ class PrivateSession:
         spacer_admission = None;ct_projection=None
         fop = submitted.get('fluids')
         spacer_context = widget_snapshot.get('standalone_spacer') if widget_snapshot is not None else None
-        if spacer_context is None and type(fop) is dict and type(fop.get('standalone_spacer')) is dict:
-            spacer_context = dict(fop['standalone_spacer'], selected=True)
+        spacer_key='spacer_system_config' if type(fop) is dict and 'spacer_system_config' in fop else 'standalone_spacer'
+        if spacer_context is None and type(fop) is dict and type(fop.get(spacer_key)) is dict:
+            spacer_context = dict(fop[spacer_key], selected=True)
         if spacer_context is not None:
             config, spacer_admission = standalone_spacer_input(submitted, spacer_context, self.source_catalog)
             if fop is not None and type(fop) is not dict:
                 raise Refusal('C05 requires an independent fluid operator')
-            if fop is not None and digest(fop.get('standalone_spacer')) != digest(config):
+            if fop is not None and digest(fop.get(spacer_key)) != digest(config):
                 raise Refusal('C05 configuration does not match the committed independent draft')
             if spacer_context.get('selected') and fop is not None:
                 if (fop['job_type'] != submitted['job_type'] or fop.get('mud_type', submitted['mud_type']) != submitted['mud_type']
@@ -1084,13 +1093,13 @@ class PrivateSession:
                 if (source['source_sha'] != pins['source_sha'] or source['operator_input_sha256'] != digest(submitted[key])
                         or source['reference']['template_sha256'] != pins['template_sha256']):
                     raise Refusal('C07 source/operator/template identity is unproved')
-            if name == 'C05' and type(fop) is dict and fop.get('standalone_spacer') is not None:
-                if result['status'] == 'PARTIAL_FINDINGS_ONLY':
+            if name == 'C05' and type(fop) is dict and fop.get(spacer_key) is not None:
+                if result['status'] == 'PARTIAL_FINDINGS_ONLY' and not result['reference']['reference'].get('spacer_scope'):
                     source = result['reference']
                     if (source['source_sha'] != pins['source_sha'] or source['operator_input_sha256'] != digest(fop)
-                            or source['reference']['spacer'] is None):
+                            or not (source['reference'].get('spacer') or source['reference'].get('mud_system_spacer'))):
                         raise Refusal('C05 configured source identity is unproved')
-                    spacer_admission = {'status': 'SOURCE_ADMITTED', 'reason': 'Original C05 Standalone Spacer source accepted the submitted configuration',
+                    spacer_admission = {'status': 'SOURCE_ADMITTED', 'reason': 'Original source accepted the exclusive Spacer configuration and applicable current review; physical comparison is separate',
                                         'operator_sha256': digest(fop)}
                 else:
                     spacer_admission = {'status': 'INPUT_REJECTED', 'reason': 'Original C05 source rejected the configured formulation'}
@@ -1122,7 +1131,8 @@ class PrivateSession:
             current=all(results.get(name,{}).get('status')=='PARTIAL_FINDINGS_ONLY'
                 and results[name].get('reference',{}).get('source_sha')==pins['source_sha']
                 and results[name]['reference'].get('operator_input_sha256')==digest(submitted.get(key))
-                and (name!='C07' or name in completed) for name,key in dependencies)
+                and not results[name]['reference'].get('reference',{}).get('spacer_scope')
+                and (name!='C07' or name in completed or results[name]['reference']['reference'].get('mud_system_review',{}).get('status')=='ORIGINAL_SOURCE_REVIEW_ADMITTED') for name,key in dependencies)
             identity=admission['status']=='SOURCE_ADMITTED' and procedure_identity(submitted,procedure,self.source_catalog)
             choice=self.current_hardware_choices(submitted['job_type'],procedure['program']['hardware']) if identity else None
             if not identity:
@@ -1371,6 +1381,7 @@ if __name__ == '__main__' and sys.argv[1:] == ['--catalog']:
             'descriptions_by_job':{job:list(db.HARDWARE_DESCRIPTIONS)+sorted(placement.target_descriptions(job)-set(db.HARDWARE_DESCRIPTIONS)) if job==db.CT_JOB else list(db.HARDWARE_DESCRIPTIONS) for job in db.JOB_TYPES},
             'placement_fields':['job_type','target_row','manual_depth_m','chart_excess_mode',*(f for f,_,_ in placement.EXCESS_FIELDS),'host_row','tie_back_liner_lap_m']},
         'eligible': {job: {mud: project_state.available_fluid_types({'job_type': job, 'mud_type': mud}) for mud in ('WBM', 'OBM')} for job in db.JOB_TYPES},
+        'spacer_systems':list(standalone_spacer.SPACER_SYSTEMS),
         'standalone_spacer': {'modes': list(standalone_spacer.MODES), 'dose_defaults':standalone_spacer.DEFAULT_DOSES,
             'tanks': {job: db.get_available_tanks(job) for job in db.JOB_TYPES}},
         'lab': {'roles': [*db.PHASE7_LAB_FLUIDS, 'Spacer'], 'ordinary_roles': list(db.PLACEMENT_SLURRIES),

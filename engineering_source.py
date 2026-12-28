@@ -115,12 +115,52 @@ def render_cement_fixture(reference, destination):
     template.save(destination)
 
 
-def fluid_reference(operator):
+def mud_system_state(operator, *, require_review=True):
+    """Independent input -> original system validators and genuine review transition."""
+    import standalone_spacer as spacer
+    import project_state as ps
+    import engineering_tools as eng
+    config=operator['spacer_system_config']
+    if ('standalone_spacer' in operator or 'Spacer' not in operator['fluids']
+            or type(config) is not dict or set(config)!={'system','dead_vol','thinner_dose'}
+            or config['system']!='Mud System' or operator.get('mud_type') not in ('WBM','OBM')):
+        raise ValueError('Exclusive active independent Mud System configuration required')
+    spacer.validate_system_config(config)
+    row=operator['fluids']['Spacer']
+    if type(row.get('volume')) not in (int,float) or not math.isfinite(row['volume']):
+        raise ValueError('Typed finite independent Mud System programmed volume required')
+    if set(row)-{'volume','pump_rate'}:
+        raise ValueError('Mud System uses shared Mud Weight and source material; no second Spacer density/material')
+    weight=operator['fluids'].get('Displacement Fluid',{}).get('density',operator.get('mud_density'))
+    if 'mud_density' in operator and eng.require_fluid_density('Displacement Fluid',operator['mud_density'])!=eng.require_fluid_density('Displacement Fluid',weight):
+        raise ValueError('Conflicting independent Mud Weight authorities')
+    state={'job_type':operator['job_type'],'mud_type':operator['mud_type'],'mud_density':weight,
+        'fluids_config':{'active':list(operator['fluids']),'params':deepcopy(operator['fluids']),
+            'spacer_system_config':deepcopy(config)}}
+    spacer.mud_system_formulation(state)
+    if not require_review:return state
+    review=operator.get('mud_system_review')
+    if review is None:raise ValueError('Current independently confirmed Mud System measured review required')
+    if (type(review) is not dict or set(review)!={'conditions','measurements','confirmed'}
+            or type(review['conditions']) is not dict or set(review['conditions'])!={'bhct','bhst'}
+            or review['confirmed'] is not True):
+        raise ValueError('Only current independent temperatures, measured rheology and explicit confirmation admitted')
+    if any(type(v) not in (int,float) or not math.isfinite(v) for v in review['conditions'].values()):
+        raise ValueError('Finite typed independent review temperatures required')
+    state['well_data']=deepcopy(review['conditions'])
+    state[ps.MUD_SYSTEM_SPACER_QC]=deepcopy(review['measurements'])
+    # This is the original Phase VII button's transition, never a constructed receipt.
+    ps.confirm_operational_lab_review(state,'Spacer')
+    ps.require_measured_lab_review(state,'Spacer')
+    return state
+
+
+def fluid_reference(operator, *, exclude_spacer=False):
     import materials_db as db
     import project_state as state_source
     import standalone_spacer as spacer
     import phase_10_procedure as report
-    allowed = {'job_type', 'fluids', 'mud_type', 'standalone_spacer', 'preflush_config'}
+    allowed = {'job_type', 'fluids', 'mud_type', 'standalone_spacer', 'preflush_config', 'spacer_system_config', 'mud_density', 'mud_system_review'}
     if not isinstance(operator, dict) or set(operator) - allowed or not {'job_type', 'fluids'} <= set(operator):
         raise ValueError('Expected job_type and independent fluids; optional mud_type/standalone_spacer')
     if operator['job_type'] not in db.JOB_TYPES or not isinstance(operator['fluids'], dict):
@@ -130,15 +170,22 @@ def fluid_reference(operator):
         raise ValueError('Unknown/empty active fluid selection')
     if 'Diesel' in fluids and operator.get('mud_type') not in ('WBM', 'OBM'):
         raise ValueError('Independent mud_type required to establish Diesel applicability')
+    mud_system='spacer_system_config' in operator
+    if mud_system and operator['job_type']==db.CT_JOB and not exclude_spacer:
+        raise ValueError('Mud System CT terminal applicability is unproved; no qualified reference or conventional substitution')
+    if not mud_system and set(operator)&{'mud_density','mud_system_review'}:raise ValueError('No inactive Mud System inputs')
+    if 'standalone_spacer' in operator and mud_system:raise ValueError('Mutually exclusive Spacer systems required')
     for name, values in fluids.items():
-        if not isinstance(values, dict) or set(values) - {'volume', 'density', 'pump_rate', 'material_name'} or not {'volume', 'density', 'pump_rate'} <= set(values):
+        required={'volume','pump_rate'} if mud_system and name=='Spacer' else {'volume','density','pump_rate'}
+        if not isinstance(values, dict) or set(values) - {'volume', 'density', 'pump_rate', 'material_name'} or not required <= set(values):
             raise ValueError('Explicit volume/density/pump_rate required for each active fluid')
         # Source accepts ranges for density/rate; booleans are not measurements.
-        if any(isinstance(values[k], bool) or values[k] is None for k in ('volume', 'density', 'pump_rate')):
+        if any(isinstance(values[k], bool) or values[k] is None for k in required):
             raise ValueError('Missing/boolean fluid input')
     state = {'job_type': operator['job_type'], 'mud_type': operator.get('mud_type', 'WBM'),
         'fluids_config': {'active': list(fluids), 'params': fluids},
         'mud_density': fluids.get('Displacement Fluid', {}).get('density')}
+    if mud_system:state=mud_system_state(operator,require_review=not exclude_spacer)
     state_source.refresh_fluids(state)
     if set(state['fluid_data']) != set(fluids):
         raise ValueError('Source applicability rejected an explicitly active fluid')
@@ -177,7 +224,7 @@ def fluid_reference(operator):
         data.update(rows=preflush_rows,volume=data['volume_bbl'],weight=data['density_pcf'])
     projected = report._word_quantity_context({'fluids_train': list(state['fluid_data'].values())})['fluids_train']
     reference['word_fluids'] = dict(zip(reference['order'], projected, strict=True))
-    if 'standalone_spacer' in operator:
+    if 'standalone_spacer' in operator and not exclude_spacer:
         if 'Spacer' not in fluids:
             raise ValueError('No inactive Spacer formulation inputs')
         state['standalone_spacer_config'] = operator['standalone_spacer']
@@ -191,6 +238,23 @@ def fluid_reference(operator):
             'volume_display': f"{round_half_up(recipe['pumped_volume_bbl'], 1):.1f}",
             'density_display': f"{recipe['density_pcf']:g}",
             'tank': operator['standalone_spacer']['tank_name']}
+    if mud_system and not exclude_spacer:
+        from engineering_tools import round_half_up
+        recipe=spacer.mud_system_formulation(state);dose=spacer.mud_system_spacer_dose(state)
+        # Same original report-only presentation as the witnessed master context;
+        # all quantities come from the original formulation/rounding authorities.
+        reference['mud_system_spacer']={'recipe':recipe,'volume':f"{round_half_up(recipe['volume_bbl'],1):.1f}",
+            'weight':f"{recipe['density_pcf']:g}",'rows':[
+                {'Name':'Mud','Material Type':'Mud System','amount':f"{round_half_up(recipe['required_mud_bbl'],1):.1f} bbl",'ratio':'-'},
+                {'Name':'Magneset Thinner','Material Type':'Dispersant','amount':f"{round_half_up(recipe['required_thinner_lb'],1):.1f} lb",'ratio':f"{round_half_up(dose,1):.1f}"}],
+            'review_digest':state_source.operational_lab_review_digest(state,'Spacer'),
+            'source_signature':report.fingerprint([recipe,dose,state_source.operational_lab_review_digest(state,'Spacer')])}
+    if exclude_spacer:
+        reference['spacer_scope']='WITHHELD_BEFORE_CHEMISTRY'
+        reference['fluids']={k:v for k,v in reference['fluids'].items() if k!='Spacer'}
+        reference['word_fluids']={k:v for k,v in reference['word_fluids'].items() if k!='Spacer'}
+        reference['order']=[n for n in reference['order'] if n!='Spacer']
+        reference['total_pump_time_min']=None
     spacer_payload = {'note_body': reference['spacer']['recipe']['note']} if reference['spacer'] else None
     notes = report.build_ordered_notes(operator['job_type'], {}, state['total_pump_time_min'], [], False,
         spacer_payload=spacer_payload)
@@ -209,6 +273,7 @@ def render_fluid_fixture(reference, destination):
         'well_data': {}, 'hardware': [], 'has_preflush': 'preflush' in reference, 'has_scavenger': False,
         'executive_summary': 'SYNTHETIC C05 structural control; not an App golden or measured laboratory report.',
         'procedure_steps': []}
+    if 'mud_system_spacer' in reference:context['mud_system_spacer']=reference['mud_system_spacer']
     if 'preflush' in reference:context['preflush']=reference['preflush']
     if reference['spacer']:
         s = reference['spacer']
@@ -364,7 +429,7 @@ def render_well_fixture(reference, destination):
     template.save(destination)
 
 
-def lab_reference(operator):
+def lab_reference(operator, *, exclude_spacer=False):
     """Independent observations, genuine source fitting/admission, never predicted measurements."""
     import pandas as pd
     import materials_db as db
@@ -424,7 +489,20 @@ def lab_reference(operator):
     def valid_lot(value):
         return isinstance(value,str) and value.strip().casefold() not in ('','-','lab sample','none','n/a','nan')
     grids={};result['recipe_tables']={}
+    mud_system=type(operator.get('spacer_operator')) is dict and 'spacer_system_config' in operator['spacer_operator']
+    if mud_system and ('Spacer' in observations or 'Spacer' in lots):raise ValueError('Mud System review is dedicated; no conventional Spacer QC or lots')
+    if 'spacer_operator' in operator:
+        sop=operator['spacer_operator']
+        if (type(sop) is not dict or 'Spacer' not in active or sop.get('job_type')!=job
+                or sop.get('mud_type','WBM')!=operator.get('mud_type','WBM')
+                or type(sop.get('fluids')) is not dict or set(sop['fluids'])-set(active)
+                or mud_system and set(sop['fluids'])!=set(active)):
+            raise ValueError('Spacer review belongs to another/inactive job, mud or fluid assembly')
+        review=sop.get('mud_system_review');review_conditions=review.get('conditions') if isinstance(review,dict) else None
+        if mud_system and any(k in conditions and (not isinstance(review_conditions,dict) or conditions[k]!=review_conditions.get(k)) for k in ('bhct','bhst')):
+            raise ValueError('Shared independent review temperatures conflict')
     for fluid in active:
+        if fluid=='Spacer' and (mud_system or exclude_spacer):continue
         role = ('ordinary_lab' if fluid in db.PLACEMENT_SLURRIES and (job != db.CT_JOB or cement and fluid=='Main') else
                 'spacer_lab' if fluid == 'Spacer' else 'WORD_MAPPING_NOT_VERIFIABLE')
         item = {'role': role, 'rheology': {}, 'lab': dict(conditions, rheology={}), 'payload_admitted': False,
@@ -513,18 +591,19 @@ def lab_reference(operator):
         # Run the original Word presentation over a template-only copy.
         item['display'] = report._word_quantity_context({'slurries': [{'name': fluid, 'lab': item['lab']}]})['slurries'][0]['lab']
     if set(lots)-set(result['recipe_tables'])-({'Spacer'} if 'spacer_operator' in operator else set()):raise ValueError('No source-applicable recipe for supplied lots')
-    if 'spacer_operator' in operator:
-        sop = operator['spacer_operator']
-        if 'Spacer' not in active or sop.get('job_type') != job or set(sop.get('fluids', {})) - set(active):
-            raise ValueError('Spacer reference belongs to another/inactive job or fluid')
-        sref = fluid_reference(sop)
-        if sref['spacer'] is None:
-            raise ValueError('Explicit configured Standalone Spacer required')
+    if 'spacer_operator' in operator and not exclude_spacer:
+        sop=operator['spacer_operator'];sref=fluid_reference(sop)
         if cement:
             for fluid in set(sref['fluids']) & set(cement['slurries']):
                 if (sref['fluids'][fluid]['volume'] != operator['cement_operator']['slurries'][fluid]['client_volume_bbl']
                         or sref['fluids'][fluid]['effective_density'] != float(cement['slurries'][fluid]['density'])):
                     raise ValueError('Conflicting independent cement/Spacer reference inputs')
+        if mud_system:
+            result['mud_system_review']={'status':'ORIGINAL_SOURCE_REVIEW_ADMITTED','digest':sref['mud_system_spacer']['review_digest']}
+        elif sref['spacer'] is None:
+            raise ValueError('Explicit configured Standalone Spacer required')
+    if exclude_spacer:result['spacer_scope']='WITHHELD_BEFORE_CHEMISTRY'
+    if 'spacer_operator' in operator and not mud_system and not exclude_spacer:
         recipe = sref['spacer']['recipe']; sample = spacer_source.lab_sample(recipe)
         state = {'job_type': job, 'fluids_config': {'active': list(sop['fluids']), 'params': sop['fluids']},
             'standalone_spacer_config': sop['standalone_spacer']}
@@ -647,7 +726,7 @@ def run(payload):
         if payload['action'] not in ('fluids', 'render_fluids', 'well', 'render_well', 'lab', 'render_lab', 'cement', 'render_cement'):
             raise ValueError('Unsupported source action')
         function = cement_reference if payload['action'] in ('cement', 'render_cement') else lab_reference if payload['action'] in ('lab', 'render_lab') else well_reference if payload['action'] in ('well', 'render_well') else fluid_reference
-        reference = function(payload['operator'])
+        reference = function(payload['operator'],exclude_spacer=payload.get('exclude_spacer',False)) if function in (fluid_reference,lab_reference) else function(payload['operator'])
         if reference.get('cement_reference'):
             calls.update(reference['cement_reference']['source_calls'])
         if payload['action'].startswith('render_'):

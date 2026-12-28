@@ -145,6 +145,12 @@ def compare_document(path, operator, *, _current_reference=None):
         'source_function':None,'original_source_orders':[],'association_proof':None}
     source={};admitted=False
     extra=[]
+    from comparison_records import spacer_claim_route
+    from docx import Document
+    program=operator.get('program',operator)
+    if 'manual_summary' not in program:
+        reason=spacer_claim_route(parsed,program,Document(path))
+        if reason:return {'status':'NOT_VERIFIABLE','reason':reason,'findings':[], 'records':parsed['records']}
     try:
         source=request(operator) if _current_reference is None else _current_reference
         verify_source()

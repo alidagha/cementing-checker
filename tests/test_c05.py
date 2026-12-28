@@ -313,7 +313,7 @@ def test_sync2_spacer_dose_native_source_rejection(bad):
 
 
 def test_sync2_mud_system_marker_withholds_conventional_claims(case,monkeypatch,tmp_path):
-    p,op,source=case;monkeypatch.setattr('c05_fluids.request',lambda *a,**k:source)
+    p,op,source=case
     doc=Document(p);table=doc.add_table(rows=1,cols=1);table.cell(0,0).text='Spacer Data'
     # Use an in-scope section so the parser retains the raw alternative-system marker.
     existing=next(t for t in doc.tables if t.cell(0,0).text=='Spacer Additives Data')
@@ -321,6 +321,135 @@ def test_sync2_mud_system_marker_withholds_conventional_claims(case,monkeypatch,
     target=tmp_path/'mud-system.docx';doc.save(target)
     result=compare_document(target,op)
     affected=[f for f in result['findings'] if f['field'].startswith('spacer.')]
-    assert affected and all(f['result']=='NOT_VERIFIABLE' and 'B8' in f['reason'] for f in affected)
-    assert all(f['result']=='MATCH' for f in result['findings'] if f['field'].startswith('fluid.') and f.get('slurry')!='Spacer')
-    assert all(f['result']=='NOT_VERIFIABLE' and 'B8' in f['reason'] for f in result['findings'] if f.get('slurry')=='Spacer')
+    assert affected and all(f['result']=='NOT_VERIFIABLE' and f.get('source_rounded_expected') is None for f in affected)
+    assert all(f['result']=='MATCH' for f in result['findings'] if f['field'].startswith('fluid.') and f.get('fluid')!='Spacer' and f['field']!='fluid.execution_order')
+    assert result['reference']['reference']['spacer'] is None
+    assert 'standalone_spacer.py:calculate_spacer' not in result['reference']['source_calls']
+    assert not any(f.get('slurry')=='Spacer' and f.get('source_rounded_expected') is not None for f in result['findings'])
+
+
+def mud_system_operator():
+    return {'job_type':'CSG 7"','mud_type':'WBM','fluids':{
+        'Spacer':{'volume':10,'pump_rate':2},
+        'Displacement Fluid':{'volume':20,'density':147,'pump_rate':2}},
+        'spacer_system_config':{'system':'Mud System','dead_vol':2,'thinner_dose':35.0},
+        'mud_system_review':{'conditions':{'bhct':100,'bhst':140},'confirmed':True,
+            'measurements':{'rheology':{'bhct_down':{'selected':True,
+                'readings':dict(zip(map(str,(300,200,100,60,30,6,3)),(168,116,64,41,24,8,6))),
+                'gel_10_sec':8,'gel_10_min':10}}}}}
+
+
+def test_b8_exclusive_source_physical_and_wrong_system_boundary(tmp_path):
+    op=mud_system_operator();path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b8-physical-'))/'source.docx'
+    source=request('render_fluids',op,docx=str(path));ref=source['reference']
+    assert ref['spacer'] is None and ref['mud_system_spacer']['recipe']=={
+        'volume_bbl':10,'density_pcf':147,'required_mud_bbl':12,'required_thinner_lb':420}
+    assert 'standalone_spacer.py:calculate_spacer' not in source['source_calls']
+    assert {'project_state.py:confirm_operational_lab_review','project_state.py:require_measured_lab_review'}<=set(source['source_calls'])
+    result=compare_document(path,op)
+    fields=[f for f in result['findings'] if f['field'].startswith('mud_system_spacer.')]
+    assert fields and all(f['result']=='MATCH' and f['read_only'] and not f['correction_eligible'] for f in fields),fields
+    conventional=operator();conventional['job_type']=op['job_type']
+    blocked=compare_document(path,conventional)
+    assert blocked['reference']['reference']['spacer'] is None
+    assert 'standalone_spacer.py:calculate_spacer' not in blocked['reference']['source_calls']
+    assert not any(f['field'].startswith('spacer.') and f.get('source_rounded_expected') is not None for f in blocked['findings'])
+    assert any(f['field']=='fluid.volume' and f['fluid']=='Main' for f in blocked['findings'])
+    for mode in ('duplicate','wrong-units','missing','hidden'):
+        doc=Document(path);table=next(t for t in doc.tables if t.cell(0,0).text=='Spacer Data')
+        if mode=='duplicate':table._tbl.addnext(deepcopy(table._tbl))
+        elif mode=='wrong-units':table.cell(2,3).text='kg'
+        elif mode=='missing':table._tbl.getparent().remove(table._tbl)
+        else:
+            from docx.oxml import OxmlElement
+            table.cell(3,1).paragraphs[0].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+        altered=path.with_name(path.stem+'-'+mode+'.docx');doc.save(altered)
+        withheld=compare_document(altered,op)
+        assert withheld['reference']['reference']['spacer_scope']=='WITHHELD_BEFORE_CHEMISTRY'
+        assert not withheld['reference']['reference'].get('mud_system_spacer')
+        assert any(f['field']=='fluid.volume' and f['fluid']=='Displacement Fluid' and f['result']=='MATCH' for f in withheld['findings'])
+
+
+@pytest.mark.parametrize('change', ['null-dose','null-dv','negative','precision','second-density','both-systems','no-Spacer','unconfirmed','missing-BHCT','missing-RPM','no-BHCT-down','foreign-receipt','string-volume','conflicting-weight','missing-weight','ct-unwitnessed'])
+def test_b8_independent_source_rejects_incomplete_conflicting_or_unreviewed(change):
+    op=mud_system_operator()
+    if change=='null-dose':op['spacer_system_config']['thinner_dose']=None
+    elif change=='null-dv':op['spacer_system_config']['dead_vol']=None
+    elif change=='negative':op['spacer_system_config']['thinner_dose']=-1
+    elif change=='precision':op['spacer_system_config']['thinner_dose']=12.3456
+    elif change=='second-density':op['fluids']['Spacer']['density']=147
+    elif change=='both-systems':op['standalone_spacer']=operator()['standalone_spacer']
+    elif change=='no-Spacer':op['fluids'].pop('Spacer')
+    elif change=='unconfirmed':op['mud_system_review']['confirmed']=False
+    elif change=='missing-BHCT':op['mud_system_review']['conditions'].pop('bhct')
+    elif change=='missing-RPM':op['mud_system_review']['measurements']['rheology']['bhct_down']['readings'].pop('3')
+    elif change=='no-BHCT-down':op['mud_system_review']['measurements']['rheology']['bhct_down']['selected']=False
+    elif change=='string-volume':op['fluids']['Spacer']['volume']='10'
+    elif change=='conflicting-weight':op['mud_density']=150
+    elif change=='missing-weight':op['fluids'].pop('Displacement Fluid')
+    elif change=='ct-unwitnessed':op['job_type']='CMT PLUG WITH CT'
+    else:op['mud_system_review']['receipt']='f'*64
+    with pytest.raises(ValueError):request('fluids',op)
+
+
+def test_b8_source_precision_zero_range_and_current_review_digest():
+    op=mud_system_operator();initial=request('fluids',op)['reference']['mud_system_spacer']
+    for field,value in [('thinner_dose',12.345),('dead_vol',0)]:
+        changed=deepcopy(op);changed['spacer_system_config'][field]=value
+        ref=request('fluids',changed)['reference']['mud_system_spacer']
+        assert ref['review_digest']!=initial['review_digest']
+        if field=='thinner_dose':
+            assert abs(ref['recipe']['required_thinner_lb']-148.14)<1e-12
+            assert ref['rows'][1]['amount']=='148.1 lb' and ref['rows'][1]['ratio']=='12.3'
+    zero=deepcopy(op);zero['spacer_system_config'].update(dead_vol=0,thinner_dose=0)
+    ref=request('fluids',zero)['reference']['mud_system_spacer'];assert ref['recipe']['required_thinner_lb']==0 and ref['recipe']['volume_bbl']==10
+    ranged=deepcopy(op);ranged['fluids']['Displacement Fluid']['density']='147-150'
+    ref=request('fluids',ranged)['reference']['mud_system_spacer'];assert ref['recipe']['density_pcf']==148.5 and ref['recipe']['volume_bbl']==10
+    ranged['mud_density']=148.5
+    assert request('fluids',ranged)['reference']['mud_system_spacer']['recipe']['density_pcf']==148.5
+
+
+
+def test_b8_original_terminal_title_has_local_binding_without_parser_promotion():
+    op=mud_system_operator();op['fluids']['Spacer']['volume']=10.125
+    path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b8-title-'))/'source.docx'
+    request('render_fluids',op,docx=str(path));doc=Document(path)
+    title=next(p for p in doc.paragraphs if p.text=='VI. Pre-flush Program');title.text='VI. Spacer Program';doc.save(path)
+    from checker_parser import parse_docx
+    parsed=parse_docx(path);assert next(r for r in parsed['records'] if r['raw_text']=='Spacer Data')['section']=='unknown'
+    result=compare_document(path,op)
+    assert result['reference']['reference']['mud_system_spacer']['recipe']['volume_bbl']==10.125
+    found=[f for f in result['findings'] if f['field']=='mud_system_spacer.volume'];assert len(found)==1 and found[0]['result']=='MATCH'
+    assert found[0]['source_rounded_expected']=='10.1' and found[0]['full_precision_expected']==10.125
+    for mode in ('duplicate-title','wrong-title','hidden-title','unknown-boundary','missing-lab-end'):
+        altered=Document(path);title=next(p for p in altered.paragraphs if p.text=='VI. Spacer Program')
+        if mode=='duplicate-title':title._p.addnext(deepcopy(title._p))
+        elif mode=='wrong-title':title.text='VI. Unproved Spacer Program'
+        elif mode=='hidden-title':
+            from docx.oxml import OxmlElement
+            title.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+        elif mode=='unknown-boundary':
+            extra=altered.add_paragraph('VI. Unproved Boundary');title._p.addnext(extra._p)
+        else:next(p for p in altered.paragraphs if p.text=='VII. Laboratory Report').text='Unproved end'
+        destination=path.with_name(mode+'.docx');altered.save(destination);blocked=compare_document(destination,op)
+        assert blocked['reference']['reference'].get('spacer_scope')=='WITHHELD_BEFORE_CHEMISTRY'
+        assert not blocked['reference']['reference'].get('mud_system_spacer')
+
+
+
+def test_b8_conventional_source_owned_section_title_keeps_original_route():
+    op=operator();path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b8-conventional-title-'))/'source.docx'
+    request('render_fluids',op,docx=str(path))
+    script="""from pathlib import Path
+import sys
+from docx import Document
+from well_report import _section_vi_presentation
+path=Path(sys.stdin.read());doc=Document(path)
+_section_vi_presentation(doc,{'has_preflush':False,'has_spacer':True,'has_scavenger':False})
+doc.save(path)
+"""
+    subprocess.run([sys.executable,'-B','-c',script],input=str(path),text=True,cwd=ROOT/'snapshot',check=True)
+    assert any(p.text=='VI. Spacer Program' for p in Document(path).paragraphs)
+    result=compare_document(path,op)
+    assert result['reference']['reference']['spacer'] and 'standalone_spacer.py:calculate_spacer' in result['reference']['source_calls']
+    assert any(f['field']=='spacer.dose' and f['result']=='MATCH' for f in result['findings'])

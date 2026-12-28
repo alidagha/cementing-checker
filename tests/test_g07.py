@@ -2056,3 +2056,64 @@ def test_sync2_ui_doses_preserve_missing_and_explicit_zero(ui_boundary):
         assert snapshot['draft']['standalone_spacer']['defoamer_dose']==value
         assert any(t.value=='Configured Standalone Spacer: INPUT_INCOMPLETE' for t in app.text)
         assert app.session_state['_private'].result is None
+
+
+
+def test_b8_system_review_receipt_and_source_only_lab_are_session_bound():
+    from test_c05 import mud_system_operator
+    from engineering_source import request
+    op=mud_system_operator();inputs={'job_type':op['job_type'],'mud_type':'WBM','active_fluids':['Spacer','Displacement Fluid'],
+        'cement':None,'fluids':op,'hardware':None,'lab':None,'summary':None}
+    draft={'fluid_inputs':deepcopy(op['fluids']),'standalone_spacer':dict(op['spacer_system_config'],selected=True)}
+    with tempfile.TemporaryDirectory(dir=g.ROOT/'tmp',prefix='b8-session-') as folder:
+        doc=Path(folder)/'source.docx';request('render_fluids',op,docx=str(doc))
+        session=g.PrivateSession();path=session.store('source.docx',doc.read_bytes())
+        inputs['lab']={'job_type':op['job_type'],'mud_type':'WBM','active_fluids':inputs['active_fluids'],
+            'conditions':{},'measurements':{},'confirmed':True,'spacer_operator':deepcopy(op)}
+        revision=g.submission_revision(path.read_bytes(),'source.docx',inputs,draft);session.invalidate(revision)
+        result=session.check(path,inputs,revision=revision,draft=draft)
+        assert result['receipt']['standalone_spacer_admission']['status']=='SOURCE_ADMITTED'
+        assert result['results']['C07']['reference']['reference']['mud_system_review']['status']=='ORIGINAL_SOURCE_REVIEW_ADMITTED'
+        assert 'C05' in result['completed_adapters'] and 'C07' not in result['completed_adapters']
+        assert all(not f.get('locator') for f in result['results']['C07']['findings'])
+        other=g.PrivateSession();other.document=path;other.result=deepcopy(result);other.revision=session.revision
+        with pytest.raises(ValueError):other.current()
+        for change in ('dose','weight','volume','temperature','measurement','system','inactive'):
+            changed=deepcopy(inputs)
+            if change=='dose':changed['fluids']['spacer_system_config']['thinner_dose']=0
+            elif change=='weight':changed['fluids']['fluids']['Displacement Fluid']['density']=150
+            elif change=='volume':changed['fluids']['fluids']['Spacer']['volume']=11
+            elif change=='temperature':changed['fluids']['mud_system_review']['conditions']['bhct']=101
+            elif change=='measurement':changed['fluids']['mud_system_review']['measurements']['rheology']['bhct_down']['readings']['300']=169
+            elif change=='inactive':changed['active_fluids']=['Displacement Fluid']
+            else:changed['fluids'].pop('spacer_system_config')
+            assert session.invalidate(g.submission_revision(path.read_bytes(),'source.docx',changed,draft))
+            assert session.result is None and session.copy_output is None
+
+
+def test_b8_source_only_operational_review_allows_current_ordinary_narratives():
+    from test_c05 import mud_system_operator
+    from test_c09 import operator as procedure_operator
+    from narrative_source import request
+    op=procedure_operator();p=op['program'];mud=mud_system_operator();p.update({k:v for k,v in mud.items() if k!='fluids'})
+    p['fluids'].update(mud['fluids']);p['cement_operator'].update(job_type=p['job_type'],active_fluids=['Spacer','Main','Displacement Fluid'])
+    p['tops']['Main']['top_job_type']=p['job_type'];p['executive_summary_config']['job_type']=p['job_type']
+    session=g.PrivateSession();choice=session.inspect_hardware_choices(p['job_type'],p['hardware'])
+    p['placement_config']={'job_type':p['job_type'],'target_row':next(iter(choice['source']['reference']['source_hardware_token_scopes']['target'])),'chart_excess_mode':'ignore'}
+    fop={k:deepcopy(p[k]) for k in ('job_type','mud_type','fluids','spacer_system_config','mud_system_review')}
+    inputs=submitted(p['cement_operator']);inputs.update(fluids=fop,
+        hardware={'job_type':p['job_type'],'hardware':p['hardware'],'well_geometry':op['well_geometry'],
+            'geothermal_config':{'version':1,'source':'BHST','surface_temp':80,'value':140}},summary=p,procedure=op,
+        lab={'job_type':p['job_type'],'mud_type':'WBM','active_fluids':inputs['active_fluids'],
+            'conditions':{},'measurements':{},'confirmed':True,'spacer_operator':deepcopy(fop)})
+    path=Path(tempfile.mkdtemp(dir=g.ROOT/'tmp',prefix='b8-full-chain-'))/'source.docx';request(op,'render_procedure',str(path));original=path.read_bytes()
+    stored=session.store('source.docx',original);result=session.check(stored,inputs)
+    assert {'C02','C03','C05','C08','C09'}<=set(result['completed_adapters'])
+    assert 'C07' not in result['completed_adapters']
+    assert result['results']['C07']['reference']['reference']['mud_system_review']['status']=='ORIGINAL_SOURCE_REVIEW_ADMITTED'
+    assert result['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE'
+    changed=deepcopy(inputs)
+    for payload in (changed['fluids'],changed['lab']['spacer_operator'],changed['summary'],changed['procedure']['program']):payload['mud_system_review']['confirmed']=False
+    rejected=session.check(stored,changed)
+    assert 'C09' not in rejected['completed_adapters'] and 'C02' in rejected['completed_adapters']
+    assert stored.read_bytes()==original
