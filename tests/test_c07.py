@@ -220,7 +220,7 @@ def test_recipe_mass_owner_threshold_edges_and_outside(case,monkeypatch,dose,sta
         assert got['result']==('DISCREPANCY' if outside else 'MATCH')
 
 
-@pytest.mark.parametrize('mode',['Barite','Limestone + Barite'])
+@pytest.mark.parametrize('mode',['Limestone','Barite','Ferro Bar','Limestone + Barite'])
 @pytest.mark.parametrize('job',['CSG 20"','CSG 7"'])
 def test_configured_spacer_recipe_and_measured_rheology(case,mode,job):
     p,base,_=case;op=deepcopy(base)
@@ -229,21 +229,14 @@ def test_configured_spacer_recipe_and_measured_rheology(case,mode,job):
     op['measurements']['Spacer']={'rheology':deepcopy(op['measurements']['Main']['rheology'])}
     op['spacer_operator']={'job_type':op['job_type'],'fluids':{'Spacer':{'volume':20,'density':110,'pump_rate':2}},
         'standalone_spacer':{'mode':mode,'dead_vol':5,'tank_name':'Mud Reserve Tanks','limestone_available_lb':1500,'barite_available_lb':10000}}
+    op['spacer_operator']['standalone_spacer'].update(o_spacer_dose=12.345,surfactant_dose=0,defoamer_dose=1.125)
+    op['spacer_operator']['fluids']['Spacer']['density']={'Limestone':90,'Ferro Bar':140}.get(mode,110)
     target=p.parent/('spacer-'+('deep-' if job=='CSG 7"' else 'shallow-')+mode.replace(' ','_')+'.docx');request('render_lab',op,docx=str(target))
     result=compare_document(target,op);spacer=[f for f in result['findings'] if f['slurry']=='Spacer']
     assert spacer
-    if job=='CSG 7"':
-        assert all(f['result']=='MATCH' for f in spacer if f['field']!='lab.recipe_lot')
-        assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in spacer if f['field']=='lab.recipe_lot')
-    else:
-        # Target project_state.spacer_lab_payload keeps the operational cup,
-        # but returns empty rheology for shallow casing. Never promote dashes.
-        rheology=[f for f in spacer if f['field'].startswith('lab.rheology.')]
-        masses=[f for f in spacer if f['field']=='lab.recipe_mass']
-        assert rheology and all(f['result']=='NOT_VERIFIABLE' and f['raw_reported_text']=='-' for f in rheology)
-        assert masses and all(f['result']=='MATCH' for f in masses)
-        assert result['reference']['reference']['fluids']['Spacer']['rheology']['surface_down']['readings']['300']==168
-        assert result['reference']['reference']['spacer']['lab']['rheology']=={}
+    # Current original _cement_lab_only excludes non-chart jobs only; both casing jobs admit measured rheology.
+    assert all(f['result']=='MATCH' for f in spacer if f['field']!='lab.recipe_lot')
+    assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in spacer if f['field']=='lab.recipe_lot')
     assert field(result,'lab.recipe_mass','Spacer','Fresh Water')['unit']=='g/600 mL'
 
 
@@ -280,7 +273,7 @@ def test_cli_determinism_original_bytes_and_identity_guards(case):
     assert json.loads(values[0])['reference']['operator_input_sha256']==hashlib.sha256(json.dumps(op,sort_keys=True,allow_nan=False).encode()).hexdigest()
     from tools.provision import verify_candidate
     from tools.ci import source_proof
-    verify_candidate(ROOT);assert source_proof()['verified_files']==170
+    verify_candidate(ROOT);assert source_proof()['verified_files']==176
 
 
 @pytest.mark.parametrize('mutation',['boolean-reading','nonfinite-gel','missing-gel','missing-uca','missing-thickening','missing-free-water','bhct-above-bhst'])

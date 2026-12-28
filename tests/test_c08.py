@@ -266,3 +266,25 @@ def test_b3_nongeneric_squeeze_scope_requires_real_size_and_generic_remains_vali
     result=request(op)
     assert 'Cement squeeze will be performed at 1000.0 m MD.' in result['reference']['text']
     assert 'nan"' not in result['reference']['text'] and 'Casing Region' not in result['reference']['text']
+
+
+def test_sync2_original_overlap_optional_zero_role_and_job_boundaries(tmp_path):
+    from test_g07 import b2_program
+    op=b2_program('LNR 7"');before=deepcopy(op)
+    absent=request(op)['reference']['text'];assert 'overlap' not in absent.casefold()
+    op['executive_summary_config']['per_slurry']['Main']['overlap_m']=0
+    zero=request(op)['reference']['text'];assert '0.0 m overlap' in zero
+    op['executive_summary_config']['per_slurry']['Main']['overlap_m']=37.5
+    p=tmp_path/'overlap.docx';source=request(op,'render_summary',str(p))
+    assert '37.5 m overlap' in source['reference']['text']
+    assert any(f['result']=='MATCH' for f in compare_document(p,op)['findings'])
+    document=Document(p);paragraph=summary_paragraph(document);paragraph.text=paragraph.text.replace('37.5 m overlap','38.5 m overlap')
+    changed=tmp_path/'wrong-overlap.docx';document.save(changed)
+    assert any(f['result']=='DISCREPANCY' for f in compare_document(changed,op)['findings'])
+    for bad in ('role','job','negative','boolean'):
+        crossed=deepcopy(op)
+        if bad=='role':crossed['executive_summary_config']['per_slurry']['Tail']=crossed['executive_summary_config']['per_slurry'].pop('Main')
+        elif bad=='job':crossed=operator('CSG 7"');crossed['executive_summary_config']['per_slurry']['Main']['overlap_m']=0
+        else:crossed['executive_summary_config']['per_slurry']['Main']['overlap_m']=-1 if bad=='negative' else True
+        with pytest.raises(ValueError):request(crossed)
+    assert 'overlap_m' not in before['executive_summary_config']['per_slurry']['Main']

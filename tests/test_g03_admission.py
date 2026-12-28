@@ -105,6 +105,6 @@ def test_real_default_export_gate_blocks_without_lab_data_and_review():
     r=generate(reference)
     assert r['status']=='GENERATION_BLOCKED' and r['source_document_sha256'] is None
     assert r['last_stage']=='build_master_context' and 'phase_10_procedure.py:build_master_context' in r['pipeline_calls']
-    assert 'Phase VII' in r['private_gate_details'] and r['source_files_verified']==170
+    assert 'Phase VII' in r['private_gate_details'] and r['source_files_verified']==176
     assert 'well_report.py:postprocess_well_report' not in r['pipeline_calls']
     assert public_metadata(r)['hosted_golden_uat']=='NOT_RUN_HOSTED'

@@ -149,12 +149,13 @@ def fluid_reference(operator):
         config=operator['preflush_config']
         # The source refresh has historical defaults. Independent input must be
         # explicit before that authority runs; no cached chemistry is accepted.
-        if not isinstance(config,dict) or set(config)-{'type','nacl_multiplier','wash_multiplier'} or 'type' not in config:
+        if not isinstance(config,dict) or set(config)-{'type','nacl_multiplier','wash_multiplier','dead_vol'} or 'type' not in config:
             raise ValueError('Explicit current source Pre Flush type required')
         required={'type'}
         kind=config['type']
         if kind in ('Brine (Water + NaCl)','Combined (Water + NaCl + Wash)'):required.add('nacl_multiplier')
         if kind in ('Water + Chemical Wash','Combined (Water + NaCl + Wash)'):required.add('wash_multiplier')
+        if 'dead_vol' in config:required.add('dead_vol')
         if set(config)!=required:raise ValueError('Exact independent Pre Flush chemistry quantities required')
         from engineering_tools import require_nonnegative_number
         for key in required-{'type'}:
@@ -276,7 +277,7 @@ def well_reference(operator):
                 row[field] = '-'
         display.append(row)
     result = {'hardware': hardware, 'hardware_display': display, 'well': None,
-        'job_support_matrix': {j: {'canonical': True, 'hardware': 'UNIQUE_PRINTED_ROWS_ONLY',
+        'job_support_matrix': {j: {'canonical': True, 'hardware': 'EXCLUDED_BY_OWNER_SCOPE',
             'chart_geometry': chart.chart_job_kind(j) or 'NOT_VERIFIABLE',
             'ct_setting_depth': j == db.CT_JOB, 'golden_parity': 'NOT_RUN'} for j in db.JOB_TYPES},
         'source_hardware_choices': placement.hardware_choices(frame, placement.HOST_DESCRIPTIONS),
@@ -311,6 +312,14 @@ def well_reference(operator):
             raise ValueError(' | '.join(issues))
         result['well'] = {'full_precision': projections, 'display': dict(projections,
             geo_gradient=f"{projections['geo_gradient']:.2f}")}
+    if result['well']:
+        from io import BytesIO
+        from docx import Document
+        from well_report import _format_geothermal_tvd
+        stream=BytesIO();render_well_fixture(result,stream);stream.seek(0)
+        document=Document(stream);_format_geothermal_tvd(document)
+        table=next(t for t in document.tables if t.cell(0,0).text=='Temperature')
+        result['well']['display']['geo_tvd']=table.cell(2,1).text
     if job == db.CT_JOB:
         result['ct_setting_depth_m'] = placement.ct_setting_depth(frame)
     if 'placement_config' in operator:
@@ -352,7 +361,7 @@ def render_well_fixture(reference, destination):
         'executive_summary': 'SYNTHETIC C06 structural control; no program certification.', 'procedure_steps': []}
     template = DocxTemplate(str(SNAPSHOT/'master_template.docx'))
     template.render(report._escape_xml_special_chars(report._word_quantity_context(context)))
-    template.save(str(destination))
+    template.save(destination)
 
 
 def lab_reference(operator):

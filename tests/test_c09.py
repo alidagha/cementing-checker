@@ -359,7 +359,7 @@ def test_r2f_special_fluid_blocks_all_unadmitted_stage_credit(case,fluid):
     p,op,_=case;op=deepcopy(op);op['program']['fluids'][fluid]={'volume':5,'density':70,'pump_rate':2}
     r=compare_document(p,op);a=r['availability']
     assert r['status']=='NOT_VERIFIABLE' and not a['source_reference_admitted']
-    assert a['source_sha']=='f25267d139d7ff5dd518280bfe8db2bbde4fe39e'
+    assert a['source_sha']=='a7f356118ac3e633cf2c891c5423f32e42308ab4'
     assert {s['stage'] for s in a['stages']}=={'procedure','ordered_notes'}
     assert all(s['state']=='SOURCE_BLOCKED' and not s['sequence_complete'] and s['physical_findings']==0 for s in a['stages'])
     assert {(s['stage'],s['fluid']) for s in a['role_stages']}=={(stage,role) for stage in ('procedure','ordered_notes') for role in op['program']['fluids']}
@@ -823,7 +823,7 @@ print(json.dumps({'classification':'SYNTHETIC READINESS REFUSAL; NOT CT NARRATIV
     observed=json.loads(result.stdout)
     assert [r['count'] for r in observed['results']]==[1,2,3]
     source=(SNAPSHOT/'phase_7_lab.py').read_text()
-    assert 'elif st.button("Confirm measured lab results"' in source
+    assert 'elif st.button("Confirm Measured Lab Results"' in source
     assert 'qc["reviewed"] = True' in source and 'qc["review_signature"] = lab_review_signature' in source
     verify_source()
 

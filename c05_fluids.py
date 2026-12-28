@@ -70,7 +70,7 @@ def compare_document(docx, operator):
         if row:
             seen.append((row[0]['locator']['row'], name))
         for col, key in ((1, 'material_name'), (2, 'density'), (3, 'volume'), (4, 'pump_rate'), (5, 'duration_str'), (6, 'cumul_time_str')):
-            numeric = key == 'volume'
+            numeric = key == 'volume' and not (name=='Displacement Fluid' and str(values[key]).endswith('*'))
             record = row[col] if row and norm(row[col]['column_label'] or '') == norm(FLUID_HEADERS[col]) else None
             f = finding(record, 'fluid.' + key, values[key], ref['fluids'][name][key], '',
                 'project_state.refresh_fluids / phase_10_procedure._word_quantity_context', numeric=numeric)
@@ -189,6 +189,11 @@ def compare_document(docx, operator):
         f.update(fluid='Pre Flush',reference_state='MISSING_INDEPENDENT_CONFIGURATION',read_only=True,correction_eligible=False,
             reason='Independent Pre Flush type and applicable multipliers absent; fluid-train claims remain independently available')
         findings.append(f)
+    from comparison_records import mud_system_spacer_document
+    if mud_system_spacer_document(parsed):
+        for f in findings:
+            if f.get('field','').startswith('spacer.') or f.get('slurry')=='Spacer':
+                f.update(result='NOT_VERIFIABLE',reason='Mud System Spacer comparison deferred to B8; no conventional substitution',read_only=True,correction_eligible=False)
     return finish(parsed, source, findings, [
         'PARTIAL only: optional fluids follow source applicability; no mandatory Pre Flush/Spacer/Diesel',
         'Operational Spacer Ahead/Behind have no independent chemical recipe; no unprinted total-time slot is invented',

@@ -66,8 +66,9 @@ def trace(frame,event,arg):
     return trace
 sys.settrace(trace)
 try:
-    import phase_10_procedure as report
     import pumping_simulation
+    st.session_state[pumping_simulation.SIMULATION_PREFERENCE]=False
+    import phase_10_procedure as report
     from well_schematic_adapter import prepare_schematic
     from well_report import postprocess_well_report
     from docxtpl import DocxTemplate
@@ -81,7 +82,7 @@ try:
     stage='postprocess_well_report'
     final=postprocess_well_report(stream.getvalue(),context['well_profile_report'],context['note_vertical'],
         context['cement_chart_report'],context['centralizer_report'],pumping_report=pumping,schematic_report=schematic,
-        section_vi_programs={key:context[key] for key in ('has_preflush','has_spacer')})
+        section_vi_programs={key:context[key] for key in ('has_preflush','has_spacer','has_scavenger')})
     destination=Path(OUTPUT);destination.write_bytes(final)
     result={'docx':str(destination),'document_sha256':hashlib.sha256(final).hexdigest()}
 except (ValueError,TypeError,KeyError,RuntimeError,OSError,ArithmeticError) as error:

@@ -21,7 +21,7 @@ from c02_engine import SOURCE_SHA, read_json
 from tools.ci import source_proof
 from tools.provision import verify_candidate
 
-TEMPLATE_SHA = 'a1128b0e9352e1dd7c8768eecc9335c50858356cee80ed33c0ec275e26c4d08b'
+TEMPLATE_SHA = 'e0f45b26f4dcb416b8e32c3c4d49bcb6b0c85f7449c4110ca47ebd09c269fd71'
 SCHEMA = 'c10.1'
 ORDINARY = {'Main', 'Lead', 'Lead #1', 'Lead #2', 'Tail'}
 

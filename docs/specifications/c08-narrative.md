@@ -1,3 +1,9 @@
+## R2-SYNC2 current amendment — 27 December 2026
+
+Optional independent overlap_m is transported per active slurry only for source-applicable LNR/Tie Back jobs; absent differs from explicit zero and stale input invalidates receipts. Source generates wording. Equipment facts remain source prerequisites, not Hardware Word verification. J16 Procedure withholding and independent Summary availability remain distinct.
+
+Earlier dated implementation notes below are historical where superseded by this amendment.
+
 # C08 Executive Summary — partial narrative evidence
 
 Owner G02 authorizes this additive Checker feature branch only. Main, original App,

@@ -96,7 +96,8 @@ def standalone_spacer_input(inputs, context, source_catalog):
         return outcome('INPUT_REJECTED', 'Explicit configured-Spacer selection required')
     if not context['selected']:
         return outcome('NOT_RUN', 'Configured Standalone Spacer not selected')
-    fields = {'mode', 'dead_vol', 'tank_name', 'limestone_available_lb', 'barite_available_lb'}
+    dose_fields=set(source_catalog['standalone_spacer']['dose_defaults'])
+    fields = {'mode', 'dead_vol', 'tank_name', 'limestone_available_lb', 'barite_available_lb'} | dose_fields
     if set(context) - fields - {'selected'}:
         return outcome('INPUT_REJECTED', 'Only original Standalone Spacer fields are permitted')
     job = inputs.get('job_type'); mud = inputs.get('mud_type'); active = inputs.get('active_fluids')
@@ -109,12 +110,12 @@ def standalone_spacer_input(inputs, context, source_catalog):
     if (context['mode'] not in source_catalog['standalone_spacer']['modes']
             or context['tank_name'] not in source_catalog['standalone_spacer']['tanks'][job]):
         return outcome('INPUT_REJECTED', 'Source mode or job-specific tank choice rejected')
-    numbers = ['dead_vol']
+    numbers = ['dead_vol', *(k for k in dose_fields if k in context)]
     if context['mode'] == 'Limestone + Barite':
         numbers += ['limestone_available_lb', 'barite_available_lb']
     if any(context.get(k) is None for k in numbers):
         return outcome('INPUT_INCOMPLETE', 'Both independent Mix inventories are required')
-    supplied_numbers = [k for k in ('dead_vol', 'limestone_available_lb', 'barite_available_lb') if context.get(k) is not None]
+    supplied_numbers = [k for k in fields-{'mode','tank_name'} if context.get(k) is not None]
     if any(type(context[k]) not in (int, float) or not math.isfinite(context[k]) for k in supplied_numbers):
         return outcome('INPUT_REJECTED', 'Finite typed independent Spacer numbers required')
     config = {k: v for k, v in context.items() if k != 'selected'}
@@ -230,6 +231,7 @@ def procedure_input(inputs, context, source_catalog, *, summary_only=False, choi
             'top_depth':0 if item['top_mode']=='Surface' and item.get('top_depth') is None else item['top_depth']}
         if item.get('report_bottom_depth') is not None:tops[role]['report_bottom_depth']=item['report_bottom_depth']
         allowed={'volume_basis',*(f for f,_ in options['excess_fields'])}
+        if job in options['overlap_jobs']:allowed.add('overlap_m')
         if 'LNR' in job:allowed|={'wet_stands','wet_inside_host_row'}
         if 'LNR' in job and 'TIE BACK' not in job:allowed|={'liner_lap_m','liner_lap_host_row'}
         qualifiers=item.get('qualifiers',{})
@@ -1105,9 +1107,9 @@ class PrivateSession:
                         raise Refusal('C08 source/operator/template identity drift')
                     completed.append(name)
                 elif result['status']!='INPUT_REJECTED':availability[name]='NOT_VERIFIABLE: no source-backed Summary comparison completed.'
-            elif name in ('C05','C07') and result['status']=='PARTIAL_FINDINGS_ONLY':
+            elif name in ('C05','C06','C07') and result['status']=='PARTIAL_FINDINGS_ONLY':
                 if any(f.get('locator') is not None and f.get('result') in ('MATCH','DISCREPANCY') for f in result.get('findings',[])):completed.append(name)
-                else:availability[name]='NOT_VERIFIABLE: source reference admitted; no qualified '+('Lab' if name=='C07' else 'fluid')+' comparisons.'
+                else:availability[name]='NOT_VERIFIABLE: source reference admitted; no qualified '+('Lab' if name=='C07' else 'well' if name=='C06' else 'fluid')+' comparisons.'
             elif result['status']=='PARTIAL_FINDINGS_ONLY':completed.append(name)
         procedure = submitted.get('procedure')
         c09_status = BLOCKED['C09']; c09_operator_sha = None
@@ -1249,8 +1251,10 @@ def findings_table(results, records=()):
             findings.append((adapter, {'field': 'adapter_admission', 'result': result.get('status', 'NOT_VERIFIABLE'),
                 'reason': result.get('reason', 'Adapter did not produce supported findings')}))
     groups = OrderedDict(); signatures = set()
+    from comparison_records import owner_excluded_hardware
+    equipment_locators={digest(record['locator']) for record in records if owner_excluded_hardware(record)}
     def excluded(f):
-        return f.get('section') == 'excluded' or str(f.get('reported_state', '')).startswith('EXCLUDED') or 'iod' in str(f.get('field', '')).lower().split('.')
+        return owner_excluded_hardware(f) or digest(f.get('locator')) in equipment_locators or f.get('section') == 'excluded' or str(f.get('reported_state', '')).startswith('EXCLUDED') or 'iod' in str(f.get('field', '')).lower().split('.')
     for adapter, f in findings:
         if excluded(f): continue
         signature = digest([adapter, f])
@@ -1263,7 +1267,7 @@ def findings_table(results, records=()):
         groups.setdefault(key, []).append({'adapter': adapter, 'finding': f})
     mapped = {digest(j['finding'].get('locator')) for judgments in groups.values() for j in judgments if j['finding'].get('locator') is not None}
     for record in records:
-        if record.get('section') == 'excluded' or digest(record['locator']) in mapped: continue
+        if excluded(record) or digest(record['locator']) in mapped: continue
         groups['raw:'+str(record['source_order'])] = [{'adapter': 'C01R', 'finding': dict(record,
             field=record.get('printed_label') or 'unmapped_claim', result='UNIMPLEMENTED',
             raw_reported_text=record['raw_text'], reason='Unmapped original structural claim; no executed adapter verified it')}]
@@ -1295,7 +1299,8 @@ def findings_table(results, records=()):
 def engineer_message(report):
     if not isinstance(report,dict):
         return 'NOT_VERIFIABLE: a run-bound report is required; review unverified/manual findings.'
-    rows=report['rows'];outcome=report['run_outcome']
+    from comparison_records import owner_excluded_hardware
+    rows=[row for row in report['rows'] if not any(owner_excluded_hardware(j['finding']) for j in row['Judgments'])];outcome=report['run_outcome']
     if outcome=='CHECK_NOT_RUN':
         return 'CHECK_NOT_RUN: no comparison adapter completed. Supply independent inputs and run the check. Unverified items remain.'
     if outcome=='INPUT_INCOMPLETE':
@@ -1366,15 +1371,16 @@ if __name__ == '__main__' and sys.argv[1:] == ['--catalog']:
             'descriptions_by_job':{job:list(db.HARDWARE_DESCRIPTIONS)+sorted(placement.target_descriptions(job)-set(db.HARDWARE_DESCRIPTIONS)) if job==db.CT_JOB else list(db.HARDWARE_DESCRIPTIONS) for job in db.JOB_TYPES},
             'placement_fields':['job_type','target_row','manual_depth_m','chart_excess_mode',*(f for f,_,_ in placement.EXCESS_FIELDS),'host_row','tie_back_liner_lap_m']},
         'eligible': {job: {mud: project_state.available_fluid_types({'job_type': job, 'mud_type': mud}) for mud in ('WBM', 'OBM')} for job in db.JOB_TYPES},
-        'standalone_spacer': {'modes': list(standalone_spacer.MODES),
+        'standalone_spacer': {'modes': list(standalone_spacer.MODES), 'dose_defaults':standalone_spacer.DEFAULT_DOSES,
             'tanks': {job: db.get_available_tanks(job) for job in db.JOB_TYPES}},
         'lab': {'roles': [*db.PHASE7_LAB_FLUIDS, 'Spacer'], 'ordinary_roles': list(db.PLACEMENT_SLURRIES),
             'datasets': list(rheology.RHEOLOGY_DATASETS), 'rpm_order': list(rheology.RPM_ORDER),
             'thickening_fields': list(engineering_tools.THICKENING_TEST_FIELDS),
             'compressive_fields': engineering_tools.COMPRESSIVE_TEST_FIELDS},
         'procedure': {'jobs': [job for job in db.JOB_TYPES if cement_chart_model.CHART_JOBS.get(job) in ('casing','liner','tieback') or job in ('CMT PLUG','CMT SQUEEZE',db.CT_JOB)],
+            'overlap_jobs':[job for job in db.JOB_TYPES if placement.summary_overlap_applies(job)],
             'roles': db.PLACEMENT_SLURRIES, 'tie_back_origins':placement.TIE_BACK_ORIGINS, 'squeeze_scopes':placement.SQUEEZE_SCOPES,
-            'preflush_types':sorted(next(c for c in project_state.refresh_preflush.__code__.co_consts if isinstance(c,frozenset) and 'Fresh Water Only' in c)), 'tanks': {job: db.get_available_tanks(job) for job in db.JOB_TYPES},
+            'preflush_types':sorted(next(c for c in project_state.preflush_payload.__code__.co_consts if isinstance(c,frozenset) and 'Fresh Water Only' in c)), 'tanks': {job: db.get_available_tanks(job) for job in db.JOB_TYPES},
             'well_types': [v for v in choices(well_profile.validate_well_inputs, 'Vertical') if v is not None],
             'well_version': well_profile.geometry_defaults()['version'], 'summary_version': placement.SUMMARY_VERSION,
             'volume_bases': placement.VOLUME_BASES, 'top_modes': choices(summary_reference, 'Surface'),

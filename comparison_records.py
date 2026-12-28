@@ -60,12 +60,27 @@ def finding(record, field, expected, raw_expected, unit, function, tolerance=0, 
     return result
 
 
+def mud_system_spacer_document(parsed):
+    return any(r.get('raw_text')=='Spacer Data' for r in parsed['records'])
+
+
+def owner_excluded_hardware(record):
+    """Owner scope applies to equipment claims, never the whole well section."""
+    return (record.get('table_anchor') == 'Tubular and Casing Hardware'
+            or str(record.get('field', '')).startswith('hardware.'))
+
+
 def finish(parsed, source, findings, limitations):
+    findings = [f for f in findings if not owner_excluded_hardware(f)]
+    excluded = [dict(record, scope_classification='EXCLUDED_BY_OWNER_SCOPE',
+        scope_reason='Tubular and Casing Hardware Word claims are outside Checker scope')
+        for record in parsed['records'] if owner_excluded_hardware(record)]
     mapped = {str(f['locator']) for f in findings if f['locator'] is not None and f['result'] in ('MATCH', 'DISCREPANCY')}
     for f in findings:
         f.update(source_document_sha256=parsed['source_document_sha256'], parser_schema=parsed['schema_version'], source_sha=SOURCE_SHA)
     return {'status': 'PARTIAL_FINDINGS_ONLY', 'source_document_sha256': parsed['source_document_sha256'],
         'parser_schema': parsed['schema_version'], 'reference': source, 'findings': findings,
         'summary': dict(Counter(f['result'] for f in findings)), 'records': parsed['records'],
-        'unverified_record_orders': [r['source_order'] for r in parsed['records'] if str(r['locator']) not in mapped],
+        'excluded_records': excluded,
+        'unverified_record_orders': [r['source_order'] for r in parsed['records'] if not owner_excluded_hardware(r) and str(r['locator']) not in mapped],
         'limitations': limitations}

@@ -1,3 +1,9 @@
+## R2-SYNC2 current amendment — 27 December 2026
+
+Current original measured-review controls and fixed supported Pumping Simulation OFF preference are retained. Optional per-role Overlap and current Pre Flush/Spacer values reach original source generators. No fabricated review, signature or readiness flag. PINNED_J16_PROCEDURE_SIZE still withholds affected Procedure credit. Hardware Word verification is excluded; independent equipment/target/host prerequisites remain.
+
+Earlier dated implementation notes below are historical where superseded by this amendment.
+
 # C09 official Procedure and ordered NOTES — partial evidence
 
 Owner G02, after C08 commit ab4aba351c75ad9e7eb90b90319ebe4370feaa14 was

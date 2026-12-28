@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 JOBS = ['CSG 30"', 'CSG 24"', 'CSG 20"', 'CSG 18 5/8"', 'CSG 13 3/8"', 'CSG 9 5/8"', 'CSG 7"', 'LNR 7"', 'LNR 5"', 'LNR 4 1/2"', 'CMT PLUG', 'CMT PLUG WITH CT', 'CMT SQUEEZE', 'TIE BACK LNR 7"', 'TIE BACK LNR 5"', 'TIE BACK LNR 4 1/2"']
 JIDS = [f'J{i:02}' for i in range(1, 17)]
 XIDS = [f'X{i:02}' for i in range(1, 23)]
-PIN = 'f25267d139d7ff5dd518280bfe8db2bbde4fe39e'
-TEMPLATE = 'a1128b0e9352e1dd7c8768eecc9335c50858356cee80ed33c0ec275e26c4d08b'
+PIN = 'a7f356118ac3e633cf2c891c5423f32e42308ab4'
+TEMPLATE = 'e0f45b26f4dcb416b8e32c3c4d49bcb6b0c85f7449c4110ca47ebd09c269fd71'
 
 
 def ledger():
@@ -32,8 +32,8 @@ def validate(d, check_files=False):
     assert [x['case_id'] for x in d['cross_cases']] == XIDS
     b = d['baseline']
     assert b['source_commit'] == PIN and b['template_sha256'] == TEMPLATE
-    assert b['template_blob'] == '1d77ebb7140e1bf0fa3d7cbd092f215290a187c0'
-    assert (b['source_files'], b['accepted_files'], b['dependency_pins']) == (170, 11, 51)
+    assert b['template_blob'] == '038e5891bfe0cc1e6664e8e015cbd0c512073675'
+    assert (b['source_files'], b['accepted_files'], b['dependency_pins']) == (176, 11, 51)
     cs = d['claims']; ids = [c['claim_id'] for c in cs]; unique(ids); ids = set(ids)
     for j in d['jobs']:
         assert j['golden_status'] == 'NOT_RUN'
@@ -61,6 +61,10 @@ def validate(d, check_files=False):
         if c['case_id'] == 'X20':
             assert c['applicability'] == 'EXCLUDED'
     for c in cs:
+        if c['claim_id'].startswith('C06.hardware.') or c['correction']['eligibility']=='EXCLUDED_BY_OWNER_SCOPE':
+            assert c['applicability']['state']=='EXCLUDED'
+            assert 'EXCLUDED_BY_OWNER_SCOPE' in c['ambiguity_or_exclusion_reason']
+            assert c['evidence_maturity']=='NOT_RUN' and c['checker'] is None and not c['component_tests']
         assert c['claim_evaluation'] == 'NOT_RUN' and c['golden_status'] == 'NOT_RUN'
         assert c['verified_claim_credit'] == 0 and c['word']['instance_physical_proof'] is False
         assert c['ambiguity_or_exclusion_reason'] and all(c['blocker'].values())
@@ -147,7 +151,7 @@ def test_inventory_rejects_false_evidence(mutation):
     with pytest.raises(AssertionError): validate(d)
 
 
-@pytest.mark.parametrize('mutation', ['cross_case_borrowing', 'omitted_family', 'unknown_credit', 'excluded_credit', 'exclusion_reclassified'])
+@pytest.mark.parametrize('mutation', ['cross_case_borrowing', 'omitted_family', 'unknown_credit', 'excluded_credit', 'exclusion_reclassified', 'hardware_reclassified'])
 def test_r2g_matrix_cannot_borrow_or_promote_unproved_evidence(mutation):
     d = copy.deepcopy(ledger())
     unknown = next(c for c in d['job_cross_case_matrix'] if c['applicability'] == 'UNKNOWN_WITH_REASON')
@@ -162,6 +166,8 @@ def test_r2g_matrix_cannot_borrow_or_promote_unproved_evidence(mutation):
         excluded['evidence_maturity'] = 'COMPONENT_VERIFIED'
     elif mutation == 'exclusion_reclassified':
         excluded['applicability'] = 'APPLICABLE'
+    elif mutation == 'hardware_reclassified':
+        next(c for c in d['claims'] if c['claim_id'].startswith('C06.hardware.'))['applicability']['state']='APPLICABLE'
     with pytest.raises(AssertionError):
         validate(d)
 

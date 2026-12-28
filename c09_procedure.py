@@ -389,7 +389,7 @@ def compare_document(path, operator, *, _current_reference=None):
         findings=sequence_findings(procedures,reference['expected_procedure_records'],'procedure',reference)
         if not procedure_visible:
             for f in findings:f.update(result='NOT_VERIFIABLE',reason='Procedure physical envelope is unproved; independent NOTE and placement findings remain available')
-        if SOURCE_SHA=='f25267d139d7ff5dd518280bfe8db2bbde4fe39e' and operator['program']['job_type']=='TIE BACK LNR 4 1/2"':
+        if SOURCE_SHA=='a7f356118ac3e633cf2c891c5423f32e42308ab4' and operator['program']['job_type']=='TIE BACK LNR 4 1/2"':
             # Keep the original defective source text for diagnosis. Never turn its
             # 5-inch running/lap steps into a valid J16 engineering reference.
             for f in findings:

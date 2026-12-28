@@ -18,8 +18,8 @@ STATUSES=('UNAVAILABLE','INPUT_INCOMPLETE','GENERATION_BLOCKED','SOURCE_GENERATE
     'SOURCE_GENERATED_CANDIDATE','PARTIAL_VERIFIED','GOLDEN_PASS','NOT_RUN')
 PIPELINE=('phase_10_procedure.py:build_master_context','docxtpl.template:DocxTemplate.render',
     'well_report.py:postprocess_well_report')
-TEMPLATE_SHA256='a1128b0e9352e1dd7c8768eecc9335c50858356cee80ed33c0ec275e26c4d08b'
-TEMPLATE_BLOB='1d77ebb7140e1bf0fa3d7cbd092f215290a187c0'
+TEMPLATE_SHA256='e0f45b26f4dcb416b8e32c3c4d49bcb6b0c85f7449c4110ca47ebd09c269fd71'
+TEMPLATE_BLOB='038e5891bfe0cc1e6664e8e015cbd0c512073675'
 
 
 def digest(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -95,7 +95,7 @@ def generate(reference):
             private_gate_details=result['error'],last_stage=result.get('last_stage'))
     # A successful worker still earns generation only, never parity or Golden PASS.
     path=Path(result['docx']).resolve(strict=True)
-    if record['source_files_verified']!=170 or not path.is_relative_to(ROOT/'tmp') or path.is_symlink() or set(PIPELINE)-set(record['pipeline_calls']):
+    if record['source_files_verified']!=176 or not path.is_relative_to(ROOT/'tmp') or path.is_symlink() or set(PIPELINE)-set(record['pipeline_calls']):
         raise ValueError('Production path/call provenance incomplete')
     if digest(path)!=result['document_sha256'] or result['template_sha256']!=TEMPLATE_SHA256:
         raise ValueError('Production document/template identity mismatch')

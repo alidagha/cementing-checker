@@ -132,6 +132,8 @@ def summary_reference(operator):
         if ('LNR' not in job and any(k in record for k in ('wet_stands','wet_inside_host_row'))
                 or ('LNR' not in job or 'TIE BACK' in job) and any(k in record for k in ('liner_lap_m','liner_lap_host_row'))):
             raise ValueError('Qualifier not applicable to current source job')
+        if 'overlap_m' in record and not placement.summary_overlap_applies(job):
+            raise ValueError('Overlap not applicable to current source job')
         for key in ('wet_inside_host_row','liner_lap_host_row'):
             if key in record and record[key] not in scopes['host']:
                 raise ValueError('Unproved qualifier hardware token')
@@ -255,10 +257,10 @@ finally:
                 raise ValueError('CT requires explicit independent current Lab confirmation')
             for transition in range(3):
                 if app.exception or 'narrative_result' in app.session_state:break
-                confirm=[b for b in app.button if b.label=='Confirm measured lab results']
+                confirm=[b for b in app.button if b.label=='Confirm Measured Lab Results']
                 if len(confirm)!=1:raise ValueError('Original CT Phase VII confirmation control unavailable')
                 if confirm[0].disabled:
-                    sync=[b for b in app.button if b.label=='Sync with Phase V' and not b.disabled]
+                    sync=[b for b in app.button if b.label=='Sync With Phase V' and not b.disabled]
                     if len(sync)!=1:raise ValueError('Original CT Phase VII confirmation is disabled')
                     app=sync[0].click().run()
                 else:app=confirm[0].click().run()

@@ -324,6 +324,11 @@ def compare_document(docx, operator):
         findings.extend(spacer_findings)
     if not findings:
         findings.append(finding(None,'lab.reference',None,None,'','Independent active Lab reference unavailable',numeric=False))
+    from comparison_records import mud_system_spacer_document
+    if mud_system_spacer_document(parsed):
+        for f in findings:
+            if f.get('field','').startswith('spacer.') or f.get('slurry')=='Spacer':
+                f.update(result='NOT_VERIFIABLE',reason='Mud System Spacer comparison deferred to B8; no conventional substitution',read_only=True,correction_eligible=False)
     return finish(parsed,source,findings,[
         'PARTIAL only. Every measured observation is independently supplied; automatic recipes never predict Lab measurements',
         'API derivation requires original complete-source admission and explicit independent reference confirmation; absence is not zero',

@@ -50,6 +50,8 @@ def main():
             if fluid == 'Pre Flush':
                 kind=st.selectbox('Pre Flush source formulation type',catalog['procedure']['preflush_types'],index=None,key=prefix+'preflush:type')
                 preflush_context={'type':kind}
+                dead=st.number_input('Pre Flush independent Dead Volume (bbl; optional)',value=None,key=prefix+'preflush:dead')
+                if dead is not None:preflush_context['dead_vol']=dead
                 if kind in ('Brine (Water + NaCl)','Combined (Water + NaCl + Wash)'):
                     preflush_context['nacl_multiplier']=st.number_input('Pre Flush independent salt ratio (lb/bbl)',value=None,key=prefix+'preflush:salt')
                 if kind in ('Water + Chemical Wash','Combined (Water + NaCl + Wash)'):
@@ -62,6 +64,8 @@ def main():
                         mode=st.selectbox('Spacer weighting-agent mode', options['modes'], index=None, key=prefix+'standalone:mode'),
                         dead_vol=st.number_input('Spacer independent Dead Volume (bbl)', value=None, min_value=0.0, key=prefix+'standalone:dead'),
                         tank_name=st.selectbox('Spacer mixing tank', options['tanks'][job], index=None, key=prefix+'standalone:tank'))
+                    for field,label in (('o_spacer_dose','O-Spacer (lb/bbl freshwater)'),('surfactant_dose','Surfactant (gal/bbl freshwater)'),('defoamer_dose','Defoamer (lb/bbl freshwater)')):
+                        spacer_context[field]=st.number_input('Spacer independent '+label,value=None,step=0.001,format='%.3f',key=prefix+field)
                     if spacer_context['mode'] == 'Limestone + Barite':
                         spacer_context['limestone_available_lb'] = st.number_input('Spacer available Limestone inventory (lb)', value=None, min_value=0.0, key=prefix+'standalone:limestone')
                         spacer_context['barite_available_lb'] = st.number_input('Spacer available Barite inventory (lb)', value=None, min_value=0.0, key=prefix+'standalone:barite')
@@ -95,8 +99,8 @@ def main():
     if fop is not None and preflush_context is not None and all(v is not None for v in preflush_context.values()):
         fop['preflush_config']=preflush_context
     choices=None
-    with st.expander('Independent hardware (C06)'):
-        hardware_on = st.checkbox('Check independently entered hardware')
+    with st.expander('Independent source prerequisites (C06)'):
+        hardware_on = st.checkbox('Provide independent equipment and well prerequisites')
         hardware = []; well_context={'geothermal_selected':False,'placement_selected':False,'fluids_selected':False}; hop=None
         if hardware_on:
             hardware = report.clean_rows(st.data_editor(pd.DataFrame(columns=catalog['hardware_fields']).astype({
@@ -144,7 +148,7 @@ def main():
                 well_context['placement_config']=config
                 well_context['fluids_selected']=st.checkbox('C06 use current independent C05 fluid volumes for placement',key=prefix+'fluids')
             hop,well_status=report.well_input({'job_type':job,'mud_type':mud,'active_fluids':active,'fluids':fop},hardware,well_context,catalog,choices)
-            st.text('C06 independent context: '+json.dumps(well_status,sort_keys=True))
+            st.text('C06 independent source context: '+json.dumps(well_status,sort_keys=True))
             st.caption('Vertical only; Survey excluded. Source validates applicable excess/host/geometry. Capacity and placement are INFORMATIONAL; Client Requested Volume is never replaced by capacity.')
     with st.expander('Independent laboratory observations (partial C07)'):
         lab_on = st.checkbox('Check partial laboratory evidence')
@@ -265,6 +269,9 @@ def main():
                     'top_depth': st.number_input('Narrative '+role+' Top depth (m MD; Surface permits blank or zero)', value=None, key=key+'top'),
                     'volume_basis': st.selectbox('Narrative '+role+' volume basis', options['volume_bases'], index=None, key=key+'basis')}
                 qualifiers={}
+                if job in options['overlap_jobs']:
+                    overlap=st.number_input('Narrative '+role+' independent Overlap (m; optional)',value=None,key=key+'overlap')
+                    if overlap is not None:qualifiers['overlap_m']=overlap
                 for field,label in options['excess_fields']:
                     if st.checkbox('Narrative '+role+' override '+label,key=key+field+':selected'):
                         qualifiers[field]=st.number_input('Narrative '+role+' '+label,value=None,key=key+field)
@@ -478,7 +485,7 @@ def main():
         st.info('NOT_RUN — enter independent inputs and select Run Check. Previous results and messages are cleared when document or inputs change.')
     with st.expander('Coverage and blocked dependencies'):
         for name, status in report.BLOCKED.items(): st.text(name+': '+status)
-        st.text('Cover/document control, survey, centralizer, pore/frac, IOD, images, schematic and charts are excluded. Only the explicit C10 selected-cell copy can offer a new DOCX; no automatic sending is available.')
+        st.text('Tubular and Casing Hardware Word claims, cover/document control, survey, centralizer, pore/frac, IOD, images, schematic and charts are excluded. Equipment inputs support source calculations only. Only the explicit C10 selected-cell copy can offer a new DOCX; no automatic sending is available.')
 
 
 if __name__ == '__main__': main()

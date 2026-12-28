@@ -1,3 +1,9 @@
+## R2-SYNC2 current amendment — 27 December 2026
+
+The C06 editor supplies independent source prerequisites; it does not check Equipment Word claims. Exact Equipment claims are excluded from eligible rows, counts, engineer text, correction and Golden credit; raw records/locators remain. Source admission is distinct from qualified physical completion. Optional Pre Flush DV, three original Spacer doses and applicable per-role Overlap use existing typed/stale/session boundaries. Ordinary comparison needs no legacy provenance workflow; G03 production provenance remains strict. Mud System Spacer comparison remains deferred to B8.
+
+Earlier dated implementation notes below are historical where superseded by this amendment.
+
 # G07 — one-page partial Checker
 
 Owner Path A G07, baseline protected main

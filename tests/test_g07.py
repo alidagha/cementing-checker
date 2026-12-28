@@ -609,7 +609,7 @@ def test_ui_editors_preserve_source_numeric_types_and_text_syntax(editor):
         app.selectbox(key='mud').select('WBM').run()
         app.multiselect(key='active:CSG 20":WBM').select('Main').run()
         if editor == 'hardware':
-            next(c for c in app.checkbox if c.label == 'Check independently entered hardware').check().run()
+            next(c for c in app.checkbox if c.label == 'Provide independent equipment and well prerequisites').check().run()
         assert not app.exception
         frame = app.dataframe[0 if editor == 'additives' else 1].value
         numeric = ('User Input', 'Density') if editor == 'additives' else (
@@ -697,7 +697,8 @@ def test_c09_failure_preserves_other_adapters_and_safe_coverage(procedure_contro
         monkeypatch.setattr(c09_procedure, 'compare_document', unavailable)
     session = g.PrivateSession(); path = session.store('source.docx', original)
     result = session.check(path, inputs)
-    assert {'C02', 'C03', 'C05', 'C06'} <= set(result['completed_adapters'])
+    assert {'C02', 'C03', 'C05'} <= set(result['completed_adapters'])
+    assert result['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE' and 'C06' not in result['completed_adapters']
     assert 'C09' not in result['completed_adapters'] and 'NOT_VERIFIABLE' in result['availability']['C09']
     assert 'PRIVATE-C09-STDERR' not in json.dumps(result) and '/private/secret-worker' not in json.dumps(result)
     assert result['run_outcome'] == 'PARTIAL_FINDINGS_ONLY' and path.read_bytes() == original
@@ -1329,7 +1330,7 @@ def test_r2e_ui_optional_profile_and_placement_are_typed(r2e_well_control,monkey
     try:
         config.set_option('browser.gatherUsageStats',False);app=AppTest.from_file(str(g.ROOT/'checker_ui.py'),default_timeout=60).run()
         app.selectbox(key='job').select(op['job_type']).run();app.selectbox(key='mud').select('WBM').run();app.multiselect(key='active:'+op['job_type']+':WBM').select('Spacer').run()
-        box(app,'Check independently entered hardware').check().run();prefix='c06:'+op['job_type']+':'
+        box(app,'Provide independent equipment and well prerequisites').check().run();prefix='c06:'+op['job_type']+':'
         assert app.selectbox(key=prefix+'type').value is None and app.number_input(key=prefix+'td').value is None
         box(app,'C06 check independent Vertical geothermal / temperature').check().run()
         assert app.number_input(key=prefix+'surface').value is None
@@ -1380,7 +1381,8 @@ def test_r2f_unavailable_C09_receipt_has_no_completed_stage_or_copy_claim(proced
     monkeypatch.setattr(c09_procedure,'compare_document',unavailable)
     s=g.PrivateSession();path=s.store('synthetic.docx',original);r=s.check(path,deepcopy(inputs))
     assert r['results']['C09']['status']=='NOT_VERIFIABLE' and 'C09' not in r['completed_adapters']
-    assert {'C02','C03','C05','C06'}<=set(r['completed_adapters']) and r['run_outcome']=='PARTIAL_FINDINGS_ONLY'
+    assert {'C02','C03','C05'}<=set(r['completed_adapters']) and r['run_outcome']=='PARTIAL_FINDINGS_ONLY'
+    assert r['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE' and 'C06' not in r['completed_adapters']
     a=r['receipt']['C09_stage_availability'];assert a==r['results']['C09']['availability']
     assert all(x['state']=='SOURCE_BLOCKED' and not x['sequence_complete'] for x in a['stages'])
     assert a['verified_production_claim_instances']==0 and a['authentic_golden_status']=='NOT_RUN'
@@ -1460,7 +1462,8 @@ def test_b2_shared_native_source_summary_and_procedure_physical_controls(job):
     for raw,expected in ((original,'MATCH'),(mutated.read_bytes(),'DISCREPANCY')):
         path=session.store('synthetic.docx',raw)
         result=session.check(path,deepcopy(inputs),draft={'procedure':context})
-        assert {'C02','C03','C05','C06','C08','C09'}<=set(result['completed_adapters'])
+        assert {'C02','C03','C05','C08','C09'}<=set(result['completed_adapters'])
+        assert result['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE' and 'C06' not in result['completed_adapters']
         summary=result['results']['C08'];whole=summary['findings'][0]
         assert whole['result']==expected and whole['locator'] and '50.0 bbl' in whole['source_wording']
         blocks=[f for f in summary['findings'] if f.get('block_proof')]
@@ -1518,7 +1521,7 @@ def test_b2_automatic_summary_native_trust_boundary(procedure_control,monkeypatc
         r=session.check(path,inputs,draft=draft)
         assert 'C08' not in r['completed_adapters']
         assert r['receipt']['C08_status']!='PARTIAL_FINDINGS_ONLY'
-        assert 'C06' in r['completed_adapters']
+        assert r['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE' and 'C06' not in r['completed_adapters']
         assert 'PRIVATE-B2-STDERR' not in json.dumps(r) and '/private/secret-worker' not in json.dumps(r)
     assert path.read_bytes()==original
 
@@ -1668,7 +1671,8 @@ def test_b3_current_job_intake_and_receipt_reject_stale_foreign_tokens(job,proce
     with tempfile.TemporaryDirectory(dir=g.ROOT/'tmp',prefix='b3-intake-') as folder:
         fixture=Path(folder)/'synthetic.docx';request(op,'render_procedure',str(fixture));original=fixture.read_bytes()
         path=session.store('synthetic.docx',original);result=session.check(path,inputs)
-        assert {'C02','C05','C06','C08','C09'}<=set(result['completed_adapters'])
+        assert {'C02','C05','C08','C09'}<=set(result['completed_adapters'])
+        assert result['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE' and 'C06' not in result['completed_adapters']
         assert result['receipt']['inputs_snapshot']['procedure']==op
         assert path.read_bytes()==original and result['docx_written'] is False
         foreign=g.PrivateSession();other=foreign.store('synthetic.docx',original)
@@ -2017,3 +2021,38 @@ def test_b6_source_only_C05_does_not_complete_physical_check(procedure_control):
     assert all(f['result']=='NOT_VERIFIABLE' for f in result['results']['C05']['findings'])
     assert 'C05' not in result['completed_adapters'] and 'NOT_VERIFIABLE' in result['availability']['C05']
     assert 'C02' in result['completed_adapters'] and path.read_bytes()==raw
+
+
+def test_sync2_source_only_C06_has_no_hardware_completion_or_fallback(controls):
+    session=g.PrivateSession();path=session.store('source.docx',controls['good']);inputs=submitted(controls['op'])
+    inputs['hardware']={'job_type':inputs['job_type'],'hardware':[{'Description':'Casing','MD (m)':'1000','Size (in)':'7','ID (in)':6}]}
+    result=session.check(path,inputs)
+    assert result['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE'
+    assert 'C06' not in result['completed_adapters']
+    equipment=[r for r in result['original_records'] if r['table_anchor']=='Tubular and Casing Hardware'];assert equipment
+    locators={g.digest(r['locator']) for r in equipment}
+    assert not any(g.digest(j['finding'].get('locator')) in locators or str(j['finding'].get('field') or '').startswith('hardware.') for row in result['rows'] for j in row['Judgments'])
+    # A legacy equipment judgment must not regain eligibility via the presentation helper.
+    legacy={'status':'PARTIAL_FINDINGS_ONLY','findings':[dict(equipment[0],field='hardware.MD (m)',result='DISCREPANCY')]}
+    rows=g.findings_table({'C06':legacy},equipment);assert rows==[]
+    accepted_style={'status':'PARTIAL_FINDINGS_ONLY','findings':[dict(locator=equipment[0]['locator'],field=None,result='NOT_VERIFIABLE')]}
+    assert g.findings_table({'C02':accepted_style},equipment)==[]
+    adjacent=next(r for r in result['original_records'] if r['section']=='hardware' and r['table_anchor']!='Tubular and Casing Hardware')
+    assert g.findings_table({},[adjacent])  # Adjacent Drilling Fluid claims remain eligible, never whole-section suppression.
+    assert g.engineer_message({'rows':rows,'run_outcome':'CHECK_NOT_RUN','completed_adapters':[]}).startswith('CHECK_NOT_RUN')
+
+
+def test_sync2_ui_doses_preserve_missing_and_explicit_zero(ui_boundary):
+    make_page,_=ui_boundary;app=make_page().run()
+    app.selectbox(key='job').select('CMT PLUG').run();app.selectbox(key='mud').select('WBM').run()
+    app.multiselect(key='active:CMT PLUG:WBM').select('Spacer').run()
+    next(c for c in app.checkbox if c.label=='Check configured Standalone Spacer').check().run()
+    prefix='CMT PLUG:Spacer:'
+    assert all(app.number_input(key=prefix+field).value is None for field in ('o_spacer_dose','surfactant_dose','defoamer_dose'))
+    for value in (0.0,1.125,None):
+        app.number_input(key=prefix+'defoamer_dose').set_value(value).run()
+        assert not app.exception
+        snapshot=next(json.loads(c.value) for c in app.code if c.value.startswith('{') and '"draft"' in c.value)
+        assert snapshot['draft']['standalone_spacer']['defoamer_dose']==value
+        assert any(t.value=='Configured Standalone Spacer: INPUT_INCOMPLETE' for t in app.text)
+        assert app.session_state['_private'].result is None

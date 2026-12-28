@@ -59,6 +59,8 @@ def ct_reference(operator,summary_only=False):
     identity=hashlib.sha256(json.dumps(operator,sort_keys=True,allow_nan=False).encode()).hexdigest();state=st.session_state
     if '_checker_ct_input' not in state:
         if any(k!='$$STREAMLIT_INTERNAL_KEY_TESTING' for k in state):raise ValueError('Fresh CT source session required')
+        from pumping_simulation import SIMULATION_PREFERENCE
+        state[SIMULATION_PREFERENCE]=False
         checked=lab_reference(lab)
         if not checked['fluids']['Main']['payload_admitted']:raise ValueError('Incomplete independent measured CT Lab input')
         qc=deepcopy(lab['measurements']['Main'])
@@ -185,6 +187,8 @@ def procedure_reference(operator):
     state=st.session_state
     if any(k!='$$STREAMLIT_INTERNAL_KEY_TESTING' for k in state):
         raise ValueError('Narrative session was not fresh')
+    from pumping_simulation import SIMULATION_PREFERENCE
+    state[SIMULATION_PREFERENCE]=False
     state['job_type']=program['job_type']
     state['mud_type']=program.get('mud_type','WBM')
     for key in ('preflush_config','standalone_spacer'):

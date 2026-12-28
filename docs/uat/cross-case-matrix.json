@@ -81,7 +81,8 @@
       "component_test": "tests/test_c06.py::test_client_volume_is_not_geometry_and_two_slurries_remain_distinct",
       "component_evidence_run": 41055641425,
       "authentic_golden_uat": "NOT_RUN",
-      "remaining_gap": "Authentic Golden not run"
+      "remaining_gap": "Authentic Golden not run",
+      "current_scope": "Independent geometry/CT prerequisites only; Tubular and Casing Hardware Word verification EXCLUDED_BY_OWNER_SCOPE; B7 cancelled. No Hardware claim or Golden credit."
     },
     {
       "case_id": "X10",
@@ -162,7 +163,8 @@
       "component_test": "tests/test_c06.py::test_ct_zero_dimensions_remain_explicitly_unmeasured",
       "component_evidence_run": 41055641425,
       "authentic_golden_uat": "NOT_RUN",
-      "remaining_gap": "CT setting depth components only; complete stage/gate inputs unavailable"
+      "remaining_gap": "CT setting depth components only; complete stage/gate inputs unavailable",
+      "current_scope": "Independent geometry/CT prerequisites only; Tubular and Casing Hardware Word verification EXCLUDED_BY_OWNER_SCOPE; B7 cancelled. No Hardware claim or Golden credit."
     },
     {
       "case_id": "X19",

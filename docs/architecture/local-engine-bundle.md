@@ -1,76 +1,51 @@
-# R2-SYNC current source authority — 30 November 2026
+# R2-SYNC2 current source authority — 27 December 2026
 
-The Owner-approved migration replaces App commit `60dffefb8c941ad90cb7caba0992126a35803717`
-(tree `570fc48dd35288ef66a02fd2252e56904af64762`) with exact commit
-`f25267d139d7ff5dd518280bfe8db2bbde4fe39e`
-(tree `0034a2fc5dca81b1e01862bc097d6c1c8e15f5de`). Checker base is
-`988aa67e69fd57657a0dc0567791a83d42b5aed5`. The old pin is an ancestor,
-143 App commits behind; App source bytes are read-only.
+The single target authority is App commit `a7f356118ac3e633cf2c891c5423f32e42308ab4`, tree
+`68d90904faa5fa6d6923d1fcae339ba1db9830ae`, descendant of the prior pin
+`f25267d139d7ff5dd518280bfe8db2bbde4fe39e`. Original source bytes remain read-only.
 
-The new deterministic archive is
-`checker_engine/f25267d139d7ff5dd518280bfe8db2bbde4fe39e.tar.gz`, SHA256
-`0b948104119b65d06b608de76ea26af6dbcc57e69726f1c14b8ad47f5abeef62`,
-2,064,421 bytes, with 170 exact SHA256/Git-blob verified source objects.
-The snapshot manifest SHA256 is
-`f0b608efff529d23b83a8eafa820c4e23aa3b6c402efdb3a5794d906ff2e0cf9`.
-The inventory retains existing required resources and adds the target's top-level
-non-test Python dependency/build-fingerprint closure. It includes unchanged
-`chart_fonts.py`; it excludes `assets/fonts/arial.ttf`, `arialbd.ttf`, `ariali.ttf`
-and `arialbi.ttf`. No special unverified archive member is admitted. The exact
-master-template blob remains `1d77ebb7140e1bf0fa3d7cbd092f215290a187c0`, SHA256
-`a1128b0e9352e1dd7c8768eecc9335c50858356cee80ed33c0ec275e26c4d08b`.
-Old archive bytes remain in Git history and private evidence. Existing runtimes
-are never replaced. The public path allowlist substitutes the one archive path.
-The 51 external package pins are unchanged; normal seed and bounded projections
-run without SciPy. Full App CFW solver/graphics dependencies and original fonts
-belong to the deferred private exact-App R5 export prerequisite.
+The deterministic bundle `checker_engine/a7f356118ac3e633cf2c891c5423f32e42308ab4.tar.gz` is
+3,678,011 bytes, SHA256 `994a588f9511d280b41e36984e9287c424bc3cd4e0b8ba7712dc63497a8fb5d6`.
+Its exact 176 members are the original 170 locked paths at target bytes, plus
+`ui_sections.py`, `cfw128_method_context.py` and the four original
+`assets/fonts/arial.ttf`, `arialbd.ttf`, `ariali.ttf`, `arialbi.ttf` assets.
+Owner redistribution authorization is recorded; this is not an independent legal determination.
+Every member retains Git-blob and SHA256 provenance. The source manifest SHA256 is
+`1738c9ba92ecac4fe120fd27bac7078a321a262b35ad353da2e0e640b78ad83d`.
+The target template blob is `038e5891bfe0cc1e6664e8e015cbd0c512073675`, SHA256
+`e0f45b26f4dcb416b8e32c3c4d49bcb6b0c85f7449c4110ca47ebd09c269fd71`.
+No network fallback, additional archive, source patch or font substitution is admitted.
 
-## Compatibility and protection
+Only three accepted wrappers change source/manifest/parent identities; the other
+eight accepted files remain exact. ProjectionIsolation still binds the original
+`_word_fluid_rows` code to its actual module hash and denies forbidden live-state
+access before execution. Requirements retain all 51 pins. Pumping Simulation is
+fixed OFF through the original supported preference. No numerical acceleration,
+AGCO or excluded-engine verification is implied. Original static report rendering
+and its unchanged Arial guard are prerequisites for terminal Word witnesses only.
 
-C02/C03/C04 source and parent pins, plus the authorized C02 comparator/test
-identities, change in dependency order: five accepted-lock entries differ from
-the migration base; the other six retain exact bytes. The PR #34 correction binds
-raw Lab mass and dosage through the unique source Name after proving printed
-Code/Type, slurry context and physical headers. Cup water is not an operational
-Fresh Water alias. Numeric/water/DV authority still comes from original source APIs.
-Client Requested Volume remains independent of geometry capacity and preview
-proposals. No formula or source rounding is implemented in Checker.
+Pre Flush transports optional independent Dead Volume to original source gross-water
+semantics. Conventional Spacer transports editable original doses; Defoamer uses
+source lb/bbl freshwater and its current finished-cup projection. Applicable LNR/Tie
+Back Overlap is optional per role; absent differs from zero. Original terminal
+Temperature TVD formatting owns display, while full numeric precision is retained.
+Mud System Spacer has no Checker intake or conventional substitution; affected
+claims remain unverified pending B8. J16 Procedure size withholding is retained.
 
-Current Word fluid density/rate/ranges and allocated HH:MM come from strict
-`phase_10_procedure._word_quantity_context`, retaining raw input/reference values
-separately. Lab recipe logical Name binds source raw masses/inputs, while printed
-Code/Type bind the physical Word cell (including Base Water / Fresh Water);
-repeated canonical material claims stay ambiguous. Current and previous Tie Back Lap use original source
-point-depth validation, including a measured zero. J16 extends the existing
-catalog, without renumbering J01–J15. Source-owned hardening wording and current
-full-export postprocessing arguments are reconciled without bypassing admission.
+Tubular and Casing Hardware Word claims are permanently EXCLUDED_BY_OWNER_SCOPE
+(B7 cancelled). Raw records/order/locators remain; no eligible finding, completion,
+message, correction or Golden credit is earned. Independent equipment, geometry
+and purpose-scoped target/host admission remain necessary source prerequisites.
+Adjacent Drilling Fluid conditions and Temperature claims remain in scope. All
+other exclusions remain unchanged; chart/layout/font output is never scored.
 
-Both detached trace consumers share `ProjectionIsolation`. All stateful source
-calls retain conservative rejection except the exact target `_word_fluid_rows`
-code, bound to verified path, module SHA256, structural code equality, filename,
-CPython 3.12 and its unique disassembled `session_state` LOAD_ATTR. Opcode tracing
-is armed before installation (required by CPython 3.12). The forbidden instruction
-is refused before attribute access. Violations latch across nested tracers;
-loss of tracing or a caught violation cannot admit output. Prior tracing is
-restored. The original strict invalid-duration branch still fails without
-accessing live state or creating a DOCX. No preview mode, dummy session or upstream
-edit is used. Private independent access-tripwire and disabled-guard mutation
-controls exercise actual source code and the forbidden branch.
-
-The ledger has J01–J16, 22 cross-case families, 352 job/case cells and 406
-recomputed inventory patterns. Historical component evidence remains bound to
-its old source; affected claims have explicit current recheck blockers. J16 gets
-no inherited verified credit. Authentic Golden statuses remain NOT_RUN.
-The seven exclusions remain Cover/Document Control, Survey, Centralizer,
-Pore/Fracture Pressure, IOD, Figures/Schematics including graphical metadata,
-and Attachments/TOC. Hardware stays in scope.
-
-This migration provides bounded component compatibility, not full R2 acceptance.
-Native Windows W2 is HOLD / NOT_VERIFIABLE here; Microsoft Word, authentic Golden,
-full native App rendering/regression and R3–R6 remain unverified or deferred.
-Full Checker regression remains the unchanged automatic Hosted A/B/C pipeline;
-local focused controls and collection cannot certify it. Publication ends with
-one remote HEAD/CI-trigger check and immediate STOP, before CI completion.
+The inventory now records 413 patterns, including 251 actual template variable
+slots, 16 jobs and 352 job/case cells. All verified-instance and Golden numerators
+remain zero. Historical evidence is not transferred as current acceptance.
+Native Windows and Microsoft Word are NOT_VERIFIABLE here; no authentic Golden,
+full App or Hosted regression certification is claimed. This Mode B batch ends
+with one feature commit/push and exact remote HEAD/tree verification, without PR,
+Hosted CI, main merge, deployment or release.
 
 ## Historical R1 packaging record (superseded current pin)
 

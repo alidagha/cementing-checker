@@ -116,6 +116,7 @@ def test_b6_fluid_identity_membership_order_and_visibility(case,monkeypatch):
 def test_all_configured_spacer_modes_and_display(case, mode, density):
     path, _, _ = case
     op = operator(mode); op['fluids']['Spacer']['density'] = density
+    op['standalone_spacer'].update(o_spacer_dose=12.345,surfactant_dose=0,defoamer_dose=1.125)
     target = path.parent / (mode.replace(' ', '_')+'.docx')
     source = request('render_fluids', op, docx=str(target))
     findings = compare_document(target, op)['findings']
@@ -123,6 +124,8 @@ def test_all_configured_spacer_modes_and_display(case, mode, density):
     for f in findings:
         if f['field'] in ('spacer.base', 'spacer.gross'):
             assert f['locator'] and f['source_document_sha256'] and f['full_precision_expected'] is not None
+    material=next(m for m in source['reference']['spacer']['recipe']['materials'] if m['name']=='Defoamer')
+    assert material['unit']=='lb' and material['dose']==1.125
     if mode == 'Limestone + Barite':
         assert source['reference']['spacer']['recipe']['inventory']['Limestone']['remaining_lb'] >= 0
 
@@ -211,7 +214,7 @@ def test_symlink_escape_and_no_network_calculations(case):
     with pytest.raises(ValueError,match='without symlinks'):
         request('render_fluids',op,docx=str(path.parent/'../escape.docx'))
     from tools.ci import source_proof
-    assert source_proof()['verified_files'] == 170
+    assert source_proof()['verified_files'] == 176
 
 
 def test_sync_strict_short_duration_never_creates_a_document(tmp_path):
@@ -288,3 +291,36 @@ def test_r2c_inactive_Spacer_has_no_dose_credit(case):
     result = compare_document(path, {'job_type':'CMT PLUG', 'fluids':{'Main':{'volume':20,'density':118,'pump_rate':'2-4'}}})
     assert not select(result, 'spacer.dose')
     assert any(f['result'] == 'DISCREPANCY' for f in select(result, 'fluid.active_selection', fluid='Spacer'))
+
+
+def test_sync2_independent_preflush_DV_gross_water_and_old_annotation(tmp_path,monkeypatch):
+    op={'job_type':'CMT PLUG','fluids':{'Pre Flush':{'volume':10,'density':70,'pump_rate':2}},
+        'preflush_config':{'type':'Fresh Water Only','dead_vol':3}}
+    p=tmp_path/'preflush-dv.docx';source=request('render_fluids',op,docx=str(p))
+    monkeypatch.setattr('c05_fluids.request',lambda *a,**k:source)
+    assert source['reference']['preflush']['water_bbl']==13
+    assert source['reference']['preflush']['rows'][0]['Name']=='Fresh Water'
+    assert all(f['result']=='MATCH' for f in compare_document(p,op)['findings'])
+    doc=Document(p);table=next(t for t in doc.tables if t.cell(0,0).text=='Pre Flush Data')
+    table.cell(3,1).text='Fresh Water (with Dead Volume)';changed=tmp_path/'old-label.docx';doc.save(changed)
+    assert any(f['result']=='DISCREPANCY' for f in compare_document(changed,op)['findings'] if f['field'].startswith('preflush.'))
+
+
+@pytest.mark.parametrize('bad',[None,True,'0',-1,0.0001])
+def test_sync2_spacer_dose_native_source_rejection(bad):
+    op=operator();op['standalone_spacer']['defoamer_dose']=bad
+    with pytest.raises(ValueError):request('fluids',op)
+
+
+def test_sync2_mud_system_marker_withholds_conventional_claims(case,monkeypatch,tmp_path):
+    p,op,source=case;monkeypatch.setattr('c05_fluids.request',lambda *a,**k:source)
+    doc=Document(p);table=doc.add_table(rows=1,cols=1);table.cell(0,0).text='Spacer Data'
+    # Use an in-scope section so the parser retains the raw alternative-system marker.
+    existing=next(t for t in doc.tables if t.cell(0,0).text=='Spacer Additives Data')
+    existing._tbl.addnext(table._tbl)
+    target=tmp_path/'mud-system.docx';doc.save(target)
+    result=compare_document(target,op)
+    affected=[f for f in result['findings'] if f['field'].startswith('spacer.')]
+    assert affected and all(f['result']=='NOT_VERIFIABLE' and 'B8' in f['reason'] for f in affected)
+    assert all(f['result']=='MATCH' for f in result['findings'] if f['field'].startswith('fluid.') and f.get('slurry')!='Spacer')
+    assert all(f['result']=='NOT_VERIFIABLE' and 'B8' in f['reason'] for f in result['findings'] if f.get('slurry')=='Spacer')
