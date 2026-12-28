@@ -42327,7 +42327,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "52cfd95ba93581ff794540f7deb1b025a49561b3378106340f0403e54aed8b9a",
+        "sha256": "86ce6f5a164edf56769a0d75410a6d865b5768ce90537297ce132da3c3821477",
         "field": "procedure"
       },
       "reference": {
@@ -42434,7 +42434,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "52cfd95ba93581ff794540f7deb1b025a49561b3378106340f0403e54aed8b9a",
+        "sha256": "86ce6f5a164edf56769a0d75410a6d865b5768ce90537297ce132da3c3821477",
         "field": "mixing_note"
       },
       "reference": {
@@ -42540,7 +42540,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "52cfd95ba93581ff794540f7deb1b025a49561b3378106340f0403e54aed8b9a",
+        "sha256": "86ce6f5a164edf56769a0d75410a6d865b5768ce90537297ce132da3c3821477",
         "field": "global_local_note_order"
       },
       "reference": {
@@ -42649,7 +42649,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "52cfd95ba93581ff794540f7deb1b025a49561b3378106340f0403e54aed8b9a",
+        "sha256": "86ce6f5a164edf56769a0d75410a6d865b5768ce90537297ce132da3c3821477",
         "field": "rig_site_placeholders"
       },
       "reference": {
@@ -67624,12 +67624,12 @@
       "source_commit": "a7f356118ac3e633cf2c891c5423f32e42308ab4",
       "scope": "Independent exclusive Mud System field/Fluid Sequence and current measured-review prerequisite; source-dependent ordinary narrative",
       "physical_lab": "EXCLUDED: no printed Mud System Lab/cup/rheology comparison",
-      "CT": "WITHHELD across new Mud System reference scope: no genuine CT terminal applicability witness",
+      "CT": "B8 originally withheld CT; R2-B8-CT witnessed original single-stage terminal VI. Spacer Program with independent current Main and separate Mud System review; synthetic qualification only, no authentic Golden credit",
       "hardware": "EXCLUDED_BY_OWNER_SCOPE; B7 cancelled",
       "golden_status": "NOT_RUN",
       "verified_claim_credit": 0,
       "next_proof": "Independent Architect review of exact B8 candidate; authentic current-source Golden remains required",
-      "physical_binding": "Actual original ordinary terminal VI. Spacer Program handled locally; accepted raw unknown-section records unchanged; other unproved title contexts withheld"
+      "physical_binding": "Actual original ordinary and witnessed single-stage CT terminal VI. Spacer Program handled locally; accepted raw unknown-section records unchanged; other unproved title contexts withheld"
     }
   }
 }

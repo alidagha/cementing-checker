@@ -255,8 +255,22 @@ finally:
         if payload['operator'].get('program',{}).get('job_type')=='CMT PLUG WITH CT':
             if payload['operator'].get('ct_context',{}).get('lab',{}).get('confirmed') is not True:
                 raise ValueError('CT requires explicit independent current Lab confirmation')
-            for transition in range(3):
+            mud_system='spacer_system_config' in payload['operator']['program']
+            synced=False
+            for transition in range(5 if mud_system else 3):
                 if app.exception or 'narrative_result' in app.session_state:break
+                if mud_system:
+                    main_reviewed=app.session_state['lab_qc_params']['Main'].get('reviewed') is True
+                    sync=[b for b in app.button if b.label=='Sync With Phase V' and not b.disabled]
+                    confirm=[b for b in app.button if b.label=='Confirm Measured Lab Results' and not b.disabled
+                        and ('_mud_system_' in b.key)==main_reviewed]
+                    if not main_reviewed and sync and not synced:
+                        if len(sync)!=1:raise ValueError('Unique original CT Main synchronization required')
+                        synced=True;app=sync[0].click().run()
+                    else:
+                        if len(confirm)!=1:raise ValueError('Unique current original CT Main/Mud System confirmation required')
+                        app=confirm[0].click().run()
+                    continue
                 confirm=[b for b in app.button if b.label=='Confirm Measured Lab Results']
                 if len(confirm)!=1:raise ValueError('Original CT Phase VII confirmation control unavailable')
                 if confirm[0].disabled:

@@ -187,4 +187,4 @@ Mode B publishes no PR or Hosted CI; W2 HOLD and PARTIAL_FINDINGS_ONLY remain.
 
 ## B8 exclusive Mud System boundary
 
-B8 adds explicit exclusive Mud System selection for the Phase IV Spacer role, source-backed read-only field/Fluid Sequence findings and a current dedicated measured-review prerequisite. See [C05](docs/specifications/c05.md) for the independent schema and physical binding. Printed Mud System Lab/cup/rheology claims, unwitnessed CT applicability and authentic Golden remain unqualified; Hardware and all existing exclusions stay unchanged.
+B8 adds explicit exclusive Mud System selection for the Phase IV Spacer role, source-backed read-only field/Fluid Sequence findings and a current dedicated measured-review prerequisite. See [C05](docs/specifications/c05.md) for the independent schema and physical binding. The witnessed current CT route requires independent Main Lab and separate Mud System operational review. Printed Mud System Lab/cup/rheology claims and authentic Golden remain unqualified; Hardware and all existing exclusions stay unchanged.

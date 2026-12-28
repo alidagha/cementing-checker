@@ -2117,3 +2117,47 @@ def test_b8_source_only_operational_review_allows_current_ordinary_narratives():
     rejected=session.check(stored,changed)
     assert 'C09' not in rejected['completed_adapters'] and 'C02' in rejected['completed_adapters']
     assert stored.read_bytes()==original
+
+
+def test_b8_CT_current_independent_reviews_receipt_and_physical_boundaries(monkeypatch):
+    from test_c09 import b8_CT_mud_operator
+    from narrative_source import request
+    import narrative_source
+    op=b8_CT_mud_operator();program=op['program'];job=program['job_type'];session=g.PrivateSession()
+    inputs=submitted(program['cement_operator'])
+    inputs.update(fluids={k:program[k] for k in ('job_type','mud_type','fluids','spacer_system_config','mud_system_review')},
+        hardware={'job_type':job,'hardware':program['hardware'],'well_geometry':op['well_geometry'],'geothermal_config':op['ct_context']['geothermal_config']},
+        lab=op['ct_context']['lab'],summary=op,procedure=op,
+        preparation={'Main':{k:v for k,v in op['preparation']['Main'].items() if k!='surface_hardened_hours'}})
+    choices=session.inspect_hardware_choices(job,program['hardware'],ct_main_volume=10)
+    assert choices['ct_stage_choice']['main_volume']=='10' and choices['ct_stage_choice']['implicit']
+    context=procedure_context(op);context.update(automatic_summary=True,ct_stage_count=None)
+    assert g.procedure_input(inputs,context,session.source_catalog,choices=choices)[0]==op
+    assert g.procedure_input(inputs,context,session.source_catalog,summary_only=True,choices=choices)[0]==op
+    invalid_count=deepcopy(context);invalid_count['ct_stage_count']=2.0
+    assert g.procedure_input(inputs,invalid_count,session.source_catalog,choices=choices)[0] is None
+    changed=deepcopy(inputs);changed['cement']['slurries']['Main']['client_volume_bbl']=21
+    changed['fluids']['fluids']['Main']['volume']=21
+    changed['lab']['cement_operator']['slurries']['Main']['client_volume_bbl']=21
+    assert g.procedure_input(changed,context,session.source_catalog,choices=choices)[0] is None
+    generated=Path(tempfile.mkdtemp(dir=g.ROOT/'tmp',prefix='b6-G07-'))/'source.docx'
+    fixture_reference=request(op,'render_procedure',str(generated));raw=generated.read_bytes();path=session.store('source.docx',raw)
+    calls=[]
+    def tracked(*a,**k):calls.append((a,k));return request(*a,**k)
+    monkeypatch.setattr(narrative_source,'request',tracked)
+    result=session.check(path,inputs,draft={'procedure':context})
+    assert len(calls)==1 and {'C07','C08','C09'}<=set(result['completed_adapters'])
+    admission=result['receipt']['ct_operational_admission']
+    assert admission['source_state']=='ORIGINAL_SOURCE_GATE_ADMITTED' and admission['comparison_state']=='QUALIFIED_PARTIAL_FINDINGS'
+    assert admission['stage_projection']['count']==1
+    assert result['receipt']['inputs_snapshot']==inputs and session.current()['receipt']==result['receipt']
+    other=g.PrivateSession();other.document=path;other.result=deepcopy(result);other.revision=session.revision
+    with pytest.raises(ValueError):other.current()
+    forged=deepcopy(fixture_reference);forged['source_sha']='0'*40
+    monkeypatch.setattr(narrative_source,'request',lambda *a,**k:forged)
+    refused=session.check(path,inputs,draft={'procedure':context})
+    assert refused['receipt']['ct_operational_admission']['source_state']=='NOT_VERIFIABLE'
+    assert 'C08' not in refused['completed_adapters'] and 'C09' not in refused['completed_adapters']
+    assert {'C02','C05','C07'}<=set(refused['completed_adapters'])
+    stale=deepcopy(context);stale['ct_stage_count']=3
+    session.invalidate(g.digest(stale));assert session.result is None and path.read_bytes()==raw

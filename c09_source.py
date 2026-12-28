@@ -21,13 +21,12 @@ def ct_reference(operator,summary_only=False):
     import phase_10_procedure as report
     import well_profile
     from ct_stages import validate_stage_config,ct_stage_projection,decimal_text,main_volume
-    if 'spacer_system_config' in operator.get('program',{}):raise ValueError('Mud System CT report applicability not witnessed; no conventional substitution')
     from engineering_source import lab_reference
     if type(operator) is not dict or not {'program','preparation','well_geometry','ct_context'}<=set(operator) or set(operator)-{'program','preparation','well_geometry','ct_context','manual_procedure'}:
         raise ValueError('Complete independent CT program, preparation, well and measured Lab context required')
     program=operator['program'];extra=operator['ct_context'];lab=extra.get('lab') if type(extra) is dict else None
     required={'job_type','fluids','hardware','placement_config','cement_operator','tops','executive_summary_config','geo_md'}
-    if type(program) is not dict or not required<=set(program) or set(program)-required-{'mud_type','preflush_config','standalone_spacer'}:
+    if type(program) is not dict or not required<=set(program) or set(program)-required-{'mud_type','preflush_config','standalone_spacer','spacer_system_config','mud_density','mud_system_review'}:
         raise ValueError('Only explicit independent CT program fields accepted; no approval/cache state')
     if type(extra) is not dict or not {'lab','geothermal_config'}<=set(extra) or set(extra)-{'lab','geothermal_config','ct_stage_config'}:
         raise ValueError('Only independent CT Lab, geothermal inputs and current stage choice accepted')
@@ -44,8 +43,11 @@ def ct_reference(operator,summary_only=False):
             or type(geothermal) is not dict or set(geothermal)!={'version','source','surface_temp','value'}):
         raise ValueError('Explicit canonical CT Vertical/temperature source, value and surface temperature required; no defaults')
     well_profile.validate_well_inputs(geometry,geothermal)
+    mud_system='spacer_system_config' in program
+    if mud_system and not same(lab.get('spacer_operator'),{k:program[k] for k in ('job_type','mud_type','fluids','spacer_system_config','mud_density','mud_system_review') if k in program}):
+        raise ValueError('CT Main Lab and separate Mud System review must bind the same current independent assembly')
     for role,key in (('Pre Flush','preflush_config'),('Spacer','standalone_spacer')):
-        if role in program['fluids'] and key not in program:raise ValueError('Independent current '+role+' configuration required for CT report')
+        if role in program['fluids'] and key not in program and not (role=='Spacer' and mud_system):raise ValueError('Independent current '+role+' configuration required for CT report')
     if set(operator['preparation'])!={'Main'} or set(program.get('tops',{}))!={'Main'}:raise ValueError('Only current CT Main preparation and Top admitted')
     setup=operator['preparation']['Main'];recipe=program['cement_operator']['slurries'].get('Main')
     if (type(setup) is not dict or set(setup)!={'tank_name','dead_volume_bbl','surface_hardened_hours'}
@@ -72,7 +74,17 @@ def ct_reference(operator,summary_only=False):
         state['geothermal_config']=deepcopy(extra['geothermal_config']);state['mud_density']=conditions['mud_density']
         state['bhsp']=conditions['bhsp'];state['well_data']=deepcopy(conditions)
         state['fluids_config']={'active':deepcopy(lab['active_fluids']),'params':deepcopy(program['fluids'])}
-        if 'Displacement Fluid' in program['fluids'] and program['fluids']['Displacement Fluid']['density']!=conditions['mud_density']:
+        if mud_system:
+            from engineering_source import mud_system_state
+            original=mud_system_state(program)
+            if (not same(program['mud_system_review']['conditions'],{k:conditions[k] for k in ('bhct','bhst')})
+                    or eng.require_fluid_density('Displacement Fluid',original['mud_density'])!=eng.require_fluid_density('Displacement Fluid',conditions['mud_density'])):
+                raise ValueError('CT Main well conditions and shared Mud System weight/review conflict')
+            state['fluids_config']['spacer_system_config']=deepcopy(program['spacer_system_config'])
+            state[ps.MUD_SYSTEM_SPACER_QC]=deepcopy(original[ps.MUD_SYSTEM_SPACER_QC])
+            state['_checker_ct_mud_observations']=deepcopy(original[ps.MUD_SYSTEM_SPACER_QC])
+            # Never transport the validation session receipt: original Phase VII below confirms this CT session.
+        if not mud_system and 'Displacement Fluid' in program['fluids'] and program['fluids']['Displacement Fluid']['density']!=conditions['mud_density']:
             raise ValueError('CT planning Displacement Fluid and independent mud density conflict')
         state['placement_config']=deepcopy(program['placement_config']);state['executive_summary_config']=deepcopy(program['executive_summary_config'])
         if state['placement_config'].get('target_row')=='__manual__':raise ValueError('CT requires the actual source-issued CT Hardware setting record; no manual target substitute')
@@ -124,12 +136,16 @@ def ct_reference(operator,summary_only=False):
     if (qc.get('review_signature')!=eng.lab_review_signature(qc,grid)
             or state.get('lab_source_signatures',{}).get('Main')!=phase7.lab_source_signature(state,'Main')):
         raise ValueError('Original CT source review is stale')
+    if mud_system:
+        if not unchanged(state['_checker_ct_mud_observations'],state[ps.MUD_SYSTEM_SPACER_QC]):raise ValueError('Source UI changed independent CT Mud System observations')
+        try:ps.require_measured_lab_review(state,'Spacer')
+        except ValueError:st.stop()
     ps.require_ct_report_implementation(state)
     summary=summary_reference(program)  # Original gate is now genuinely current.
     specs=report.synchronize_report_texts()
     if any(v['pending'] for v in specs.values()):raise ValueError('CT source text requires manual review')
     full=report.build_master_context()  # Already escaped by the original producer.
-    keep={'executive_summary','procedure_steps','slurries','fluids_train','well_data','hardware','preflush','standalone_spacer','spacers',
+    keep={'executive_summary','procedure_steps','slurries','fluids_train','well_data','hardware','preflush','standalone_spacer','mud_system_spacer','spacers',
         'spacer_volume_bbl','spacer_density_note','all_notes','has_preflush','has_spacer','has_scavenger','has_open_hole_notes',
         'has_centralizer','scavenger','note_geothermal','note_densities','note_maxpump','note_dispvol','note_hydrostatic','note_porefrac','note_vertical','note_centralizer'}
     context={k:v for k,v in full.items() if k in keep};official=specs['procedure_text']['generated']
@@ -150,9 +166,11 @@ def ct_reference(operator,summary_only=False):
         'preparation':{'Main':{'pure_water_bbl':state['cement_params']['Main']['mix_water'],'tank_name':setup['tank_name'],'dead_volume_bbl':setup['dead_volume_bbl']}},
         'special_roles':['Spacer'] if full['has_spacer'] else [],'printed_placement':summary['printed_placement'],
         'section_vi_reference':{'preflush':full['preflush'],'spacers':full['spacers'],
+            **({'mud_system_spacer':full['mud_system_spacer']} if mud_system else {}),
             'spacer_volume_bbl':full['spacer_volume_bbl'],'spacer_density_note':full['spacer_density_note']},
         'ct_admission':{'state':'ORIGINAL_SOURCE_GATE_ADMITTED','review_transition':'phase_7_lab.render:Confirm measured lab results',
             'review_signature':qc['review_signature'],'source_signature':state['lab_source_signatures']['Main'],
+            **({'mud_system_review_digest':ps.operational_lab_review_digest(state,'Spacer')} if mud_system else {}),
             'stage_projection':stage,'setting_depth_m':ct_setting_depth(state['hardware_table'])},
         'cement_calls':summary['cement_calls']}
 

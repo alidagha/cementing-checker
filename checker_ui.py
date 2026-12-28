@@ -175,6 +175,8 @@ def main():
                 if key=='mud_density' and spacer_system=='Mud System':continue
                 value = st.number_input(label, value=None, key=f'lab:{job}:{key}')
                 if value is not None: conditions[key] = value
+            if job=='CMT PLUG WITH CT' and spacer_system=='Mud System' and weight is not None:
+                conditions['mud_density']=weight  # Same independent authority, never a second Lab weight input.
             lab_roles = [f for f in active if f in catalog['lab']['roles']]
             measured_fluid = st.selectbox('Measured fluid', lab_roles, index=None, key=f'lab-fluid:{job}')
             additional = st.multiselect('Additional measured fluids (independent observations for each)',

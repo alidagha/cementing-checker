@@ -339,8 +339,9 @@ def mud_system_operator():
                 'gel_10_sec':8,'gel_10_min':10}}}}}
 
 
-def test_b8_exclusive_source_physical_and_wrong_system_boundary(tmp_path):
-    op=mud_system_operator();path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b8-physical-'))/'source.docx'
+@pytest.mark.parametrize('job',['CSG 7\"','CMT PLUG WITH CT'])
+def test_b8_exclusive_source_physical_and_wrong_system_boundary(tmp_path,job):
+    op=mud_system_operator();op['job_type']=job;path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b8-physical-'))/'source.docx'
     source=request('render_fluids',op,docx=str(path));ref=source['reference']
     assert ref['spacer'] is None and ref['mud_system_spacer']['recipe']=={
         'volume_bbl':10,'density_pcf':147,'required_mud_bbl':12,'required_thinner_lb':420}
@@ -370,7 +371,7 @@ def test_b8_exclusive_source_physical_and_wrong_system_boundary(tmp_path):
         assert any(f['field']=='fluid.volume' and f['fluid']=='Displacement Fluid' and f['result']=='MATCH' for f in withheld['findings'])
 
 
-@pytest.mark.parametrize('change', ['null-dose','null-dv','negative','precision','second-density','both-systems','no-Spacer','unconfirmed','missing-BHCT','missing-RPM','no-BHCT-down','foreign-receipt','string-volume','conflicting-weight','missing-weight','ct-unwitnessed'])
+@pytest.mark.parametrize('change', ['null-dose','null-dv','negative','precision','second-density','both-systems','no-Spacer','unconfirmed','missing-BHCT','missing-RPM','no-BHCT-down','foreign-receipt','string-volume','conflicting-weight','missing-weight'])
 def test_b8_independent_source_rejects_incomplete_conflicting_or_unreviewed(change):
     op=mud_system_operator()
     if change=='null-dose':op['spacer_system_config']['thinner_dose']=None
@@ -387,7 +388,6 @@ def test_b8_independent_source_rejects_incomplete_conflicting_or_unreviewed(chan
     elif change=='string-volume':op['fluids']['Spacer']['volume']='10'
     elif change=='conflicting-weight':op['mud_density']=150
     elif change=='missing-weight':op['fluids'].pop('Displacement Fluid')
-    elif change=='ct-unwitnessed':op['job_type']='CMT PLUG WITH CT'
     else:op['mud_system_review']['receipt']='f'*64
     with pytest.raises(ValueError):request('fluids',op)
 
@@ -453,3 +453,12 @@ doc.save(path)
     result=compare_document(path,op)
     assert result['reference']['reference']['spacer'] and 'standalone_spacer.py:calculate_spacer' in result['reference']['source_calls']
     assert any(f['field']=='spacer.dose' and f['result']=='MATCH' for f in result['findings'])
+
+
+
+def test_b8_CT_witnessed_exclusive_field_reference():
+    op=mud_system_operator();op['job_type']='CMT PLUG WITH CT';ref=request('fluids',op)
+    assert ref['reference']['spacer'] is None and ref['reference']['mud_system_spacer']['recipe']['required_thinner_lb']==420
+    assert 'standalone_spacer.py:calculate_spacer' not in ref['source_calls']
+    op['mud_system_review']['confirmed']=False
+    with pytest.raises(ValueError):request('fluids',op)

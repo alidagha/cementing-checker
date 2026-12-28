@@ -171,8 +171,6 @@ def fluid_reference(operator, *, exclude_spacer=False):
     if 'Diesel' in fluids and operator.get('mud_type') not in ('WBM', 'OBM'):
         raise ValueError('Independent mud_type required to establish Diesel applicability')
     mud_system='spacer_system_config' in operator
-    if mud_system and operator['job_type']==db.CT_JOB and not exclude_spacer:
-        raise ValueError('Mud System CT terminal applicability is unproved; no qualified reference or conventional substitution')
     if not mud_system and set(operator)&{'mud_density','mud_system_review'}:raise ValueError('No inactive Mud System inputs')
     if 'standalone_spacer' in operator and mud_system:raise ValueError('Mutually exclusive Spacer systems required')
     for name, values in fluids.items():

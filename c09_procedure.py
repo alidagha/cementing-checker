@@ -378,6 +378,9 @@ def compare_document(path, operator, *, _current_reference=None):
             raise ValueError('C09 producer, mode, template or actual source-call identity is unproved')
         if operator['program']['job_type']=='CMT PLUG WITH CT':
             required={'phase_7_lab.py:render','project_state.py:require_ct_report_implementation','project_state.py:prepare_calculations','phase_10_procedure.py:build_master_context'}
+            if 'spacer_system_config' in operator['program']:
+                required|={'project_state.py:confirm_operational_lab_review','project_state.py:require_measured_lab_review'}
+                if not ref.get('ct_admission',{}).get('mud_system_review_digest'):raise ValueError('Current CT Mud System operational review unproved')
             if ref.get('ct_admission',{}).get('state')!='ORIGINAL_SOURCE_GATE_ADMITTED' or not required<=set(ref.get('source_calls',[])):
                 raise ValueError('CT original source review/gate identity is unproved')
         source=candidate;reference=source['reference']

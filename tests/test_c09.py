@@ -882,3 +882,91 @@ def test_b8_ordinary_narratives_keep_current_system_and_no_conventional_note():
     assert any(f.get('locator') and f['result']=='MATCH' for f in result['findings']),result
     stale=deepcopy(op);stale['program']['mud_system_review']['confirmed']=False
     with pytest.raises(ValueError):request(stale,'procedure')
+
+
+
+def b8_CT_mud_operator():
+    from test_c05 import mud_system_operator
+    op=b6_CT_operator();p=op['program'];mud=mud_system_operator()
+    p['fluids']['Spacer']=deepcopy(mud['fluids']['Spacer']);p['fluids']['Displacement Fluid']['density']=147
+    p.update({k:deepcopy(mud[k]) for k in ('spacer_system_config','mud_system_review')})
+    p['cement_operator']['active_fluids']=['Spacer','Main','Displacement Fluid']
+    lab=op['ct_context']['lab'];lab['active_fluids']=deepcopy(p['cement_operator']['active_fluids']);lab['cement_operator']=deepcopy(p['cement_operator']);lab['conditions']['mud_density']=147
+    lab['spacer_operator']={k:deepcopy(p[k]) for k in ('job_type','mud_type','fluids','spacer_system_config','mud_system_review')}
+    return op
+
+
+def test_b8_CT_genuine_reviews_current_stage_and_no_conventional_projection():
+    op=b8_CT_mud_operator();path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b8-CT-'))/'source.docx'
+    source=request(op,'render_procedure',str(path));ref=source['reference'];admission=ref['ct_admission']
+    assert admission['state']=='ORIGINAL_SOURCE_GATE_ADMITTED' and admission['mud_system_review_digest']
+    assert admission['stage_projection']['cement_bbl']==['10'] and admission['setting_depth_m']==500
+    assert ref['section_vi_reference']['mud_system_spacer']['rows'][1]['amount']=='420.0 lb'
+    assert 'standalone_spacer.py:calculate_spacer' not in ref['source_calls'] and 'standalone_spacer.py:lab_sample' not in ref['source_calls']
+    result=compare_document(path,op,_current_reference=source)
+    assert any(f['field']=='procedure.ct_main_stages' and f['result']=='MATCH' for f in result['findings'])
+    assert all(f['result']=='MATCH' for f in result['findings'] if f['field'].startswith('placement.'))
+    assert not any('fresh water' in n.lower() and 'spacer' in n.lower() for n in ref['all_source_notes'])
+    assert all(f['result']=='MATCH' for f in result['findings'] if f['field']=='ordered_notes')
+    from c08_summary import compare_document as compare_summary
+    summary=compare_summary(path,op,_current_reference=source)
+    assert any(f.get('source_expression')=='important' and f['result']=='MATCH' for f in summary['findings'])
+
+
+
+def test_b8_CT_separate_reviews_and_current_assembly_fail_closed():
+    op=b8_CT_mud_operator()
+    for change in ('main-unconfirmed','mud-unconfirmed','crossed-temperature','mixed-system','forged-review','wrong-target','null-weight','crossed-assembly'):
+        bad=deepcopy(op)
+        if change=='main-unconfirmed':bad['ct_context']['lab']['confirmed']=False
+        elif change=='mud-unconfirmed':bad['program']['mud_system_review']['confirmed']=False
+        elif change=='crossed-temperature':bad['program']['mud_system_review']['conditions']['bhct']=101
+        elif change=='mixed-system':bad['program']['standalone_spacer']={}
+        elif change=='forged-review':bad['program']['mud_system_review']['receipt']='f'*64
+        elif change=='wrong-target':bad['program']['placement_config']['target_row']='__manual__'
+        elif change=='null-weight':bad['ct_context']['lab']['conditions']['mud_density']=None
+        else:bad['ct_context']['lab']['spacer_operator']['spacer_system_config']['thinner_dose']=0
+        if change not in ('crossed-assembly','main-unconfirmed','null-weight'):
+            bad['ct_context']['lab']['spacer_operator']={k:deepcopy(bad['program'][k]) for k in ('job_type','mud_type','fluids','spacer_system_config','mud_density','mud_system_review') if k in bad['program']}
+        with pytest.raises(ValueError):request(bad,'procedure')
+
+
+
+def test_b8_CT_current_projection_physical_negatives_and_precision(monkeypatch):
+    from c05_fluids import compare_document as fluids_compare
+    from engineering_source import request as fluids_request
+    from docx.oxml import OxmlElement
+    op=b8_CT_mud_operator();p=op['program'];p['spacer_system_config']['thinner_dose']=12.345
+    op['ct_context']['lab']['spacer_operator']['spacer_system_config']['thinner_dose']=12.345
+    path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b8-CT-physical-'))/'current.docx'
+    current=request(op,'render_procedure',str(path))
+    fop={k:deepcopy(p[k]) for k in ('job_type','mud_type','fluids','spacer_system_config','mud_system_review')}
+    source=fluids_request('fluids',fop);formula=source['reference']['mud_system_spacer']['recipe']
+    assert formula['required_thinner_lb']==pytest.approx(148.140,abs=1e-12)
+    assert source['reference']['mud_system_spacer']['rows'][1]['amount']=='148.1 lb'
+    assert source['reference']['mud_system_spacer']['rows'][1]['ratio']=='12.3'
+    monkeypatch.setattr('c05_fluids.request',lambda *a,**k:source)
+    good=fluids_compare(path,fop)
+    assert any(f['field'].startswith('mud_system_spacer.') and f['result']=='MATCH' for f in good['findings'])
+    raw=path.read_bytes()
+    for change in ('wrong-dose','duplicate','hidden','missing-heading','wrong-stage','wrong-setting','wrong-fluid-sequence'):
+        doc=Document(path);table=next(t for t in doc.tables if t.cell(0,0).text=='Spacer Data')
+        if change=='wrong-dose':table.cell(4,3).text='149.0 lb'
+        elif change=='duplicate':table._tbl.addnext(deepcopy(table._tbl))
+        elif change=='hidden':table.cell(3,1).paragraphs[0].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+        elif change=='missing-heading':next(x for x in doc.paragraphs if x.text.startswith('VI.')).text='Unsupported section'
+        elif change=='wrong-stage':
+            target=next(x for x in doc.paragraphs if 'Mix and pump' in x.text and 'Main cement slurry' in x.text);target.text=target.text.replace('One stage: 10.0','One stage: 11.0')
+        elif change=='wrong-setting':
+            target=next(x for x in doc.paragraphs if 'CT Setting Depth (500.0 m MD)' in x.text);target.text=target.text.replace('500.0','501.0')
+        else:
+            seq=next(t for t in doc.tables if t.cell(0,0).text=='Fluids');seq.cell(2,1).text='Wrong fluid'
+        altered=path.with_name(change+'.docx');doc.save(altered)
+        fluid=fluids_compare(altered,fop);narrative=compare_document(altered,op,_current_reference=current)
+        if change in ('duplicate','hidden','missing-heading'):assert not any(f['field'].startswith('mud_system_spacer.') and f['result']=='MATCH' for f in fluid['findings'])
+        if change=='wrong-dose':assert any(f['field'].startswith('mud_system_spacer.') and f['result']=='DISCREPANCY' for f in fluid['findings'])
+        if change=='wrong-fluid-sequence':assert any(f['field']=='fluid.material_name' and f.get('fluid')=='Spacer' and f['result']!='MATCH' for f in fluid['findings'])
+        if change=='wrong-stage':assert any(f['field']=='procedure.ct_main_stages' and f['result']=='DISCREPANCY' for f in narrative['findings'])
+        if change in ('wrong-stage','wrong-setting'):assert any(f['result']!='MATCH' for f in narrative['findings'] if f['field'].startswith(('procedure','placement.')))
+        assert any(f['field']=='fluid.volume' and f.get('fluid')=='Displacement Fluid' and f['result']=='MATCH' for f in fluid['findings'])
+    assert path.read_bytes()==raw
