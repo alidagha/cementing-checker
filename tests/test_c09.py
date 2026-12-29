@@ -995,20 +995,64 @@ def b9_j16_operator():
 
 def test_b9_j16_current_source_physical_negative_controls():
     from docx.oxml import OxmlElement
+    prefixes=('Before finished running','After Tie Back assembly reach','When the Tie Back assembly reached')
     op=b9_j16_operator();path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b9-j16-physical-'))/'source.docx'
     source=request(op,'render_procedure',str(path));raw=path.read_bytes()
+    baseline=compare_document(path,op,_current_reference=source)
+    affected=[f for f in baseline['findings'] if f['field']=='procedure' and any(x in (f.get('raw_reported_text') or '') for x in prefixes)]
+    assert len(affected)==3 and len({f['sequence_index'] for f in affected})==3
+    assert all(f['result']=='MATCH' and f['locator'] and '4 1/2"' in f['raw_reported_text'] and f['raw_reported_text']==f['source_wording'] for f in affected)
+    expected=[f['source_wording'] for f in affected]
+    sequence=next(f for f in baseline['findings'] if f['field']=='procedure.sequence')
+    assert sequence['result']=='NOT_VERIFIABLE' and sequence['expected_count']==sequence['reported_count']
+    assert any(f['field']=='procedure' and f['result']=='NOT_VERIFIABLE' and 'placeholder' in f['reason'] for f in baseline['findings'])
+    notes=[f for f in baseline['findings'] if f['field']=='ordered_notes']
+    assert notes and all(f['result']=='MATCH' and f['locator'] for f in notes)
+    mixing=next(f for f in notes if f['slurry']=='Main' and 'Mix above Additives' in f['source_wording'])
+    proof={'source_sha':source['source_sha'],'original_sha256':hashlib.sha256(raw).hexdigest(),'baseline':affected,'baseline_sequence':sequence,'mutations':{}}
     for change in ('old-five-inch','missing','reorder','duplicate','hidden'):
-        doc=Document(path);steps=[x for x in doc.paragraphs if 'Before finished running' in x.text or 'After Tie Back assembly reach' in x.text or 'When the Tie Back assembly reached' in x.text]
-        assert len(steps)==3 and all('4 1/2"' in x.text for x in steps)
+        doc=Document(path);steps=[x for x in doc.paragraphs if any(prefix in x.text for prefix in prefixes)]
+        assert [x.text for x in steps]==expected
         if change=='old-five-inch':steps[0].text=steps[0].text.replace('4 1/2"','5"')
         elif change=='missing':steps[1]._p.getparent().remove(steps[1]._p)
         elif change=='reorder':steps[0].text,steps[1].text=steps[1].text,steps[0].text
         elif change=='duplicate':steps[1]._p.addnext(deepcopy(steps[1]._p))
         else:steps[1].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
-        altered=path.with_name(change+'.docx');doc.save(altered);result=compare_document(altered,op,_current_reference=source)
-        findings=[f for f in result['findings'] if f['field'].startswith('procedure')]
-        assert any(f['result']!='MATCH' for f in findings)
-        if change=='old-five-inch':assert any(f['result']=='DISCREPANCY' and '5"' in (f.get('raw_reported_text') or '') for f in findings)
-        if change in ('missing','duplicate','hidden'):assert any(f['result']=='NOT_VERIFIABLE' for f in findings)
-        assert all(f['result']=='MATCH' for f in result['findings'] if f['field']=='ordered_notes')
+        altered=path.with_name(change+'.docx');doc.save(altered)
+        physical=Document(altered);actual=[x for x in physical.paragraphs if any(prefix in x.text for prefix in prefixes)]
+        actual_text=[x.text for x in actual]
+        if change=='old-five-inch':assert actual_text==[expected[0].replace('4 1/2"','5"'),*expected[1:]]
+        elif change=='missing':assert actual_text==[expected[0],expected[2]]
+        elif change=='reorder':assert actual_text==[expected[1],expected[0],expected[2]]
+        elif change=='duplicate':assert actual_text==[expected[0],expected[1],expected[1],expected[2]]
+        else:assert actual_text==expected and actual[1]._p.xpath('.//w:vanish')
+        assert altered.read_bytes()!=raw
+        result=compare_document(altered,op,_current_reference=source)
+        findings=[f for f in result['findings'] if f['field']=='procedure']
+        current=[next(f for f in findings if f['source_wording']==text) for text in expected]
+        changed_sequence=next(f for f in result['findings'] if f['field']=='procedure.sequence')
+        assert changed_sequence['expected_count']==sequence['expected_count']
+        if change=='old-five-inch':
+            target=current[0]
+            assert target['sequence_index']==affected[0]['sequence_index'] and target['locator']==affected[0]['locator']
+            assert target['result']=='DISCREPANCY' and target['raw_reported_text']==actual_text[0] and target['source_wording']==expected[0]
+            assert '5"' in target['raw_reported_text'] and '4 1/2"' in target['source_wording']
+            assert changed_sequence['result']=='DISCREPANCY'
+        elif change in ('missing','duplicate'):
+            delta=-1 if change=='missing' else 1
+            assert changed_sequence['reported_count']==sequence['reported_count']+delta and changed_sequence['result']=='DISCREPANCY'
+            assert all(f['result']=='NOT_VERIFIABLE' for f in current)
+        elif change=='reorder':
+            assert changed_sequence['reported_count']==sequence['reported_count'] and changed_sequence['result']=='DISCREPANCY'
+            assert [f['result'] for f in current[:2]]==['DISCREPANCY','DISCREPANCY']
+            assert [f['raw_reported_text'] for f in current[:2]]==actual_text[:2]
+        else:
+            assert changed_sequence['result']=='NOT_VERIFIABLE' and 'physical envelope is unproved' in changed_sequence['reason']
+            assert current[1]['result']=='NOT_VERIFIABLE' and current[1]['source_wording']==expected[1]
+            assert all(f['result']=='NOT_VERIFIABLE' and 'physical envelope is unproved' in f['reason'] for f in current)
+        independent=[f for f in result['findings'] if f['field']=='ordered_notes']
+        assert independent and len(independent)==len(notes) and all(f['result']=='MATCH' and f['locator'] for f in independent)
+        assert any(f['slurry']=='Main' and f['source_wording']==mixing['source_wording'] and f['result']=='MATCH' for f in independent)
+        proof['mutations'][change]={'physical_text':actual_text,'affected_findings':current,'sequence':changed_sequence,'independent_notes':len(independent)}
     assert path.read_bytes()==raw
+    (ROOT/'evidence'/('r2-final-j16-'+proof['original_sha256']+'.json')).write_text(json.dumps(proof,indent=2))

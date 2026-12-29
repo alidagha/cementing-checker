@@ -1,6 +1,6 @@
 ## R2-SYNC2 current amendment — 27 December 2026
 
-Optional independent overlap_m is transported per active slurry only for source-applicable LNR/Tie Back jobs; absent differs from explicit zero and stale input invalidates receipts. Source generates wording. Equipment facts remain source prerequisites, not Hardware Word verification. J16 Procedure withholding and independent Summary availability remain distinct.
+Optional independent overlap_m is transported per active slurry only for source-applicable LNR/Tie Back jobs; absent differs from explicit zero and stale input invalidates receipts. Source generates wording. Equipment facts remain source prerequisites, not Hardware Word verification. Current J16 read-only size-instruction qualification and independent Summary availability remain distinct; unfinished rig-site placeholders and whole Procedure sequence completion remain NOT_VERIFIABLE.
 
 Earlier dated implementation notes below are historical where superseded by this amendment.
 
@@ -100,7 +100,7 @@ Tie Back 7/5/4 1/2 and Squeeze use original source metadata enums and independen
 purpose-scoped target/host/summary Hardware receipts. Duplicate token identities,
 stale rows, wrong purposes, foreign sessions and qualifiers without their own
 current host fail closed. Optional absent quantities remain absent; zero is retained.
-The pinned J16 Procedure defect does not invalidate independently proved Summary.
+The historical a7f356 J16 Procedure defect did not invalidate independently proved Summary; the current B9 source corrects the three size-bearing instructions.
 CT remains unadmitted: stage allocation is not complete source-project readiness.
 No scalar, correction, production/Golden or native Word credit is added.
 
@@ -118,8 +118,3 @@ Current CT automatic Summary requires the complete independent operational wrapp
 ## B8 exclusive Mud System boundary
 
 Automatic Summary carries the exact independent system configuration, shared weight and current dedicated review described in [C05](c05.md). An incompatible or ambiguous physical system boundary withholds its dependent reference before conventional computation. Independent approved manual Summary retains its existing authority. No chart/layout/Golden or unwitnessed CT qualification is added.
-
-
-## R2-B9 current source disposition
-
-Current immutable authority is `52f94bebaf1e37571db075784e53ffc8845a8f93` (tree `9131f1c299ce39c493ffe517af252d1445dddb3b`), same 176 approved members and unchanged template/fonts/dependencies. Original J16 terminal export proves all three 4 1/2-inch running/lap steps; current source-backed Procedure uses the existing strict read-only physical comparison. Earlier statements of `PINNED_J16_PROCEDURE_SIZE` describe the historical `a7f356118ac3e633cf2c891c5423f32e42308ab4` checkpoint, whose defective source is still refused. Independent Summary/NOTES, B8/CT reviews, Hardware exclusion and all other scope boundaries remain. Authentic Golden/Windows/Word and whole-R2 acceptance are not claimed.

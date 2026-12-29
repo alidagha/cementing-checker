@@ -5,7 +5,7 @@ The single target authority is App commit `52f94bebaf1e37571db075784e53ffc8845a8
 `f25267d139d7ff5dd518280bfe8db2bbde4fe39e`. Original source bytes remain read-only.
 
 The deterministic bundle `checker_engine/52f94bebaf1e37571db075784e53ffc8845a8f93.tar.gz` is
-3,678,011 bytes, SHA256 `994a588f9511d280b41e36984e9287c424bc3cd4e0b8ba7712dc63497a8fb5d6`.
+3,681,040 bytes, SHA256 `44a4d6c95284001c340ec7fbccade30a0527168e1150c6d6500cda667ad94a36`.
 Its exact 176 members are the original 170 locked paths at target bytes, plus
 `ui_sections.py`, `cfw128_method_context.py` and the four original
 `assets/fonts/arial.ttf`, `arialbd.ttf`, `ariali.ttf`, `arialbi.ttf` assets.
@@ -29,8 +29,12 @@ semantics. Conventional Spacer transports editable original doses; Defoamer uses
 source lb/bbl freshwater and its current finished-cup projection. Applicable LNR/Tie
 Back Overlap is optional per role; absent differs from zero. Original terminal
 Temperature TVD formatting owns display, while full numeric precision is retained.
-Mud System Spacer has no Checker intake or conventional substitution; affected
-claims remain unverified pending B8. J16 Procedure size withholding is retained.
+Mud System Spacer uses the B8 exclusive independent configuration and current
+original operational review, without conventional substitution or printed Mud
+System Lab/cup/rheology credit. The current source qualifies the three J16
+running/lap size instructions for read-only comparison with independent inputs
+and current source/physical gates. The old a7f356 J16 defect remains historical;
+unfinished rig-site placeholders and whole Procedure sequence remain NOT_VERIFIABLE.
 
 Tubular and Casing Hardware Word claims are permanently EXCLUDED_BY_OWNER_SCOPE
 (B7 cancelled). Raw records/order/locators remain; no eligible finding, completion,
@@ -43,9 +47,9 @@ The inventory now records 413 patterns, including 251 actual template variable
 slots, 16 jobs and 352 job/case cells. All verified-instance and Golden numerators
 remain zero. Historical evidence is not transferred as current acceptance.
 Native Windows and Microsoft Word are NOT_VERIFIABLE here; no authentic Golden,
-full App or Hosted regression certification is claimed. This Mode B batch ends
-with one feature commit/push and exact remote HEAD/tree verification, without PR,
-Hosted CI, main merge, deployment or release.
+full App or Hosted regression certification is claimed. B9 ended as a Mode B
+feature checkpoint without PR or Hosted CI. Final integration follows its separate
+authorization; main merge, deployment and release remain separate decisions.
 
 ## Historical R1 packaging record (superseded current pin)
 
@@ -96,8 +100,3 @@ in the reference; a missing source display is never a fabricated measurement.
 This is a source-owned conditional print change, not a new Checker exclusion.
 The historical R2F 15-job matrix and old source identity remain unchanged;
 current J16 coverage/blockers live in the migrated manifest and ledger.
-
-
-## R2-B9 current source disposition
-
-Current immutable authority is `52f94bebaf1e37571db075784e53ffc8845a8f93` (tree `9131f1c299ce39c493ffe517af252d1445dddb3b`), same 176 approved members and unchanged template/fonts/dependencies. Original J16 terminal export proves all three 4 1/2-inch running/lap steps; current source-backed Procedure uses the existing strict read-only physical comparison. Earlier statements of `PINNED_J16_PROCEDURE_SIZE` describe the historical `a7f356118ac3e633cf2c891c5423f32e42308ab4` checkpoint, whose defective source is still refused. Independent Summary/NOTES, B8/CT reviews, Hardware exclusion and all other scope boundaries remain. Authentic Golden/Windows/Word and whole-R2 acceptance are not claimed.

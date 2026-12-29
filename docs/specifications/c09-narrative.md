@@ -1,6 +1,6 @@
 ## R2-SYNC2 current amendment — 27 December 2026
 
-Current original measured-review controls and fixed supported Pumping Simulation OFF preference are retained. Optional per-role Overlap and current Pre Flush/Spacer values reach original source generators. No fabricated review, signature or readiness flag. PINNED_J16_PROCEDURE_SIZE still withholds affected Procedure credit. Hardware Word verification is excluded; independent equipment/target/host prerequisites remain.
+Current original measured-review controls and fixed supported Pumping Simulation OFF preference are retained. Optional per-role Overlap and current Pre Flush/Spacer values reach original source generators. No fabricated review, signature or readiness flag. At current source `52f94bebaf1e37571db075784e53ffc8845a8f93`, the three qualified J16 running/lap size instructions use the existing read-only comparison after independent input and source/physical gates. `PINNED_J16_PROCEDURE_SIZE` describes the historical a7f356 defect. Unfinished rig-site placeholders and whole Procedure sequence completion remain NOT_VERIFIABLE. Hardware Word verification is excluded; independent equipment/target/host prerequisites remain.
 
 Earlier dated implementation notes below are historical where superseded by this amendment.
 
@@ -114,11 +114,13 @@ transport and physical controls. No isolated stage probe supplies that admission
 ## B3 dependent special context (Mode B, December 2026)
 
 Tie Back 7/5 and Squeeze have bounded source/physical narrative comparison.
-The pinned J16 automatic Procedure emits 5-inch running/lap instructions for the
-canonical 4 1/2-inch job. The original source result is retained; every affected
-Procedure/sequence finding is NOT_VERIFIABLE with `PINNED_J16_PROCEDURE_SIZE`.
-Independent valid Summary and separately proved NOTES retain their own findings.
-App remediation and a later controlled sync are required; neither is performed here.
+The historical a7f356 J16 automatic Procedure emitted 5-inch running/lap
+instructions for the canonical 4 1/2-inch job. At that checkpoint, affected
+Procedure/sequence findings were NOT_VERIFIABLE with `PINNED_J16_PROCEDURE_SIZE`;
+independent Summary and NOTES retained their own findings. B9 later supplied
+the original App remediation and controlled sync. The current three size-bearing
+instructions may be compared read-only, while unfinished rig-site placeholders
+and whole Procedure sequence completion remain NOT_VERIFIABLE.
 
 Current Pre Flush chemistry uses the original four types and explicit required
 salt/wash ratios, then original refresh and report producers. Standalone Spacer
@@ -153,15 +155,10 @@ findings retain exact source expression/template/span proof and original paragra
 and sequence judgments. Malformed NOTE/Procedure visibility withholds affected
 claims while retaining unrelated qualified NOTES/placement. All new findings are
 read-only. Current CT source/qualified-comparison metadata is separate from authentic
-Golden or whole-R2 acceptance. J16's defective Procedure and affected sequence stay
-withheld; its independently valid Summary/NOTES remain available. No correction,
+Golden or whole-R2 acceptance. At that historical checkpoint, J16's defective Procedure and affected sequence
+were withheld; its independently valid Summary/NOTES remain available. No correction,
 Hardware completion, source repin or Windows/Word certificate is introduced.
 
 ## B8 exclusive Mud System boundary
 
 Ordinary Procedure/NOTES carry the same independent Mud System configuration, shared weight and original current review as [C05](c05.md). No conventional Spacer Fresh Water mixing NOTE or cup is invented. Current source admission is distinct from physically completed C07 claims; all independent C02–C04, C05/C06, geometry, target/host/session and J16 guards remain. The witnessed Mud System CT route carries its separate operational review alongside strict original Main review and current stage/setting identity. Unsupported physical source-title contexts stay withheld; no manual override or correction expansion is introduced.
-
-
-## R2-B9 current source disposition
-
-Current immutable authority is `52f94bebaf1e37571db075784e53ffc8845a8f93` (tree `9131f1c299ce39c493ffe517af252d1445dddb3b`), same 176 approved members and unchanged template/fonts/dependencies. Original J16 terminal export proves all three 4 1/2-inch running/lap steps; current source-backed Procedure uses the existing strict read-only physical comparison. Earlier statements of `PINNED_J16_PROCEDURE_SIZE` describe the historical `a7f356118ac3e633cf2c891c5423f32e42308ab4` checkpoint, whose defective source is still refused. Independent Summary/NOTES, B8/CT reviews, Hardware exclusion and all other scope boundaries remain. Authentic Golden/Windows/Word and whole-R2 acceptance are not claimed.
