@@ -738,9 +738,13 @@ def test_c09_physical_note_conflict_and_visibility_keep_safe_message(procedure_c
         assert wording not in result['message']
         assert 'manual review' in result['message'] and 'No discrepancies detected' not in result['message']
     else:
-        assert 'C09' not in result['completed_adapters'] and 'NOT_VERIFIABLE' in result['availability']['C09']
-        assert result['results']['C09']['status']=='NOT_VERIFIABLE'
-        assert all(f['result']=='NOT_VERIFIABLE' for f in result['results']['C09']['findings'])
+        c09=result['results']['C09'];findings=c09['findings']
+        affected=[f for f in findings if f['field']=='ordered_notes' and f.get('raw_reported_text')==expected_note]
+        assert len(affected)==1 and affected[0]['result']=='NOT_VERIFIABLE'
+        assert not any(f['field']=='ordered_notes.surface_hardened_hours' and f['result']=='MATCH' for f in findings)
+        assert next(f for f in findings if f['field']=='ordered_notes.sequence')['result']=='NOT_VERIFIABLE'
+        assert any(f['field']=='procedure' and f['result']=='MATCH' for f in findings)
+        assert c09['status']=='PARTIAL_FINDINGS_ONLY'
         assert 'unverified' in result['message'].casefold() and 'manual-review' in result['message']
     assert 'This is a partial check.' in result['message']
     assert result['docx_written'] is result['word_modified'] is False
@@ -978,10 +982,15 @@ def test_r2c_ui_configured_inputs_are_optional_typed_and_stale(r2c_spacer_contro
         app.number_input(key=prefix+'standalone:dead').set_value(0.0); app.selectbox(key=prefix+'standalone:tank').select('Mud Reserve Tanks').run()
         assert app.number_input(key=prefix+'standalone:limestone').value is None and app.number_input(key=prefix+'standalone:barite').value is None
         app.number_input(key=prefix+'standalone:limestone').set_value(1500.0); app.number_input(key=prefix+'standalone:barite').set_value(10000.0).run()
+        doses={'o_spacer_dose':10.0,'surfactant_dose':2.0,'defoamer_dose':0.5}
+        for field,value in doses.items():
+            assert app.number_input(key=prefix+field).value is None
+            app.number_input(key=prefix+field).set_value(value)
+        app.run()
         app.button[0].click().run(); assert not app.exception
         s = app.session_state['_private']; result = s.current(); cfg = result['receipt']['inputs_snapshot']['fluids']['standalone_spacer']
-        assert cfg == {'mode':'Limestone + Barite','dead_vol':0.0,'tank_name':'Mud Reserve Tanks','limestone_available_lb':1500.0,'barite_available_lb':10000.0}
-        assert all(type(cfg[k]) is float for k in ('dead_vol','limestone_available_lb','barite_available_lb'))
+        assert cfg == {'mode':'Limestone + Barite','dead_vol':0.0,'tank_name':'Mud Reserve Tanks','limestone_available_lb':1500.0,'barite_available_lb':10000.0,**doses}
+        assert all(type(cfg[k]) is float for k in ('dead_vol','limestone_available_lb','barite_available_lb',*doses))
         assert result['receipt']['standalone_spacer_admission']['status'] == 'SOURCE_ADMITTED'
         assert any(f['field']=='spacer.dose' and f['result']=='MATCH' for f in result['results']['C05']['findings'])
         app.number_input(key=prefix+'standalone:dead').set_value(5.0).run()

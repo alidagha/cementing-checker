@@ -122,7 +122,7 @@ def test_incomplete_independent_inputs_fail_closed(case,missing):
     p,op,_=case;op=deepcopy(op);del op[missing]
     result=compare_document(p,op)
     assert result['findings'][0]['result']=='NOT_VERIFIABLE'
-    assert len(result['unverified_record_orders'])==len(result['records'])
+    assert set(result['unverified_record_orders'])=={x['source_order'] for x in result['records'] if x['table_anchor']!='Tubular and Casing Hardware' and not str(x.get('field','')).startswith('hardware.')}
 
 
 @pytest.mark.parametrize('bad',['ct','approval','crossed','metadata','top','context'])

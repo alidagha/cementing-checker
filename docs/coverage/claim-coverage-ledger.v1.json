@@ -32952,7 +32952,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "fluid.material_name"
       },
       "reference": {
@@ -33061,7 +33061,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "fluid.density"
       },
       "reference": {
@@ -33170,7 +33170,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "fluid.volume"
       },
       "reference": {
@@ -33279,7 +33279,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "fluid.pump_rate"
       },
       "reference": {
@@ -33388,7 +33388,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "fluid.duration_str"
       },
       "reference": {
@@ -33497,7 +33497,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "fluid.cumul_time_str"
       },
       "reference": {
@@ -33606,7 +33606,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "fluid.active_selection"
       },
       "reference": {
@@ -33715,7 +33715,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "fluid.execution_order"
       },
       "reference": {
@@ -33823,7 +33823,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "spacer.base"
       },
       "reference": {
@@ -33931,7 +33931,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "spacer.gross"
       },
       "reference": {
@@ -34039,7 +34039,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "spacer.preparation_water"
       },
       "reference": {
@@ -34147,7 +34147,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "spacer.tank"
       },
       "reference": {
@@ -34257,7 +34257,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "operational_spacer"
       },
       "reference": {
@@ -34357,7 +34357,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "preflush_chemistry"
       },
       "reference": {
@@ -34457,7 +34457,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "scavenger_complete"
       },
       "reference": {
@@ -34557,7 +34557,7 @@
         "path": "c05_fluids.py",
         "symbol": "compare_document",
         "line": 69,
-        "sha256": "10893580e27065dc3506705d71648bdb752da19ad69a2ffe5e3f713d494105b5",
+        "sha256": "512b76ef247d2b046cdcdbaacd525387db33bdf547aaaf6006e5607aeaa6acd0",
         "field": "diesel_static_context"
       },
       "reference": {
@@ -42327,7 +42327,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "ba9cab82152829a3b2983ca0012a33c59d7ce8ce2be3b3c13e27872868c0162d",
+        "sha256": "5af1598beade40d771db7521d74ca67e1767e17938c36611cc03b381fb6336a6",
         "field": "procedure"
       },
       "reference": {
@@ -42434,7 +42434,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "ba9cab82152829a3b2983ca0012a33c59d7ce8ce2be3b3c13e27872868c0162d",
+        "sha256": "5af1598beade40d771db7521d74ca67e1767e17938c36611cc03b381fb6336a6",
         "field": "mixing_note"
       },
       "reference": {
@@ -42540,7 +42540,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "ba9cab82152829a3b2983ca0012a33c59d7ce8ce2be3b3c13e27872868c0162d",
+        "sha256": "5af1598beade40d771db7521d74ca67e1767e17938c36611cc03b381fb6336a6",
         "field": "global_local_note_order"
       },
       "reference": {
@@ -42649,7 +42649,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "ba9cab82152829a3b2983ca0012a33c59d7ce8ce2be3b3c13e27872868c0162d",
+        "sha256": "5af1598beade40d771db7521d74ca67e1767e17938c36611cc03b381fb6336a6",
         "field": "rig_site_placeholders"
       },
       "reference": {

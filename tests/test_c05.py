@@ -275,8 +275,14 @@ def test_r2c_dose_and_note_ambiguities_keep_independent_boundaries(case, tmp_pat
             else: note.text = note.text.replace('Mud Reserve Tanks', 'Cement Unit Tanks')
     result = mutate(case, tmp_path, change)
     target = select(result, 'spacer.dose', material='Surfactant' if mutation == 'liquid-unit' else name)
-    assert len(target) == 1
-    if mutation == 'dose': assert target[0]['result'] == 'DISCREPANCY' and target[0]['delta'] is not None
+    if mutation in ('header','split-dose','merged-dose'):
+        assert not target and result['reference']['reference']['spacer_scope']=='WITHHELD_BEFORE_CHEMISTRY'
+        assert not result['reference']['reference']['spacer']
+        assert any(f['field']=='spacer.system_boundary' and f['result']=='NOT_VERIFIABLE' for f in result['findings'])
+        assert any(f.get('fluid')=='Main' and f['field']=='fluid.volume' and f['result']=='MATCH' for f in result['findings'])
+    else: assert len(target) == 1
+    if mutation in ('header','split-dose','merged-dose'): assert not select(result,'spacer.dose')
+    elif mutation == 'dose': assert target[0]['result'] == 'DISCREPANCY' and target[0]['delta'] is not None
     elif mutation in ('missing-note', 'duplicate-note'):
         assert target[0]['result'] == 'MATCH'  # dose row owns its association; NOTE owns water/tank only
         assert all(f['result'] == 'NOT_VERIFIABLE' for f in result['findings'] if f['field'] in ('spacer.tank', 'spacer.preparation_water'))

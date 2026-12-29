@@ -262,7 +262,7 @@ def test_incomplete_independent_context_and_unsupported_paths(case,bad):
         op['program']['fluids'][fluid]={'volume':10,'density':65,'pump_rate':2}
     result=compare_document(p,op)
     assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings'])
-    assert len(result['unverified_record_orders'])==len(result['records'])
+    assert set(result['unverified_record_orders'])=={x['source_order'] for x in result['records'] if x['table_anchor']!='Tubular and Casing Hardware' and not str(x.get('field','')).startswith('hardware.')}
 
 
 def test_two_slurries_distinct_tanks_and_operational_spacer_source_projection():
@@ -286,7 +286,12 @@ def test_two_slurries_distinct_tanks_and_operational_spacer_source_projection():
         assert 'Spacer Behind' in source['reference']['official_generated_text']
         # The aggregate preparation instruction is verified as exact source text,
         # never apportioned/inverted to infer individual allowance/tank proof.
-        assert 'Lead:' in source['reference']['official_generated_text'] and 'Tail:' in source['reference']['official_generated_text']
+        fill=[f for f in r['findings'] if f['field']=='procedure' and 'Fill up Mud Reserve Tanks with ' in str(f.get('source_wording'))]
+        assert len(fill)==1 and fill[0]['result']=='MATCH' and fill[0]['locator']
+        wording=fill[0]['source_wording']
+        assert 'Fresh Water (Lead) and Batch Mixer Tanks with ' in wording and wording.endswith('Fresh Water (Tail).')
+        assert wording.count('Fresh Water (Lead)')==wording.count('Fresh Water (Tail)')==1
+        assert wording in source['reference']['official_generated_text']
 
 
 def test_manual_procedure_independent_approval_and_no_source_gate_override(case):
@@ -350,7 +355,7 @@ def test_r2f_CT_source_block_cannot_complete_C09(case):
     p,op,_=case;op=deepcopy(op);op['program']['job_type']='CMT PLUG WITH CT'
     r=compare_document(p,op)
     assert r['status']=='NOT_VERIFIABLE', 'Unadmitted CT narrative reported a completed partial adapter'
-    assert r['records']==parse_docx(p)['records'] and len(r['unverified_record_orders'])==len(r['records'])
+    assert r['records']==parse_docx(p)['records'] and set(r['unverified_record_orders'])=={x['source_order'] for x in r['records'] if x['table_anchor']!='Tubular and Casing Hardware' and not str(x.get('field','')).startswith('hardware.')}
     assert all(f['result']=='NOT_VERIFIABLE' for f in r['findings'])
 
 
@@ -365,7 +370,7 @@ def test_r2f_special_fluid_blocks_all_unadmitted_stage_credit(case,fluid):
     assert {(s['stage'],s['fluid']) for s in a['role_stages']}=={(stage,role) for stage in ('procedure','ordered_notes') for role in op['program']['fluids']}
     assert all(s['state']=='SOURCE_BLOCKED' and s['physical_findings']==0 and s['reason'] for s in a['role_stages'])
     assert a['verified_production_claim_instances']==0 and a['authentic_golden_status']=='NOT_RUN'
-    assert len(r['unverified_record_orders'])==len(r['records'])
+    assert set(r['unverified_record_orders'])=={x['source_order'] for x in r['records'] if x['table_anchor']!='Tubular and Casing Hardware' and not str(x.get('field','')).startswith('hardware.')}
     actual=[x for x in r['records'] if x['section']!='excluded' and (x['section']=='procedure' or x['note'] is not None)]
     assert [(f['original_source_order'],f['raw_reported_text'],f['locator']) for f in r['findings']]==[(x['source_order'],x['raw_text'],x['locator']) for x in actual]
 
@@ -506,6 +511,8 @@ def test_r2g2_source_density_expression_has_physical_atomic_attribution(case):
     assert len(templates)==1
     prefix,suffix=text_of(templates[0]).split('{{ note_densities }}')
     assert suffix=='' and parent['raw_reported_text']==prefix+full
+    assert texts[0].getparent().find(qn('w:br')) is not None
+    assert text_of(texts[0].getparent())==prefix+full
     proof={'source_line':assignment.lineno,'source_expression_sha256':hashlib.sha256(expression.encode()).hexdigest(),
         'source_document_sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'locator':parent['locator'],
         'character_start':len(prefix+full)-len(expression),'character_end':len(prefix+full),'text_nodes':1}
@@ -536,7 +543,8 @@ def test_r2g2_uncertain_physical_atom_never_receives_credit(case,monkeypatch,mut
     elif mutation=='split-runs':
         para.clear();para.add_run(raw[:20]);para.add_run(raw[20:])
     elif mutation=='merged-runs':
-        para.clear();para.add_run(raw)
+        para.clear();para.add_run('Unproved merged instruction. '+raw)
+        assert para.text!=raw and len(para.runs)==1
     elif mutation=='wrapped-run':
         run=next(r for r in para.runs if r.text.endswith(full));wrapper=OxmlElement('w:hyperlink');run._r.addprevious(wrapper);wrapper.append(run._r)
     elif mutation=='unit':para.text=raw.replace('degF','degC')

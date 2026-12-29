@@ -260,7 +260,7 @@ def density_condition_atom(parsed, source, findings, document, operator):
                 for run in paragraph.findall(qn('w:r')) for child in run):return atom
         texts=list(paragraph.iter(qn('w:t')))
         if (len(texts)!=1 or texts[0].text!=full or texts[0].getparent().tag!=qn('w:r') or
-                texts[0].getparent().getparent()!=paragraph or text_of(texts[0].getparent())!=full or
+                texts[0].getparent().getparent()!=paragraph or text_of(texts[0].getparent()) not in (full,prefix+full) or
                 text_of(paragraph)!=prefix+full):return atom
         if sum(literal in r['raw_text'] for r in parsed['records'] if r['section']!='excluded')!=1:return atom
         raw=parent['raw_reported_text'];start=len(raw)-len(literal);run=texts[0].getparent()

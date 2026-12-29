@@ -103,7 +103,7 @@ def compare_document(docx, operator):
         f=finding(matches[0][0] if len(matches)==1 else None,'fluid.type',name,name,'',
             'project_state.refresh_fluids',numeric=False);f.update(fluid=name,read_only=True,correction_eligible=False);findings.append(f)
     printed = [r[0]['raw_text'] for r in actual]
-    for name in set(printed) - set(ref['order']):
+    for name in {r[0]['raw_text'] for r in valid if len(r)==7 and r[0]['locator']['row']>headers[0][0]['locator']['row']} - set(operator['fluids']):
         record = next(r[0] for r in valid if r[0]['raw_text'] == name)
         f = finding(record, 'fluid.active_selection', 'inactive', 'inactive', 'identity', 'project_state.refresh_fluids', numeric=False)
         f.update(fluid=name, result='DISCREPANCY', reason='Printed canonical fluid is independently inactive')
