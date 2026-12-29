@@ -184,7 +184,7 @@ def stage_availability(operator, source, findings):
         proved=[f for f in records if f.get('locator') is not None and f['result'] in ('MATCH','DISCREPANCY')]
         defect=any(f.get('source_defect') for f in records)
         state='SOURCE_BLOCKED' if not source or defect else 'SOURCE_PROVEN' if proved else 'PHYSICAL_ASSOCIATION_UNPROVEN'
-        stage_reason='Pinned J16 source Procedure interpolates 5-inch instructions for the independent 4 1/2-inch job; upstream remediation and controlled sync required.' if defect else reason
+        stage_reason='Historical pinned J16 source Procedure interpolates 5-inch instructions for the independent 4 1/2-inch job; upstream remediation and controlled sync required.' if defect else reason
         stages.append({'stage':stage,'state':state,'source_function':function,'reason':stage_reason,
             'reference_kind':source.get('reference',{}).get('kind') if stage=='procedure' else
                 'LOCKED_SOURCE_FROM_INDEPENDENT_INPUTS' if source else None,
@@ -398,6 +398,8 @@ def compare_document(path, operator, *, _current_reference=None):
         findings=sequence_findings(procedures,reference['expected_procedure_records'],'procedure',reference)
         if not procedure_visible:
             for f in findings:f.update(result='NOT_VERIFIABLE',reason='Procedure physical envelope is unproved; independent NOTE and placement findings remain available')
+        # Historical defective pin remains withheld; the exact B9 authority was
+        # qualified by original terminal export before this current source repin.
         if SOURCE_SHA=='a7f356118ac3e633cf2c891c5423f32e42308ab4' and operator['program']['job_type']=='TIE BACK LNR 4 1/2"':
             # Keep the original defective source text for diagnosis. Never turn its
             # 5-inch running/lap steps into a valid J16 engineering reference.

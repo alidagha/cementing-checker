@@ -160,3 +160,8 @@ Hardware completion, source repin or Windows/Word certificate is introduced.
 ## B8 exclusive Mud System boundary
 
 Ordinary Procedure/NOTES carry the same independent Mud System configuration, shared weight and original current review as [C05](c05.md). No conventional Spacer Fresh Water mixing NOTE or cup is invented. Current source admission is distinct from physically completed C07 claims; all independent C02–C04, C05/C06, geometry, target/host/session and J16 guards remain. The witnessed Mud System CT route carries its separate operational review alongside strict original Main review and current stage/setting identity. Unsupported physical source-title contexts stay withheld; no manual override or correction expansion is introduced.
+
+
+## R2-B9 current source disposition
+
+Current immutable authority is `52f94bebaf1e37571db075784e53ffc8845a8f93` (tree `9131f1c299ce39c493ffe517af252d1445dddb3b`), same 176 approved members and unchanged template/fonts/dependencies. Original J16 terminal export proves all three 4 1/2-inch running/lap steps; current source-backed Procedure uses the existing strict read-only physical comparison. Earlier statements of `PINNED_J16_PROCEDURE_SIZE` describe the historical `a7f356118ac3e633cf2c891c5423f32e42308ab4` checkpoint, whose defective source is still refused. Independent Summary/NOTES, B8/CT reviews, Hardware exclusion and all other scope boundaries remain. Authentic Golden/Windows/Word and whole-R2 acceptance are not claimed.

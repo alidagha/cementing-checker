@@ -118,3 +118,8 @@ Current CT automatic Summary requires the complete independent operational wrapp
 ## B8 exclusive Mud System boundary
 
 Automatic Summary carries the exact independent system configuration, shared weight and current dedicated review described in [C05](c05.md). An incompatible or ambiguous physical system boundary withholds its dependent reference before conventional computation. Independent approved manual Summary retains its existing authority. No chart/layout/Golden or unwitnessed CT qualification is added.
+
+
+## R2-B9 current source disposition
+
+Current immutable authority is `52f94bebaf1e37571db075784e53ffc8845a8f93` (tree `9131f1c299ce39c493ffe517af252d1445dddb3b`), same 176 approved members and unchanged template/fonts/dependencies. Original J16 terminal export proves all three 4 1/2-inch running/lap steps; current source-backed Procedure uses the existing strict read-only physical comparison. Earlier statements of `PINNED_J16_PROCEDURE_SIZE` describe the historical `a7f356118ac3e633cf2c891c5423f32e42308ab4` checkpoint, whose defective source is still refused. Independent Summary/NOTES, B8/CT reviews, Hardware exclusion and all other scope boundaries remain. Authentic Golden/Windows/Word and whole-R2 acceptance are not claimed.

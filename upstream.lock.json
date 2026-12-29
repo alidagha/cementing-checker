@@ -1,9 +1,9 @@
 {
   "repository": "alidagha/cementing-test",
-  "commit": "a7f356118ac3e633cf2c891c5423f32e42308ab4",
-  "tree": "68d90904faa5fa6d6923d1fcae339ba1db9830ae",
+  "commit": "52f94bebaf1e37571db075784e53ffc8845a8f93",
+  "tree": "9131f1c299ce39c493ffe517af252d1445dddb3b",
   "template_blob": "038e5891bfe0cc1e6664e8e015cbd0c512073675",
-  "snapshot_manifest_sha256": "1738c9ba92ecac4fe120fd27bac7078a321a262b35ad353da2e0e640b78ad83d",
+  "snapshot_manifest_sha256": "d0d4326dabdde13e3ad3f56642403f7c136dd8aab2787abd6c879a84d37ab474",
   "manifest_order": "files array; digest + two spaces + snapshot/path + newline",
   "files": [
     {
@@ -273,8 +273,8 @@
     },
     {
       "path": "main.py",
-      "git_blob": "03dd0b31ec538ad2f022280178d01732f04f2406",
-      "sha256": "ba3ccdb892b951e67c0f9ae3503bc701aed885c8e5030ee771f59c5ce53449c2"
+      "git_blob": "e41d4970ad89925de957a189963dbb957b321005",
+      "sha256": "130e0ac149c3e3333e0760320c9b422b563973dbfb54c4939e46f4633b489182"
     },
     {
       "path": "master_template.docx",
@@ -288,8 +288,8 @@
     },
     {
       "path": "phase_10_procedure.py",
-      "git_blob": "1ba6b2a7b88efb013eb7d1a5ec71dbbcf5e08330",
-      "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2"
+      "git_blob": "e52c1116235eaab42d536e26e542289f770d165f",
+      "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b"
     },
     {
       "path": "phase_1_doc_control.py",
@@ -303,8 +303,8 @@
     },
     {
       "path": "phase_4_fluids.py",
-      "git_blob": "eb90258e620ae1d874a7b6848405b978157e6954",
-      "sha256": "f65f8484be4eabd876c34803b6a8d93812aca2c6f5eaef89c670246b3e11e7cd"
+      "git_blob": "0d7998df7d26d4713e65d1849f48dfb210122e1d",
+      "sha256": "463d2899a01725c625e48792896ea8106822a73d3c47a7b8aa9c9e410f6e980e"
     },
     {
       "path": "phase_5_cement.py",
@@ -323,8 +323,8 @@
     },
     {
       "path": "phase_9_centralizer.py",
-      "git_blob": "639333a57d0277a434c6b0e37ce3b7a5f8e92f22",
-      "sha256": "57bda4f642f6fa3d6eea7889fac82233b25e6e777a57a9de12721f8c5fdac29e"
+      "git_blob": "8e96532fb7d6f7d959fb3c8c033a46599ce74e34",
+      "sha256": "e1c1ae6bf483023cd0965c1de342580cfd850e7466e0a7eb6e9b4d8ec35cf263"
     },
     {
       "path": "placement.py",
@@ -513,8 +513,8 @@
     },
     {
       "path": "tests/test_round13b_b3_ct_schematic.py",
-      "git_blob": "ceb77c04f4b263fbfd11af0cb92126604083a890",
-      "sha256": "4daa222ee36ee551cb809cd8a973bc50e1438631f982c2d81885209e414ab4ee"
+      "git_blob": "c614dcca86ceed87c1e5e46105c68a5a1ac93d15",
+      "sha256": "1bff02241ac578eb75dc6301cd370e1ff0bb324ac812f0f45624fb4ccfc98c63"
     },
     {
       "path": "tests/test_round13b_b4_ct_report.py",
@@ -543,8 +543,8 @@
     },
     {
       "path": "tests/test_round15_nested_geometry.py",
-      "git_blob": "1d24a242587a7afe4bd6f1e0a33ffd150fbcab4a",
-      "sha256": "05571a40ffb65888d03d5f12e8776f057de411c5d19885772b407af1e4f8ae7e"
+      "git_blob": "c32051cac2ab222db482f4f000ee8edcc5a6f3fd",
+      "sha256": "af75234345e78eb536d7b05c52153a7762f3611cc68eb472bd587c8fe1fc9091"
     },
     {
       "path": "tests/test_round16_shallow_simulation_na.py",
@@ -553,8 +553,8 @@
     },
     {
       "path": "tests/test_uat14a_initial_navigation.py",
-      "git_blob": "7459b72bdc4b15accafda1765c837601ce0f8dac",
-      "sha256": "acce90929ff4989870322945cd53988f52b02136b72a61861df24701149b56ea"
+      "git_blob": "471fec3ebd58ea6be43a242f7c8ea4d1475ae47c",
+      "sha256": "8ac6b3b9107570d8ea7da8f601ea238a3a80d5078e9ad2ccc73b6907e9501f61"
     },
     {
       "path": "tests/test_uat14b_input_presentation.py",
@@ -563,8 +563,8 @@
     },
     {
       "path": "tests/test_uat14c_lab_presentation.py",
-      "git_blob": "20613a8b7b8f228291bc1fc1ccfe02454f1df36b",
-      "sha256": "81db28bd7de5ec9c36a90a9d382e9279c2e5bfcf45da3c724835597e24d76c15"
+      "git_blob": "315adaa4a0b658ffede5e9d9a558383729b2edae",
+      "sha256": "9dd7d9c967c8b59d604dbd13a5c3f5be9a09fd0d6de8527b787b74e144994777"
     },
     {
       "path": "tests/test_uat_bhsp_word.py",
@@ -583,8 +583,8 @@
     },
     {
       "path": "tests/test_uat_phase1.py",
-      "git_blob": "e443898bd8f8bb923a96321b9cf169b9ce855aac",
-      "sha256": "e31ac8252a915f3254ca066e6b17edfcc3fd78699cb9b6ced6d9047520723540"
+      "git_blob": "fb4ced66bd25859ad030eeb949da74bac78d3e8c",
+      "sha256": "60493b51bf1fe15afce75a0e9303d21d1db6c8674d54f8a83c02473ea19daa60"
     },
     {
       "path": "tests/test_uat_phase2_3.py",
@@ -693,8 +693,8 @@
     },
     {
       "path": "tests/test_uat_round2_phase4_5.py",
-      "git_blob": "c9c9bb21f6e4da7c89873ba29466e4df76ffa3ce",
-      "sha256": "a8557f36a7dc7dfe00a6222cb306823c89e0c8065ac04a93b24c32d26ee73f05"
+      "git_blob": "684955d4ef0f885d58e22737e9e301156f345163",
+      "sha256": "862906c1e082311cd8d51ce0cf652ddd394b9b55007a5fa725fc9b3a6b387567"
     },
     {
       "path": "tests/test_uat_round2_phase5_density.py",
@@ -818,8 +818,8 @@
     },
     {
       "path": "tests/test_uat_round9f_phase9.py",
-      "git_blob": "ee99d6f319523c65ce924ce31887d04fe20f7037",
-      "sha256": "75616cad88429c840f900b4afe638ba2169dc44f3c9282ec07980764d85ee323"
+      "git_blob": "3fdc85827e410a1c3daa8719ff916e2229866198",
+      "sha256": "a4e062bfb256fc008ab4c8ba0ef20d44d5bcdda57cba16214d586d43f02c9ca7"
     },
     {
       "path": "tests/test_uat_round9g_centralizer_word.py",
@@ -858,8 +858,8 @@
     },
     {
       "path": "ui_sections.py",
-      "git_blob": "da5d4607ff9bf3b2b059c37862240998b6a5c6d7",
-      "sha256": "4c6b75d2273d8d89947e1d2e3a98ea6d6fdc9879150c5a1aa2d2749c684b8588"
+      "git_blob": "3bae0d887068d2f3d37de754ad1b42a6d11ff0ca",
+      "sha256": "c9b7b8f8c353dd5f29748fcc18dafc5ea1657d1c15d72edd13f32200de3315a9"
     },
     {
       "path": "well_profile.py",

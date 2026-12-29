@@ -359,7 +359,7 @@ def test_r2f_special_fluid_blocks_all_unadmitted_stage_credit(case,fluid):
     p,op,_=case;op=deepcopy(op);op['program']['fluids'][fluid]={'volume':5,'density':70,'pump_rate':2}
     r=compare_document(p,op);a=r['availability']
     assert r['status']=='NOT_VERIFIABLE' and not a['source_reference_admitted']
-    assert a['source_sha']=='a7f356118ac3e633cf2c891c5423f32e42308ab4'
+    assert a['source_sha']=='52f94bebaf1e37571db075784e53ffc8845a8f93'
     assert {s['stage'] for s in a['stages']}=={'procedure','ordered_notes'}
     assert all(s['state']=='SOURCE_BLOCKED' and not s['sequence_complete'] and s['physical_findings']==0 for s in a['stages'])
     assert {(s['stage'],s['fluid']) for s in a['role_stages']}=={(stage,role) for stage in ('procedure','ordered_notes') for role in op['program']['fluids']}
@@ -635,20 +635,29 @@ def b3_j16_operator():
         'well_geometry':{'version':1,'type':'Vertical','td_m':1200}}
 
 
-def test_b3_j16_defective_source_procedure_never_receives_match():
+def test_b9_j16_corrected_source_procedure_current_identity():
     op=b3_j16_operator()
-    with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='b3-j16-') as folder:
+    with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='b9-j16-') as folder:
         p=Path(folder)/'synthetic.docx';source=request(op,'render_procedure',str(p))
-        assert '5" Tie Back' in source['reference']['official_generated_text']
-        before=p.read_bytes();result=compare_document(p,op)
+        steps=[x for x in source['reference']['official_generated_text'].splitlines() if 'Before finished running' in x or 'After Tie Back assembly reach' in x or 'When the Tie Back assembly reached' in x]
+        assert len(steps)==3 and all('4 1/2"' in x for x in steps)
+        before=p.read_bytes();result=compare_document(p,op,_current_reference=source)
         findings=[f for f in result['findings'] if f['field'].startswith('procedure')]
-        assert findings and all(f['result']=='NOT_VERIFIABLE' for f in findings)
-        assert all(f.get('source_defect')=='PINNED_J16_PROCEDURE_SIZE' for f in findings)
+        affected=[f for f in findings if f['field']=='procedure' and any(x in (f.get('raw_reported_text') or '') for x in ('Before finished running','After Tie Back assembly reach','When the Tie Back assembly reached'))]
+        assert len(affected)==3 and all(f['result']=='MATCH' for f in affected)
+        placeholders=[f for f in findings if 'Source retains rig-site/unfinished placeholders' in f.get('reason','')]
+        assert placeholders and all(f['result']=='NOT_VERIFIABLE' for f in placeholders)
+        assert next(f for f in findings if f['field']=='procedure.sequence')['result']=='NOT_VERIFIABLE'
+        assert not any(f.get('source_defect') for f in findings)
+        assert all(f['result']=='MATCH' for f in result['findings'] if f['field']=='ordered_notes')
         from c08_summary import compare_document as summary_compare
         summary=summary_compare(p,op['program'])
-        assert summary['findings'][0]['result']=='MATCH'
-        assert '4 1/2" Tie Back' in summary['findings'][0]['source_wording']
+        assert summary['findings'][0]['result']=='MATCH' and '4 1/2" Tie Back' in summary['findings'][0]['source_wording']
+        forged=deepcopy(source);forged['source_sha']='a7f356118ac3e633cf2c891c5423f32e42308ab4'
+        refused=compare_document(p,op,_current_reference=forged)
+        assert not any(f['result']=='MATCH' for f in refused['findings'] if f['field'].startswith('procedure'))
         assert p.read_bytes()==before
+
 
 
 def b3_special_operator():
@@ -969,4 +978,37 @@ def test_b8_CT_current_projection_physical_negatives_and_precision(monkeypatch):
         if change=='wrong-stage':assert any(f['field']=='procedure.ct_main_stages' and f['result']=='DISCREPANCY' for f in narrative['findings'])
         if change in ('wrong-stage','wrong-setting'):assert any(f['result']!='MATCH' for f in narrative['findings'] if f['field'].startswith(('procedure','placement.')))
         assert any(f['field']=='fluid.volume' and f.get('fluid')=='Displacement Fluid' and f['result']=='MATCH' for f in fluid['findings'])
+    assert path.read_bytes()==raw
+
+
+
+def b9_j16_operator():
+    from engineering_source import request as engine_request
+    op=b3_j16_operator();p=op['program'];p['geo_md']=1200
+    choices=engine_request('well',{'job_type':p['job_type'],'hardware':p['hardware']})['reference']['source_hardware_token_scopes']
+    p['placement_config']={'job_type':p['job_type'],'target_row':next(k for k,v in choices['target'].items() if v['description']=='Tie Back Liner Shoe'),
+        'host_row':next(k for k,v in choices['host'].items() if v['description']=='Previous Casing'),'chart_excess_mode':'ignore'}
+    p['executive_summary_config']['tie_back_origin']='Shoe'
+    # Preserve the original eight-key Main-only B3 J16 program schema.
+    return op
+
+
+def test_b9_j16_current_source_physical_negative_controls():
+    from docx.oxml import OxmlElement
+    op=b9_j16_operator();path=Path(tempfile.mkdtemp(dir=ROOT/'tmp',prefix='b9-j16-physical-'))/'source.docx'
+    source=request(op,'render_procedure',str(path));raw=path.read_bytes()
+    for change in ('old-five-inch','missing','reorder','duplicate','hidden'):
+        doc=Document(path);steps=[x for x in doc.paragraphs if 'Before finished running' in x.text or 'After Tie Back assembly reach' in x.text or 'When the Tie Back assembly reached' in x.text]
+        assert len(steps)==3 and all('4 1/2"' in x.text for x in steps)
+        if change=='old-five-inch':steps[0].text=steps[0].text.replace('4 1/2"','5"')
+        elif change=='missing':steps[1]._p.getparent().remove(steps[1]._p)
+        elif change=='reorder':steps[0].text,steps[1].text=steps[1].text,steps[0].text
+        elif change=='duplicate':steps[1]._p.addnext(deepcopy(steps[1]._p))
+        else:steps[1].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+        altered=path.with_name(change+'.docx');doc.save(altered);result=compare_document(altered,op,_current_reference=source)
+        findings=[f for f in result['findings'] if f['field'].startswith('procedure')]
+        assert any(f['result']!='MATCH' for f in findings)
+        if change=='old-five-inch':assert any(f['result']=='DISCREPANCY' and '5"' in (f.get('raw_reported_text') or '') for f in findings)
+        if change in ('missing','duplicate','hidden'):assert any(f['result']=='NOT_VERIFIABLE' for f in findings)
+        assert all(f['result']=='MATCH' for f in result['findings'] if f['field']=='ordered_notes')
     assert path.read_bytes()==raw

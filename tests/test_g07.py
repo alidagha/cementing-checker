@@ -2161,3 +2161,25 @@ def test_b8_CT_current_independent_reviews_receipt_and_physical_boundaries(monke
     assert {'C02','C05','C07'}<=set(refused['completed_adapters'])
     stale=deepcopy(context);stale['ct_stage_count']=3
     session.invalidate(g.digest(stale));assert session.result is None and path.read_bytes()==raw
+
+
+
+def test_b9_j16_current_source_receipt_foreign_reference_and_session(monkeypatch):
+    from test_c09 import b9_j16_operator
+    import narrative_source
+    op=b9_j16_operator();program=op['program'];session=g.PrivateSession();inputs=submitted(program['cement_operator'])
+    inputs.update(fluids={'job_type':program['job_type'],'mud_type':'WBM','fluids':program['fluids']},hardware={'job_type':program['job_type'],'hardware':program['hardware']},
+        summary=program,procedure=op,preparation={'Main':{k:v for k,v in op['preparation']['Main'].items() if k!='surface_hardened_hours'}})
+    generated=Path(tempfile.mkdtemp(dir=g.ROOT/'tmp',prefix='b9-j16-g07-'))/'source.docx'
+    current=narrative_source.request(op,'render_procedure',str(generated));path=session.store('source.docx',generated.read_bytes())
+    context=procedure_context(op);context.update(automatic_summary=True,host_row=program['placement_config']['host_row'],tie_back_origin=program['executive_summary_config']['tie_back_origin']);choices=session.inspect_hardware_choices(program['job_type'],program['hardware'])
+    assert g.procedure_input(inputs,context,session.source_catalog,choices=choices)[0]==op
+    result=session.check(path,inputs,draft={'procedure':context})
+    assert 'C09' in result['completed_adapters'] and result['receipt']['C09_status']=='PARTIAL_FINDINGS_ONLY'
+    assert len([f for f in result['results']['C09']['findings'] if f['field']=='procedure' and f['result']=='MATCH' and any(x in (f.get('raw_reported_text') or '') for x in ('Before finished running','After Tie Back assembly reach','When the Tie Back assembly reached'))])==3
+    assert any(f['field']=='procedure.sequence' and f['result']=='NOT_VERIFIABLE' for f in result['results']['C09']['findings'])
+    other=g.PrivateSession();other.document=path;other.result=deepcopy(result);other.revision=session.revision
+    with pytest.raises(ValueError):other.current()
+    forged=deepcopy(current);forged['source_sha']='a7f356118ac3e633cf2c891c5423f32e42308ab4';monkeypatch.setattr('c09_procedure.request',lambda *a,**k:forged)
+    refused=session.check(path,inputs,draft={'procedure':context});assert 'C09' not in refused['completed_adapters']
+    changed=deepcopy(context);changed['roles']['Main']['top_depth']=601;session.invalidate(g.digest(changed));assert session.result is None

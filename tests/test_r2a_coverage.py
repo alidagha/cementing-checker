@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JOBS = ['CSG 30"', 'CSG 24"', 'CSG 20"', 'CSG 18 5/8"', 'CSG 13 3/8"', 'CSG 9 5/8"', 'CSG 7"', 'LNR 7"', 'LNR 5"', 'LNR 4 1/2"', 'CMT PLUG', 'CMT PLUG WITH CT', 'CMT SQUEEZE', 'TIE BACK LNR 7"', 'TIE BACK LNR 5"', 'TIE BACK LNR 4 1/2"']
 JIDS = [f'J{i:02}' for i in range(1, 17)]
 XIDS = [f'X{i:02}' for i in range(1, 23)]
-PIN = 'a7f356118ac3e633cf2c891c5423f32e42308ab4'
+PIN = '52f94bebaf1e37571db075784e53ffc8845a8f93'
 TEMPLATE = 'e0f45b26f4dcb416b8e32c3c4d49bcb6b0c85f7449c4110ca47ebd09c269fd71'
 
 

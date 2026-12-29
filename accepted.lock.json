@@ -14,7 +14,7 @@
     {
       "path": "c02/c02_engine.py",
       "bytes": 12941,
-      "sha256": "f49e630bece45c83e904d66aab7ad17962bce958ccaf7674ef178bca123cb0dd"
+      "sha256": "cab961b86b16d86376c9465122d260a17fada986a7f836f43a8f97eca967631b"
     },
     {
       "path": "c02/c02_compare.py",
@@ -29,7 +29,7 @@
     {
       "path": "c03/c03_source.py",
       "bytes": 7438,
-      "sha256": "aa599e91b0d07cc1166f0d19fb3ddd6a91e6ade88abc346476b126254ac31fb4"
+      "sha256": "70c1376bb74c4659ae2a9617c8619f508eaba688a7e1d622dbc4c2aa9e2bc693"
     },
     {
       "path": "c03/c03_water.py",
@@ -44,7 +44,7 @@
     {
       "path": "c04/c04_runtime.py",
       "bytes": 2918,
-      "sha256": "dbd0ac5c013e05c4060012a756e24c801a3f85613d0bbc0d7a77e2d5a9402432"
+      "sha256": "73ebad5b29b65fc0287a2ce2d96bf61edbce1abcf6356c03a05857aa8f9f33dd"
     },
     {
       "path": "c04/c04_preview.py",

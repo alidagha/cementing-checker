@@ -8,10 +8,10 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-PIN = 'a7f356118ac3e633cf2c891c5423f32e42308ab4'
+PIN = '52f94bebaf1e37571db075784e53ffc8845a8f93'
 PINS = {
     'checker_parser.py':'d1265e61d7b62164942e47e04d24b6ce82ef7218ea0d724e92de1d08f30ebcb7',
-    'c02/c02_engine.py':'f49e630bece45c83e904d66aab7ad17962bce958ccaf7674ef178bca123cb0dd',
+    'c02/c02_engine.py':'cab961b86b16d86376c9465122d260a17fada986a7f836f43a8f97eca967631b',
     'c02/c02_compare.py':'2365e54e418d57f057f933c4b035b13e1ca576b08dcf0053b31f06cfad8294a6',
 }
 

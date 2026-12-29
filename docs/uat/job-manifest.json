@@ -482,5 +482,12 @@
       "generation_status": "NOT_RUN",
       "blocker": "No privately admitted production DOCX; independent observed Lab/review evidence not supplied"
     }
-  ]
+  ],
+  "R2_B9_source_sync": {
+    "source_commit": "52f94bebaf1e37571db075784e53ffc8845a8f93",
+    "tree": "9131f1c299ce39c493ffe517af252d1445dddb3b",
+    "J16": "Current original terminal Procedure size witnessed; prior defective pin historical only",
+    "golden_status": "NOT_RUN",
+    "verified_claim_credit": 0
+  }
 }

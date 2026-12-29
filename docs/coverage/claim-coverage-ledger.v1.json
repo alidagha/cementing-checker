@@ -3,7 +3,7 @@
   "classification": "INVENTORY_ONLY",
   "baseline": {
     "checker_main": "ea507d65eb7637716e0ccacbadb79d27498da9a9",
-    "source_commit": "a7f356118ac3e633cf2c891c5423f32e42308ab4",
+    "source_commit": "52f94bebaf1e37571db075784e53ffc8845a8f93",
     "template_blob": "038e5891bfe0cc1e6664e8e015cbd0c512073675",
     "template_sha256": "e0f45b26f4dcb416b8e32c3c4d49bcb6b0c85f7449c4110ca47ebd09c269fd71",
     "source_files": 176,
@@ -31898,7 +31898,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "_word_program_quantities",
         "line": 53,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "client_requested_volume_printed",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -31995,7 +31995,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "_word_program_quantities",
         "line": 53,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "solution_printed",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -32092,7 +32092,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "_word_program_quantities",
         "line": 53,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "pure_mix_water_direct_field",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -32190,7 +32190,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "build_ordered_notes",
         "line": 316,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "preparation_total_water",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -32302,7 +32302,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "build_ordered_notes",
         "line": 316,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "tank_name",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -32414,7 +32414,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "build_ordered_notes",
         "line": 316,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "inferred_dv_interval",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -34248,7 +34248,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "generate_official_procedure",
         "line": 981,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "operational_spacer",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -34547,8 +34547,8 @@
         "origin": "pinned_source",
         "path": "phase_10_procedure.py",
         "symbol": "build_master_context",
-        "line": 1518,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "line": 1520,
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "diesel_static_context",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -34645,8 +34645,8 @@
         "origin": "pinned_source",
         "path": "phase_10_procedure.py",
         "symbol": "build_master_context",
-        "line": 1518,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "line": 1520,
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "hardware.MD (m)",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -34738,8 +34738,8 @@
         "origin": "pinned_source",
         "path": "phase_10_procedure.py",
         "symbol": "build_master_context",
-        "line": 1518,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "line": 1520,
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "hardware.Size (in)",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -34831,8 +34831,8 @@
         "origin": "pinned_source",
         "path": "phase_10_procedure.py",
         "symbol": "build_master_context",
-        "line": 1518,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "line": 1520,
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "hardware.ID (in)",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -34924,8 +34924,8 @@
         "origin": "pinned_source",
         "path": "phase_10_procedure.py",
         "symbol": "build_master_context",
-        "line": 1518,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "line": 1520,
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "hardware.Joint (m)",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -35017,8 +35017,8 @@
         "origin": "pinned_source",
         "path": "phase_10_procedure.py",
         "symbol": "build_master_context",
-        "line": 1518,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "line": 1520,
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "hardware.Weight (ppf)",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -35110,8 +35110,8 @@
         "origin": "pinned_source",
         "path": "phase_10_procedure.py",
         "symbol": "build_master_context",
-        "line": 1518,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "line": 1520,
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "hardware.Grade",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -35203,8 +35203,8 @@
         "origin": "pinned_source",
         "path": "phase_10_procedure.py",
         "symbol": "build_master_context",
-        "line": 1518,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "line": 1520,
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "hardware.Collapse (psi)",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -35296,8 +35296,8 @@
         "origin": "pinned_source",
         "path": "phase_10_procedure.py",
         "symbol": "build_master_context",
-        "line": 1518,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "line": 1520,
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "hardware.Burst (psi)",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -35915,7 +35915,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "_word_quantity_context",
         "line": 165,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "lab.condition.bhct",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -36023,7 +36023,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "_word_quantity_context",
         "line": 165,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "lab.condition.bhst",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -36131,7 +36131,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "_word_quantity_context",
         "line": 165,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "lab.condition.bhsp",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -41804,7 +41804,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "generate_executive_summary",
         "line": 719,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "executive_summary",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -41845,7 +41845,7 @@
         "tests/test_c08.py::test_b2_raw_linebreak_text_is_not_physical_block_proof",
         "tests/test_g07.py::test_b2_shared_native_source_summary_and_procedure_physical_controls",
         "tests/test_c09.py::test_b3_special_jobs_have_real_summary_procedure_notes_and_discrepancy",
-        "tests/test_c09.py::test_b3_j16_defective_source_procedure_never_receives_match",
+        "tests/test_c09.py::test_b9_j16_corrected_source_procedure_current_identity",
         "tests/test_c08.py::test_b3_nongeneric_squeeze_scope_requires_real_size_and_generic_remains_valid"
       ],
       "evidence_scope": "B2 current f25267d target; synthetic whole-summary and complete read-only p1/p2/p3 source/physical controls for CSG 7 inch, CMT PLUG and LNR 7/5/4.5 inch. Native Chromium automatic-only/combined current-source receipts, manual authority and invalidation. No scalar, per-job applicability, production-instance or authentic Golden credit.",
@@ -41924,7 +41924,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "generate_executive_summary",
         "line": 719,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "slurry_volume_density",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -42022,7 +42022,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "generate_executive_summary",
         "line": 719,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "placement_top_target_excess",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -42120,7 +42120,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "generate_executive_summary",
         "line": 719,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "fluid_order",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -42218,7 +42218,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "generate_executive_summary",
         "line": 719,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "summary_metadata",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -42318,7 +42318,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "generate_official_procedure",
         "line": 981,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "procedure",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -42327,7 +42327,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "86ce6f5a164edf56769a0d75410a6d865b5768ce90537297ce132da3c3821477",
+        "sha256": "ba9cab82152829a3b2983ca0012a33c59d7ce8ce2be3b3c13e27872868c0162d",
         "field": "procedure"
       },
       "reference": {
@@ -42425,7 +42425,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "build_ordered_notes",
         "line": 316,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "mixing_note",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -42434,7 +42434,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "86ce6f5a164edf56769a0d75410a6d865b5768ce90537297ce132da3c3821477",
+        "sha256": "ba9cab82152829a3b2983ca0012a33c59d7ce8ce2be3b3c13e27872868c0162d",
         "field": "mixing_note"
       },
       "reference": {
@@ -42531,7 +42531,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "build_ordered_notes",
         "line": 316,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "global_local_note_order",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -42540,7 +42540,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "86ce6f5a164edf56769a0d75410a6d865b5768ce90537297ce132da3c3821477",
+        "sha256": "ba9cab82152829a3b2983ca0012a33c59d7ce8ce2be3b3c13e27872868c0162d",
         "field": "global_local_note_order"
       },
       "reference": {
@@ -42640,7 +42640,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "build_ordered_notes",
         "line": 316,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "rig_site_placeholders",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -42649,7 +42649,7 @@
         "path": "c09_procedure.py",
         "symbol": "sequence_findings",
         "line": 119,
-        "sha256": "86ce6f5a164edf56769a0d75410a6d865b5768ce90537297ce132da3c3821477",
+        "sha256": "ba9cab82152829a3b2983ca0012a33c59d7ce8ce2be3b3c13e27872868c0162d",
         "field": "rig_site_placeholders"
       },
       "reference": {
@@ -42909,7 +42909,7 @@
         "path": "phase_10_procedure.py",
         "symbol": "_ct_procedure",
         "line": 886,
-        "sha256": "58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2",
+        "sha256": "d9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b",
         "field": "CT_procedure",
         "evidence_specificity": "NAMED_SOURCE_AUTHORITY_NOT_A_RENDERED_INSTANCE"
       },
@@ -67631,5 +67631,17 @@
       "next_proof": "Independent Architect review of exact B8 candidate; authentic current-source Golden remains required",
       "physical_binding": "Actual original ordinary and witnessed single-stage CT terminal VI. Spacer Program handled locally; accepted raw unknown-section records unchanged; other unproved title contexts withheld"
     }
-  }
+  },
+  "source_sync_history": [
+    {
+      "batch": "R2-B9",
+      "old_commit": "a7f356118ac3e633cf2c891c5423f32e42308ab4",
+      "target_commit": "52f94bebaf1e37571db075784e53ffc8845a8f93",
+      "tree": "9131f1c299ce39c493ffe517af252d1445dddb3b",
+      "changed_members": 12,
+      "unchanged_members": 164,
+      "J16": "Original terminal 4 1/2-inch running/lap steps witnessed; historical old-pin defect retained; current read-only component qualification, no authentic Golden credit",
+      "verified_claim_credit": 0
+    }
+  ]
 }
