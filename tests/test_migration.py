@@ -575,10 +575,10 @@ def test_w2_cache_after_inventory_keeps_exact_source_and_manifest(tmp_path,monke
     copy_public_candidate(checkout);add_actual_source_bundle(checkout)
     monkeypatch.setattr(provision,'ROOT',checkout)
     files=w.source_files(checkout)
-    assert len(files)==98
+    assert len(files)==99
     assert hashlib.sha256(''.join(n+'\n' for n in sorted(files)).encode()).hexdigest()==(
-        'e55dfe39b1e607adec8599403cefefbccc1c9baa9403d95796ce0684fa25f8dc')
-    clean=tmp_path/'clean';assert provision.create(clean)['verified_source_files']==170
+        'ec3c9e63cc52d9f6b436428456940cba07c93fe154afe55f8f1491775f6619a4')
+    clean=tmp_path/'clean';assert provision.create(clean)['verified_source_files']==176
     template=tmp_path/'empty-template';template.mkdir()
     subprocess.run(['git','init','-q','--template='+str(template),
                     '--initial-branch=fixture',str(checkout)],check=True)
@@ -592,7 +592,7 @@ def test_w2_cache_after_inventory_keeps_exact_source_and_manifest(tmp_path,monke
         (folder/'v/cache/nodeids').write_text('[]')
     assert folder.is_dir() and any(folder.rglob('*'))
     assert w.source_files(checkout)==files  # Cache appeared after inventory.
-    cached=tmp_path/'cached';assert provision.create(cached)['verified_source_files']==170
+    cached=tmp_path/'cached';assert provision.create(cached)['verified_source_files']==176
     assert (cached/'evidence/snapshot.sha256').read_bytes()==(clean/'evidence/snapshot.sha256').read_bytes()
     for name in files:
         if not name.startswith('checker_engine/'):
@@ -601,7 +601,7 @@ def test_w2_cache_after_inventory_keeps_exact_source_and_manifest(tmp_path,monke
     assert not any(p.name in provision.CACHE_DIRECTORIES for p in cached.rglob('*'))
     assert not (cached/'.git').exists()
     assert folder.exists()  # Never clean up the candidate to force success.
-    assert ci.source_proof(cached)['verified_files']==170
+    assert ci.source_proof(cached)['verified_files']==176
 
 
 @pytest.mark.parametrize('unsafe',['.runtime/private','user document.docx','extra.py',
@@ -649,7 +649,7 @@ def test_w2_source_proof_portable_membership_and_integrity_negatives(tmp_path,mo
     copy_public_candidate(checkout);add_actual_source_bundle(checkout)
     monkeypatch.setattr(provision,'ROOT',checkout)
     runtime=tmp_path/'runtime';provision.create(runtime)
-    assert ci.source_proof(runtime)['verified_files']==170
+    assert ci.source_proof(runtime)['verified_files']==176
     snapshot=runtime/'snapshot';native_rglob=Path.rglob
     class WindowsRelativeFile:
         def __init__(self,path):self.path=path
@@ -662,7 +662,7 @@ def test_w2_source_proof_portable_membership_and_integrity_negatives(tmp_path,mo
     assert str(PureWindowsPath(nested))!=nested and PureWindowsPath(nested).as_posix()==nested
     with monkeypatch.context() as model:
         model.setattr(Path,'rglob',windows_relative_names)
-        assert ci.source_proof(runtime)['verified_files']==170
+        assert ci.source_proof(runtime)['verified_files']==176
     # Independent mutations retain membership, manifest, SHA, blob and alias checks.
     lock_path=runtime/'upstream.lock.json';lock_raw=lock_path.read_bytes()
     for kind in ('missing','extra','bytes','manifest','blob','symlink'):
@@ -686,7 +686,7 @@ def test_w2_source_proof_portable_membership_and_integrity_negatives(tmp_path,mo
         elif kind=='extra':extra.unlink()
         elif kind=='bytes':path.write_bytes(raw)
         manifest.write_bytes(manifest_raw);lock_path.write_bytes(lock_raw)
-        assert ci.source_proof(runtime)['verified_files']==170
+        assert ci.source_proof(runtime)['verified_files']==176
 
 
 @pytest.mark.parametrize('failure',['exit','timeout'])

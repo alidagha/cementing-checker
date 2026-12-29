@@ -17,9 +17,10 @@ def request(operator, action='summary', destination=None):
     environment=dict(os.environ, PYTHONDONTWRITEBYTECODE='1', TMPDIR=str(ROOT/'tmp'),
         XDG_CACHE_HOME=str(ROOT/'cache'), XDG_CONFIG_HOME=str(ROOT/'cache/config'),
         MPLCONFIGDIR=str(ROOT/'cache/mpl'))
+    ct=isinstance(operator,dict) and isinstance(operator.get('program'),dict) and operator['program'].get('job_type')=='CMT PLUG WITH CT'
     process=subprocess.run([sys.executable,'-B',str(Path(__file__).resolve())],
         input=json.dumps({'operator':operator,'action':action,'destination':destination},allow_nan=False),
-        capture_output=True,text=True,cwd=ROOT,env=environment,timeout=90)
+        capture_output=True,text=True,cwd=ROOT,env=environment,timeout=180 if ct else 90)
     if process.returncode:
         raise ValueError('Narrative subprocess failed: '+process.stderr[-400:])
     result=read_json(process.stdout)
@@ -60,36 +61,53 @@ def summary_reference(operator):
     import phase_10_procedure as report
     from engineering_source import fluid_reference, well_reference
     from c02_engine import reference as cement_reference
+    if isinstance(operator,dict) and operator.get('program',{}).get('job_type')==db.CT_JOB:
+        from c09_source import ct_reference
+        return ct_reference(operator,summary_only=True)
     if isinstance(operator,dict) and 'manual_summary' in operator:return manual_reference(operator)
     required={'job_type','fluids','hardware','placement_config','cement_operator','tops',
         'executive_summary_config','geo_md'}
-    if not isinstance(operator,dict) or set(operator)!=required:
+    if not isinstance(operator,dict) or not required<=set(operator) or set(operator)-required-{'mud_type','preflush_config','standalone_spacer','spacer_system_config','mud_density','mud_system_review'}:
         raise ValueError('Explicit independent narrative fields required; no state/approval flags')
     job=operator['job_type']
     if job not in db.JOB_TYPES:raise ValueError('Unknown canonical job')
-    if job==db.CT_JOB:raise ValueError('CT source admission requires a complete independent CT project; unsupported here')
+    if job==db.CT_JOB:
+        import streamlit as st
+        import project_state
+        project_state.require_ct_report_implementation(st.session_state,job)
     depth=operator['geo_md']
     if isinstance(depth,bool) or not isinstance(depth,(int,float)):
         raise ValueError('Independent measured depth required')
     eng.require_nonnegative_number(depth,'MD')
     # Existing adapters execute genuine validation/calculation authorities.
-    f=fluid_reference({'job_type':job,'fluids':operator['fluids']})
-    well_reference({k:operator[k] for k in ('job_type','hardware','placement_config')})
+    f=fluid_reference({k:operator[k] for k in ('job_type','fluids','mud_type','preflush_config','standalone_spacer','spacer_system_config','mud_density','mud_system_review') if k in operator})
+    well=well_reference({k:operator[k] for k in ('job_type','hardware','placement_config')})
+    scopes=well['source_hardware_token_scopes']
+    pc=operator['placement_config']
+    if (pc.get('target_row')!='__manual__' and pc.get('target_row') not in scopes['target']
+            or pc.get('host_row') is not None and pc['host_row'] not in scopes['host']
+            or 'TIE BACK' in job and pc.get('host_row') not in scopes['host']):
+        raise ValueError('Current unique source target/host token required')
     cement=operator['cement_operator']
     if cement.get('job_type')!=job or cement.get('active_fluids')!=f['order']:
         raise ValueError('Independent cement/fluid identities disagree')
     trace=sys.gettrace()
     try:c=cement_reference(cement)
     finally:sys.settrace(trace)
-    active=list(c['slurries'])
-    if not active or set(active)-set(db.PLACEMENT_SLURRIES) or set(operator['tops'])!=set(active):
-        raise ValueError('Exactly active placement-slurry tops required; Scavenger unsupported')
+    cement_roles=list(c['slurries'])
+    active=[n for n in cement_roles if n in db.PLACEMENT_SLURRIES]
+    if not active or set(cement_roles)!=(set(f['order']) & set(db.CEMENT_FORMULATION_FLUIDS)) or set(operator['tops'])!=set(active):
+        raise ValueError('Exact active cement recipes and separate placement tops required')
+    for name in cement_roles:
+        item=cement['slurries'][name];fluid=operator['fluids'][name]
+        if json.dumps(item['client_volume_bbl'])!=json.dumps(fluid['volume']) or json.dumps(item['density_pcf'])!=json.dumps(fluid['density']):
+            raise ValueError('Crossed independent cement volume/density')
     for name in active:
         item=cement['slurries'][name];fluid=operator['fluids'][name]
-        if item['client_volume_bbl']!=fluid['volume'] or item['density_pcf']!=fluid['density']:
+        if json.dumps(item['client_volume_bbl'])!=json.dumps(fluid['volume']) or json.dumps(item['density_pcf'])!=json.dumps(fluid['density']):
             raise ValueError('Crossed independent cement volume/density')
         top=operator['tops'][name]
-        if not isinstance(top,dict) or set(top)!={'top_job_type','top_mode','top_depth'} or top['top_job_type']!=job:
+        if not isinstance(top,dict) or not {'top_job_type','top_mode','top_depth'}<=set(top) or set(top)-{'top_job_type','top_mode','top_depth','report_bottom_depth'} or top['top_job_type']!=job:
             raise ValueError('Explicit job-scoped top mode/depth required')
         if top['top_mode'] not in ('Surface','Depth (m MD)'):
             raise ValueError('Unproved top mode')
@@ -98,6 +116,9 @@ def summary_reference(operator):
         if isinstance(top['top_depth'],bool) or not isinstance(top['top_depth'],(int,float)):
             raise ValueError('Explicit numeric top depth required')
         eng.require_nonnegative_number(top['top_depth'],'Top depth')
+        if 'report_bottom_depth' in top:
+            if type(top['report_bottom_depth']) not in (int,float):raise ValueError('Independent numeric Word Bottom override required')
+            eng.require_nonnegative_number(top['report_bottom_depth'],'Word Bottom override')
     hw=pd.DataFrame(operator['hardware']);pc=operator['placement_config']
     target=placement.target_depth(hw,job,pc)
     intervals=placement.slurry_intervals(hw,job,pc,active,operator['tops'],f['fluids'])
@@ -108,23 +129,43 @@ def summary_reference(operator):
         raise ValueError('Explicit current summary metadata and per-slurry basis required')
     for name,record in config['per_slurry'].items():
         if 'volume_basis' not in record:raise ValueError('Independent volume basis required')
+        if ('LNR' not in job and any(k in record for k in ('wet_stands','wet_inside_host_row'))
+                or ('LNR' not in job or 'TIE BACK' in job) and any(k in record for k in ('liner_lap_m','liner_lap_host_row'))):
+            raise ValueError('Qualifier not applicable to current source job')
+        if 'overlap_m' in record and not placement.summary_overlap_applies(job):
+            raise ValueError('Overlap not applicable to current source job')
         for key in ('wet_inside_host_row','liner_lap_host_row'):
-            if key in record and not placement.hardware_context_label(hw,record[key]):
+            if key in record and record[key] not in scopes['host']:
                 raise ValueError('Unproved qualifier hardware token')
         for number,host in (('wet_stands','wet_inside_host_row'),('liner_lap_m','liner_lap_host_row')):
-            if record.get(host) and record.get(number) is None:raise ValueError('Qualifier host without independent quantity')
-    if any(not placement.hardware_context_label(hw,k) for k in config['placement_context_rows']):
+            if (number in record)!=(host in record) or record.get(host) and record.get(number) is None:
+                raise ValueError('Qualifier quantity requires its own independent source host')
+    if len(config['placement_context_rows'])!=len(set(config['placement_context_rows'])) or any(k not in scopes['summary_context'] for k in config['placement_context_rows']):
         raise ValueError('Unproved summary context row')
     if 'TIE BACK' in job and 'tie_back_origin' not in config:raise ValueError('Independent tie-back origin required')
     if 'SQUEEZE' in job and 'squeeze_scope' not in config:raise ValueError('Independent squeeze scope required')
-    if config.get('squeeze_context_row') and not placement.hardware_row_metadata(hw,config['squeeze_context_row']):
+    if 'SQUEEZE' in job and config['squeeze_scope'] and not config.get('squeeze_context_row') and pc.get('target_row')=='__manual__':
+        raise ValueError('Independent squeeze source context required')
+    if config.get('squeeze_context_row') and config['squeeze_context_row'] not in scopes['summary_context']:
         raise ValueError('Unproved squeeze hardware token')
+    if 'SQUEEZE' in job and config['squeeze_scope']:
+        # The original generator otherwise silently falls back to generic text
+        # or prints a pandas missing-size label for an explicitly selected scope.
+        from installed_geometry import positive_size
+        row=(placement.hardware_row_metadata(hw,config['squeeze_context_row'])
+            if config.get('squeeze_context_row') else placement.target_row_metadata(hw,job,pc))
+        if not row:raise ValueError('Independent selected Squeeze size context required')
+        positive_size(row['size'])
     additives={n:pd.DataFrame(c['slurries'][n]['operator_additives']) for n in active}
     text=report.generate_executive_summary(job,f['fluids'],f['order'],additives,hw,depth,
         operator['tops'],pc,config)
     if '[' in text or '....' in text or 'None' in text:
         raise ValueError('Source retains incomplete/unsupported narrative context')
-    return {'text':text,'kind':'LOCKED_SOURCE_FROM_INDEPENDENT_INPUTS',
+    printed={}
+    for role,interval in intervals.items():
+        fields=report._attach_placement_fields({'name':role},operator['tops'][role],hw,job,pc,interval=interval,summary_config=config)
+        printed[role]={k:fields[k] for k in ('top','bottom','excess_oh','excess_csg')}
+    return {'text':text,'kind':'LOCKED_SOURCE_FROM_INDEPENDENT_INPUTS','printed_placement':printed,
         'function':'phase_10_procedure.py:generate_executive_summary','placement':intervals,
         'target_depth_m':target,'fluid_order':f['order'],'cement_calls':c['source_calls']}
 
@@ -140,7 +181,7 @@ def invoke(payload):
     # Streamlit creates a fresh session. The script imports no App UI entrypoint.
     # Input is ordinary independent data, never serialized SessionState/approval caches.
     script='''
-import json,sys,threading
+import json,sys,threading,ast
 from pathlib import Path
 import streamlit as st
 from streamlit.runtime.scriptrunner import get_script_run_ctx
@@ -149,12 +190,40 @@ from c02_engine import source_origin
 sys.path.insert(0,str(SNAPSHOT))
 assert get_script_run_ctx() is not None
 assert type(st.session_state).__module__=='streamlit.runtime.state.session_state_proxy'
-calls=set();origins_cache={}
+calls=set();origins_cache={};procedure_roles={};note_values={};placement_values={}
+ct_node=next(n for n in ast.parse((SNAPSHOT/'phase_10_procedure.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='_ct_procedure')
+ct_pump_line=next(n.lineno for n in ast.walk(ct_node) if isinstance(n,ast.Expr) and ast.unparse(n)=='lines.append(sc.next(instruction))')
+note_node=next(n for n in ast.parse((SNAPSHOT/'phase_10_procedure.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='build_ordered_notes')
+pump_rounding_line=next(n.lineno for n in ast.walk(note_node) if isinstance(n,ast.Assign) and isinstance(n.value,ast.JoinedStr) and any(isinstance(t,ast.Name) and t.id=='reported_pump_time' for t in n.targets))
 def trace(frame,event,arg):
     name=frame.f_code.co_filename
     if name not in origins_cache:origins_cache[name]=source_origin(name)
-    if event=='call' and origins_cache[name] is not None:
+    if origins_cache[name] is None:return None
+    if event=='call':
         calls.add(Path(frame.f_code.co_filename).name+':'+frame.f_code.co_name)
+        # Only the original CT instruction append needs a line event. Keep
+        # original source call/return evidence without tracing library lines.
+        frame.f_trace_lines=(origins_cache[name]==SNAPSHOT/'phase_10_procedure.py' and frame.f_code.co_name=='_ct_procedure')
+    if (event=='call' and origins_cache[name]==SNAPSHOT/'engineering_tools.py' and frame.f_code.co_name=='round_half_up'
+            and frame.f_back.f_code.co_name=='build_ordered_notes' and frame.f_back.f_lineno==pump_rounding_line):
+        note_values['max_pumping_time']=frame.f_locals['val']
+    if event=='line' and origins_cache[name]==SNAPSHOT/'phase_10_procedure.py' and frame.f_code.co_name=='_ct_procedure' and frame.f_lineno==ct_pump_line:
+        procedure_roles[frame.f_locals['name']]=frame.f_locals['instruction']
+    if event=='return' and origins_cache[name]==SNAPSHOT/'phase_10_procedure.py' and frame.f_code.co_name=='build_ordered_notes':
+        note_values.setdefault('max_pumping_time',frame.f_locals.get('reported_pump_time'))
+        note_values['roles']={r['name']:{'preparation_water':r.get('total_water_bbl'),'mixing_tank':r.get('mixing_tank'),
+            'surface_hardened_hours':r.get('lab',{}).get('surface_hardened_hours')} for r in frame.f_locals['slurries_payload']}
+    if event=='return' and origins_cache[name]==SNAPSHOT/'phase_10_procedure.py' and frame.f_code.co_name=='_attach_placement_fields':
+        local=frame.f_locals;placement_values.setdefault(local['payload']['name'],{}).update(top=local['interval']['top_depth'],bottom=local['bottom_depth'])
+    if event=='return' and origins_cache[name]==SNAPSHOT/'placement.py' and frame.f_code.co_name=='resolve_report_excess' and frame.f_locals.get('slurry') is not None:
+        placement_values.setdefault(frame.f_locals['slurry'],{}).update(arg)
+    if event=='return' and origins_cache[name]==SNAPSHOT/'phase_10_procedure.py' and frame.f_code.co_name=='generate_official_procedure':
+        local=frame.f_locals
+        produced={**local.get('slurry_lines',{}),**local.get('spacer_lines',{})}
+        produced.update({'Diesel':local.get('diesel_line'),'Pre Flush':local.get('pf_line')})
+        for role,body in produced.items():
+            if role in local.get('active_fluids',[]) and body and body in local.get('pump_lines',[]):
+                procedure_roles[role]=body
     return trace
 sys.settrace(trace)
 try:
@@ -163,12 +232,16 @@ try:
         result=procedure_reference(json.loads(INPUT))
     else:
         result=summary_reference(json.loads(INPUT))
-    result['source_calls']=sorted(calls | set(result.pop('cement_calls')))
+    result['source_calls']=sorted(calls | set(result.pop('cement_calls')) | set(st.session_state.get('_checker_narrative_calls',[])))
+    if PROCEDURE:result['procedure_role_bodies']=procedure_roles
+    result['note_source_values']=note_values
+    result['placement_source_values']=placement_values
     result['session_state_implementation']=type(st.session_state).__module__
     result['approval_flags_supplied']=False
     st.session_state['narrative_result']=result
 finally:
     sys.settrace(None)
+    if '_checker_ct_input' in st.session_state:st.session_state['_checker_narrative_calls']=sorted(calls | set(st.session_state.get('_checker_narrative_calls',[])))
 '''
     # Literal JSON only; no input is interpolated as executable Python.
     script='INPUT='+repr(before)+'\nPROCEDURE='+repr(payload['action'] in ('procedure','render_procedure'))+'\n'+script
@@ -177,7 +250,36 @@ finally:
     os.close(descriptor);script_path=Path(name)
     try:
         script_path.write_text(script)
-        app=AppTest.from_file(script_path,default_timeout=60).run()
+        ct=payload['operator'].get('program',{}).get('job_type')=='CMT PLUG WITH CT'
+        app=AppTest.from_file(script_path,default_timeout=120 if ct else 60).run()
+        if payload['operator'].get('program',{}).get('job_type')=='CMT PLUG WITH CT':
+            if payload['operator'].get('ct_context',{}).get('lab',{}).get('confirmed') is not True:
+                raise ValueError('CT requires explicit independent current Lab confirmation')
+            mud_system='spacer_system_config' in payload['operator']['program']
+            synced=False
+            for transition in range(5 if mud_system else 3):
+                if app.exception or 'narrative_result' in app.session_state:break
+                if mud_system:
+                    main_reviewed=app.session_state['lab_qc_params']['Main'].get('reviewed') is True
+                    sync=[b for b in app.button if b.label=='Sync With Phase V' and not b.disabled]
+                    confirm=[b for b in app.button if b.label=='Confirm Measured Lab Results' and not b.disabled
+                        and ('_mud_system_' in b.key)==main_reviewed]
+                    if not main_reviewed and sync and not synced:
+                        if len(sync)!=1:raise ValueError('Unique original CT Main synchronization required')
+                        synced=True;app=sync[0].click().run()
+                    else:
+                        if len(confirm)!=1:raise ValueError('Unique current original CT Main/Mud System confirmation required')
+                        app=confirm[0].click().run()
+                    continue
+                confirm=[b for b in app.button if b.label=='Confirm Measured Lab Results']
+                if len(confirm)!=1:raise ValueError('Original CT Phase VII confirmation control unavailable')
+                if confirm[0].disabled:
+                    sync=[b for b in app.button if b.label=='Sync With Phase V' and not b.disabled]
+                    if len(sync)!=1:raise ValueError('Original CT Phase VII confirmation is disabled')
+                    app=sync[0].click().run()
+                else:app=confirm[0].click().run()
+            if not app.exception and 'narrative_result' not in app.session_state:
+                raise ValueError('Original CT Phase VII transition did not produce a current source reference')
     finally:
         script_path.unlink()
 
@@ -192,6 +294,7 @@ finally:
     verify_candidate(ROOT);verify_source()
     if json.dumps(payload['operator'],sort_keys=True,allow_nan=False)!=before:raise ValueError('Operator input mutated')
     output={'source_sha':SOURCE_SHA,'reference':result,'source_module_sha256':origins,
+        'template_sha256':hashlib.sha256((SNAPSHOT/'master_template.docx').read_bytes()).hexdigest(),
         'operator_input_sha256':hashlib.sha256(before.encode()).hexdigest()}
     if payload['action'] in ('procedure','render_procedure'):
         import tempfile
@@ -215,9 +318,12 @@ finally:
         context={'executive_summary':result['text'],'procedure_steps':[], 'slurries':[],
             'hardware':[],'well_data':{},'fluids_train':[], 'has_preflush':False,
             'has_spacer':False,'has_scavenger':False}
-        template.render(report._escape_xml_special_chars(report._word_quantity_context(context)))
+        if result.get('context_is_escaped'):
+            template.render(report._word_quantity_context(result.pop('context')))
+        else:template.render(report._escape_xml_special_chars(report._word_quantity_context(context)))
         template.save(str(destination))
-    elif payload['action']!='summary':raise ValueError('Unknown narrative action')
+    elif payload['action']=='summary':result.pop('context',None)
+    else:raise ValueError('Unknown narrative action')
     return output
 
 

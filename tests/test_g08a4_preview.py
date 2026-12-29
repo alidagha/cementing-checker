@@ -157,12 +157,20 @@ def test_volume_preview_copy_symlink_guard_never_touches_original(volume_control
 
 def test_pinned_template_admission_does_not_imply_g06a_physical_eligibility(controls):
     session = g.PrivateSession(); path = session.store('pinned-template.docx', controls['good'])
+    document=Document(path)
+    table=next(t for t in document.tables if t.cell(0,0).text=='Main Cement Slurry Blend Data')
+    from docx.oxml import OxmlElement
+    cell=table.rows[2].cells[3]
+    assert cell.text and any(run.text for p in cell.paragraphs for run in p.runs)
+    for paragraph in cell.paragraphs:
+        for run in paragraph.runs:run._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+    document.save(path);untrusted=path.read_bytes();assert untrusted!=controls['good']
     baseline = session.check(path, submitted(controls['op'])); before = deepcopy(baseline)
     folders = set((g.ROOT/'tmp').glob('g07-volume-*'))
     assert baseline['receipt']['cement_admission']['status'] == 'SOURCE_ADMITTED'
     with pytest.raises(ValueError, match='PHYSICAL_REFERENCE'): session.preview_volume('Main', 55)
     assert session.volume_preview is None and session.current() == before
-    assert set((g.ROOT/'tmp').glob('g07-volume-*')) == folders and path.read_bytes() == controls['good']
+    assert set((g.ROOT/'tmp').glob('g07-volume-*')) == folders and path.read_bytes() == untrusted
 
 
 def test_volume_preview_never_carries_c09_dead_volume(procedure_control, volume_control):

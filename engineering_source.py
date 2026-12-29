@@ -37,12 +37,130 @@ def request(action, operator, **kwargs):
     return result
 
 
-def fluid_reference(operator):
+def cement_reference(operator):
+    """One original-source projection of the independently admitted program."""
+    from c02_engine import reference
+    import pandas as pd
+    import materials_db as db
+    import engineering_tools as eng
+    import phase_5_cement as phase5
+    import phase_10_procedure as report
+    if type(operator) is not dict or set(operator)!={'cement_operator','preparation'}:
+        raise ValueError('Independent cement operator and optional shared preparation required')
+    cop=operator['cement_operator'];preparation=operator['preparation']
+    base=reference(cop)
+    if type(preparation) is not dict or set(preparation)-set(base['slurries']):
+        raise ValueError('No inactive preparation role')
+    projected={};payload=[];scavenger=None
+    for role,original in base['slurries'].items():
+        recipe=cop['slurries'][role];setup=preparation.get(role,{})
+        if type(setup) is not dict or set(setup)-{'tank_name','dead_volume_bbl'}:
+            raise ValueError('Exact independent preparation fields required')
+        tank=setup.get('tank_name');dead=setup.get('dead_volume_bbl')
+        if tank is not None and tank not in db.get_available_tanks(cop['job_type']):
+            raise ValueError('Tank not available for source job')
+        if dead is not None:
+            if type(dead) not in (int,float):raise ValueError('Typed independent dead volume required')
+            eng.require_nonnegative_number(dead,'Dead Volume')
+        params={'auto_calc':True,'dead_vol':0.0 if dead is None else dead,
+            'cmt_sg':recipe['cement_sg'],'base_cement':recipe['base_cement'],
+            'tank_name':tank or '<NOT COMPARED>'}
+        eng.validate_cement_parameters(params)
+        before=json.dumps(original,sort_keys=True,allow_nan=False)
+        frame=pd.DataFrame(original['operator_additives'],columns=[*phase5.REQUIRED_ADDITIVE_COLUMNS,'Density'])
+        blend,adds,_=phase5.build_cement_tables(params,frame,original['calc'])
+        b,a=blend.to_dict('records'),adds.to_dict('records')
+        def base_rows(rows):return [{k:v for k,v in row.items() if k!='lbs or gal (with dead Vol.)'} for row in rows]
+        if (b!=original['blend'] or base_rows(a)!=base_rows(original['additives'])
+                or json.dumps(original,sort_keys=True,allow_nan=False)!=before):
+            raise ValueError('Source base/Yield/Sacks/Lab invariance failed')
+        calc=original['calc']
+        row={'name':role,'volume_bbl':recipe['client_volume_bbl'], 'density_pcf':float(original['density']),
+            'yield_cuft_sk':calc['yield_ft3_per_sk'],'solution':calc['field_solution_bbl'],
+            'mix_water_bbl':calc['field_water_bbl'],'total_sacks':calc['field_sacks'],
+            'total_water_bbl':calc['field_water_bbl']+(0 if dead is None else dead),
+            'mixing_tank':tank or '<NOT COMPARED>','blends':b,'additives':a,
+            'lab_conventional':[],'lab_additives':[],'lab':{'rheology':{},'surface_hardened_hours':0}}
+        projected[role]={'word':report._word_program_quantities(row),'blend':b,'additives':a,
+            'preparation':deepcopy(setup),'gross_available':dead is not None,
+            'pure_mix_water_bbl':calc['field_water_bbl'],'note_body':None,
+            'total_water_bbl':row['total_water_bbl'] if dead is not None else None}
+        if role=='Scavenger':scavenger=row
+        else:payload.append(row)
+    # CT NOTE production requires the independent Phase VII stage project, which
+    # this automatic C02 contract does not admit. Never borrow ordinary NOTES.
+    if cop['job_type']!=db.CT_JOB:
+        notes=report.build_ordered_notes(cop['job_type'],{},1,payload,False,scavenger_payload=scavenger)
+        for row in [*notes['slurries'],*([scavenger] if scavenger is not None else [])]:
+            setup=projected[row['name']]['preparation']
+            if setup.get('tank_name') is not None and setup.get('dead_volume_bbl') is not None:
+                projected[row['name']]['note_body']=row['note_mix'].split(': ',1)[1]
+    return {'cement_reference':base,'slurries':projected,'ct_note_blocked':cop['job_type']==db.CT_JOB,
+        'base_invariants_preserved':True,'fixture_context':{'slurries':payload,
+        'scavenger':scavenger,'has_scavenger':scavenger is not None}}
+
+
+def render_cement_fixture(reference, destination):
+    """Synthetic pinned-template control; never a full App/independent Golden."""
+    from docxtpl import DocxTemplate
+    import phase_10_procedure as report
+    context=reference['fixture_context']
+    notes=report.build_ordered_notes(reference['cement_reference']['operator_inputs']['job_type'],{},1,
+        context['slurries'],False,scavenger_payload=context['scavenger']) if not reference['ct_note_blocked'] else {}
+    context={**context,**notes,'well_data':{},'hardware':[],'fluids_train':[],
+        'has_preflush':False,'has_spacer':False,'procedure_steps':[],
+        'executive_summary':'SYNTHETIC source projection; no engineering approval.'}
+    template=DocxTemplate(SNAPSHOT/'master_template.docx')
+    template.render(report._escape_xml_special_chars(report._word_quantity_context(context)))
+    template.save(destination)
+
+
+def mud_system_state(operator, *, require_review=True):
+    """Independent input -> original system validators and genuine review transition."""
+    import standalone_spacer as spacer
+    import project_state as ps
+    import engineering_tools as eng
+    config=operator['spacer_system_config']
+    if ('standalone_spacer' in operator or 'Spacer' not in operator['fluids']
+            or type(config) is not dict or set(config)!={'system','dead_vol','thinner_dose'}
+            or config['system']!='Mud System' or operator.get('mud_type') not in ('WBM','OBM')):
+        raise ValueError('Exclusive active independent Mud System configuration required')
+    spacer.validate_system_config(config)
+    row=operator['fluids']['Spacer']
+    if type(row.get('volume')) not in (int,float) or not math.isfinite(row['volume']):
+        raise ValueError('Typed finite independent Mud System programmed volume required')
+    if set(row)-{'volume','pump_rate'}:
+        raise ValueError('Mud System uses shared Mud Weight and source material; no second Spacer density/material')
+    weight=operator['fluids'].get('Displacement Fluid',{}).get('density',operator.get('mud_density'))
+    if 'mud_density' in operator and eng.require_fluid_density('Displacement Fluid',operator['mud_density'])!=eng.require_fluid_density('Displacement Fluid',weight):
+        raise ValueError('Conflicting independent Mud Weight authorities')
+    state={'job_type':operator['job_type'],'mud_type':operator['mud_type'],'mud_density':weight,
+        'fluids_config':{'active':list(operator['fluids']),'params':deepcopy(operator['fluids']),
+            'spacer_system_config':deepcopy(config)}}
+    spacer.mud_system_formulation(state)
+    if not require_review:return state
+    review=operator.get('mud_system_review')
+    if review is None:raise ValueError('Current independently confirmed Mud System measured review required')
+    if (type(review) is not dict or set(review)!={'conditions','measurements','confirmed'}
+            or type(review['conditions']) is not dict or set(review['conditions'])!={'bhct','bhst'}
+            or review['confirmed'] is not True):
+        raise ValueError('Only current independent temperatures, measured rheology and explicit confirmation admitted')
+    if any(type(v) not in (int,float) or not math.isfinite(v) for v in review['conditions'].values()):
+        raise ValueError('Finite typed independent review temperatures required')
+    state['well_data']=deepcopy(review['conditions'])
+    state[ps.MUD_SYSTEM_SPACER_QC]=deepcopy(review['measurements'])
+    # This is the original Phase VII button's transition, never a constructed receipt.
+    ps.confirm_operational_lab_review(state,'Spacer')
+    ps.require_measured_lab_review(state,'Spacer')
+    return state
+
+
+def fluid_reference(operator, *, exclude_spacer=False):
     import materials_db as db
     import project_state as state_source
     import standalone_spacer as spacer
     import phase_10_procedure as report
-    allowed = {'job_type', 'fluids', 'mud_type', 'standalone_spacer'}
+    allowed = {'job_type', 'fluids', 'mud_type', 'standalone_spacer', 'preflush_config', 'spacer_system_config', 'mud_density', 'mud_system_review'}
     if not isinstance(operator, dict) or set(operator) - allowed or not {'job_type', 'fluids'} <= set(operator):
         raise ValueError('Expected job_type and independent fluids; optional mud_type/standalone_spacer')
     if operator['job_type'] not in db.JOB_TYPES or not isinstance(operator['fluids'], dict):
@@ -52,23 +170,59 @@ def fluid_reference(operator):
         raise ValueError('Unknown/empty active fluid selection')
     if 'Diesel' in fluids and operator.get('mud_type') not in ('WBM', 'OBM'):
         raise ValueError('Independent mud_type required to establish Diesel applicability')
+    mud_system='spacer_system_config' in operator
+    if not mud_system and set(operator)&{'mud_density','mud_system_review'}:raise ValueError('No inactive Mud System inputs')
+    if 'standalone_spacer' in operator and mud_system:raise ValueError('Mutually exclusive Spacer systems required')
     for name, values in fluids.items():
-        if not isinstance(values, dict) or set(values) - {'volume', 'density', 'pump_rate', 'material_name'} or not {'volume', 'density', 'pump_rate'} <= set(values):
+        required={'volume','pump_rate'} if mud_system and name=='Spacer' else {'volume','density','pump_rate'}
+        if not isinstance(values, dict) or set(values) - {'volume', 'density', 'pump_rate', 'material_name'} or not required <= set(values):
             raise ValueError('Explicit volume/density/pump_rate required for each active fluid')
         # Source accepts ranges for density/rate; booleans are not measurements.
-        if any(isinstance(values[k], bool) or values[k] is None for k in ('volume', 'density', 'pump_rate')):
+        if any(isinstance(values[k], bool) or values[k] is None for k in required):
             raise ValueError('Missing/boolean fluid input')
     state = {'job_type': operator['job_type'], 'mud_type': operator.get('mud_type', 'WBM'),
         'fluids_config': {'active': list(fluids), 'params': fluids},
         'mud_density': fluids.get('Displacement Fluid', {}).get('density')}
+    if mud_system:state=mud_system_state(operator,require_review=not exclude_spacer)
     state_source.refresh_fluids(state)
     if set(state['fluid_data']) != set(fluids):
         raise ValueError('Source applicability rejected an explicitly active fluid')
     reference = {'fluids': state['fluid_data'], 'order': list(state['fluid_data']),
         'total_pump_time_min': state['total_pump_time_min'], 'spacer': None}
+    if 'preflush_config' in operator:
+        if 'Pre Flush' not in fluids:raise ValueError('No inactive Pre Flush chemistry')
+        config=operator['preflush_config']
+        # The source refresh has historical defaults. Independent input must be
+        # explicit before that authority runs; no cached chemistry is accepted.
+        if not isinstance(config,dict) or set(config)-{'type','nacl_multiplier','wash_multiplier','dead_vol'} or 'type' not in config:
+            raise ValueError('Explicit current source Pre Flush type required')
+        required={'type'}
+        kind=config['type']
+        if kind in ('Brine (Water + NaCl)','Combined (Water + NaCl + Wash)'):required.add('nacl_multiplier')
+        if kind in ('Water + Chemical Wash','Combined (Water + NaCl + Wash)'):required.add('wash_multiplier')
+        if 'dead_vol' in config:required.add('dead_vol')
+        if set(config)!=required:raise ValueError('Exact independent Pre Flush chemistry quantities required')
+        from engineering_tools import require_nonnegative_number
+        for key in required-{'type'}:
+            if type(config[key]) not in (int,float):raise ValueError('Typed Pre Flush quantity required')
+            require_nonnegative_number(config[key],key)
+        state['preflush_config']=deepcopy(config)
+        issues=state_source.refresh_preflush(state)
+        if issues:raise ValueError(' | '.join(issues))
+        reference['preflush']=deepcopy(state['preflush_calc'])
+        # Report-only serialization from the locked build_master_context. The
+        # original Phase VI payload owns every quantity and conditional branch.
+        data=reference['preflush'];preflush_rows=[{'Item':1,'Name':'Fresh Water','Material Type':'Water',
+            'amount':f"{data['water_bbl']:.1f} bbl",'ratio':'-'}]
+        for quantity,multiplier,name,kind,unit in (('nacl_lbs','nacl_multiplier','Salt','NaCl','lb'),
+                ('wash_gal','wash_multiplier','Chemical Wash','Wash','gal')):
+            if data.get(quantity,0)>0:
+                preflush_rows.append({'Item':len(preflush_rows)+1,'Name':name,'Material Type':kind,
+                    'amount':f"{data[quantity]:.1f} {unit}",'ratio':f"{data[multiplier]:.1f}"})
+        data.update(rows=preflush_rows,volume=data['volume_bbl'],weight=data['density_pcf'])
     projected = report._word_quantity_context({'fluids_train': list(state['fluid_data'].values())})['fluids_train']
     reference['word_fluids'] = dict(zip(reference['order'], projected, strict=True))
-    if 'standalone_spacer' in operator:
+    if 'standalone_spacer' in operator and not exclude_spacer:
         if 'Spacer' not in fluids:
             raise ValueError('No inactive Spacer formulation inputs')
         state['standalone_spacer_config'] = operator['standalone_spacer']
@@ -82,6 +236,23 @@ def fluid_reference(operator):
             'volume_display': f"{round_half_up(recipe['pumped_volume_bbl'], 1):.1f}",
             'density_display': f"{recipe['density_pcf']:g}",
             'tank': operator['standalone_spacer']['tank_name']}
+    if mud_system and not exclude_spacer:
+        from engineering_tools import round_half_up
+        recipe=spacer.mud_system_formulation(state);dose=spacer.mud_system_spacer_dose(state)
+        # Same original report-only presentation as the witnessed master context;
+        # all quantities come from the original formulation/rounding authorities.
+        reference['mud_system_spacer']={'recipe':recipe,'volume':f"{round_half_up(recipe['volume_bbl'],1):.1f}",
+            'weight':f"{recipe['density_pcf']:g}",'rows':[
+                {'Name':'Mud','Material Type':'Mud System','amount':f"{round_half_up(recipe['required_mud_bbl'],1):.1f} bbl",'ratio':'-'},
+                {'Name':'Magneset Thinner','Material Type':'Dispersant','amount':f"{round_half_up(recipe['required_thinner_lb'],1):.1f} lb",'ratio':f"{round_half_up(dose,1):.1f}"}],
+            'review_digest':state_source.operational_lab_review_digest(state,'Spacer'),
+            'source_signature':report.fingerprint([recipe,dose,state_source.operational_lab_review_digest(state,'Spacer')])}
+    if exclude_spacer:
+        reference['spacer_scope']='WITHHELD_BEFORE_CHEMISTRY'
+        reference['fluids']={k:v for k,v in reference['fluids'].items() if k!='Spacer'}
+        reference['word_fluids']={k:v for k,v in reference['word_fluids'].items() if k!='Spacer'}
+        reference['order']=[n for n in reference['order'] if n!='Spacer']
+        reference['total_pump_time_min']=None
     spacer_payload = {'note_body': reference['spacer']['recipe']['note']} if reference['spacer'] else None
     notes = report.build_ordered_notes(operator['job_type'], {}, state['total_pump_time_min'], [], False,
         spacer_payload=spacer_payload)
@@ -97,9 +268,11 @@ def render_fluid_fixture(reference, destination):
     import phase_10_procedure as report
     context = {'fluids_train': list(reference['fluids'].values()), **reference['notes'],
         'slurries': [], 'has_spacer': reference['spacer'] is not None,
-        'well_data': {}, 'hardware': [], 'has_preflush': False, 'has_scavenger': False,
+        'well_data': {}, 'hardware': [], 'has_preflush': 'preflush' in reference, 'has_scavenger': False,
         'executive_summary': 'SYNTHETIC C05 structural control; not an App golden or measured laboratory report.',
         'procedure_steps': []}
+    if 'mud_system_spacer' in reference:context['mud_system_spacer']=reference['mud_system_spacer']
+    if 'preflush' in reference:context['preflush']=reference['preflush']
     if reference['spacer']:
         s = reference['spacer']
         from standalone_spacer import lab_sample
@@ -167,11 +340,26 @@ def well_reference(operator):
                 row[field] = '-'
         display.append(row)
     result = {'hardware': hardware, 'hardware_display': display, 'well': None,
-        'job_support_matrix': {j: {'canonical': True, 'hardware': 'UNIQUE_PRINTED_ROWS_ONLY',
+        'job_support_matrix': {j: {'canonical': True, 'hardware': 'EXCLUDED_BY_OWNER_SCOPE',
             'chart_geometry': chart.chart_job_kind(j) or 'NOT_VERIFIABLE',
             'ct_setting_depth': j == db.CT_JOB, 'golden_parity': 'NOT_RUN'} for j in db.JOB_TYPES},
         'source_hardware_choices': placement.hardware_choices(frame, placement.HOST_DESCRIPTIONS),
         'geometry': {'status': 'NOT_VERIFIABLE', 'reason': 'No independent placement configuration supplied'}}
+    # Keep the legacy host map; narrative consumers need purpose-scoped tokens.
+    # Count the original producer tokens per physical row before allowing selection.
+    scopes={'host':placement.HOST_DESCRIPTIONS,
+        'target':placement.target_descriptions(job),
+        'summary_context':placement.HOST_DESCRIPTIONS | {'Open Hole Size','Tie Back Liner Shoe'}}
+    token_scopes={};ambiguous={}
+    for purpose,descriptions in scopes.items():
+        produced=placement.hardware_choices(frame,descriptions);counts={}
+        for index in range(len(frame)):
+            for token in placement.hardware_choices(frame.iloc[[index]],descriptions):
+                counts[token]=counts.get(token,0)+1
+        ambiguous[purpose]=[token for token,count in counts.items() if count!=1]
+        token_scopes[purpose]={token:row for token,row in produced.items() if counts[token]==1}
+    result['source_hardware_token_scopes']=token_scopes
+    result['source_hardware_ambiguous_tokens']=ambiguous
     if ('well_geometry' in operator) != ('geothermal_config' in operator):
         raise ValueError('Provide both independent well_geometry and geothermal_config; no temperature defaults invented')
     if 'well_geometry' in operator:
@@ -187,6 +375,14 @@ def well_reference(operator):
             raise ValueError(' | '.join(issues))
         result['well'] = {'full_precision': projections, 'display': dict(projections,
             geo_gradient=f"{projections['geo_gradient']:.2f}")}
+    if result['well']:
+        from io import BytesIO
+        from docx import Document
+        from well_report import _format_geothermal_tvd
+        stream=BytesIO();render_well_fixture(result,stream);stream.seek(0)
+        document=Document(stream);_format_geothermal_tvd(document)
+        table=next(t for t in document.tables if t.cell(0,0).text=='Temperature')
+        result['well']['display']['geo_tvd']=table.cell(2,1).text
     if job == db.CT_JOB:
         result['ct_setting_depth_m'] = placement.ct_setting_depth(frame)
     if 'placement_config' in operator:
@@ -228,10 +424,10 @@ def render_well_fixture(reference, destination):
         'executive_summary': 'SYNTHETIC C06 structural control; no program certification.', 'procedure_steps': []}
     template = DocxTemplate(str(SNAPSHOT/'master_template.docx'))
     template.render(report._escape_xml_special_chars(report._word_quantity_context(context)))
-    template.save(str(destination))
+    template.save(destination)
 
 
-def lab_reference(operator):
+def lab_reference(operator, *, exclude_spacer=False):
     """Independent observations, genuine source fitting/admission, never predicted measurements."""
     import pandas as pd
     import materials_db as db
@@ -244,7 +440,7 @@ def lab_reference(operator):
     from c02_engine import reference as cement_reference
     from checker_parser import parse_docx, norm
     from comparison_records import tables
-    allowed = {'job_type', 'active_fluids', 'measurements', 'conditions', 'cement_operator', 'spacer_operator', 'confirmed', 'mud_type'}
+    allowed = {'job_type', 'active_fluids', 'measurements', 'conditions', 'cement_operator', 'spacer_operator', 'confirmed', 'mud_type', 'lots'}
     if not isinstance(operator, dict) or set(operator) - allowed or not {'job_type', 'active_fluids', 'measurements'} <= set(operator):
         raise ValueError('Expected job_type, explicit active_fluids and independent measurements only')
     job = operator['job_type']; active = operator['active_fluids']
@@ -261,7 +457,7 @@ def lab_reference(operator):
     if not isinstance(operator.get('confirmed', False), bool):
         raise ValueError('Reference confirmation must be an explicit boolean')
     conditions = operator.get('conditions', {})
-    if not isinstance(conditions, dict) or set(conditions) - {'bhct', 'bhst', 'bhsp'}:
+    if not isinstance(conditions, dict) or set(conditions) - {'bhct', 'bhst', 'bhsp', 'mud_density'}:
         raise ValueError('Only independent source BHCT/BHST/BHSP conditions are supported')
     if any(type(v) not in (int, float) or not math.isfinite(v) for v in conditions.values()):
         raise ValueError('Lab conditions require finite independent numbers')
@@ -270,6 +466,9 @@ def lab_reference(operator):
         raise ValueError('Source BHCT/BHST validation failed')
     if 'bhsp' in conditions:
         eng.require_nonnegative_number(conditions['bhsp'], 'BHSP')
+    if 'mud_density' in conditions:eng.require_positive_density(conditions['mud_density'])
+    lots=operator.get('lots',{})
+    if type(lots) is not dict or set(lots)-set(active):raise ValueError('Lots require active role identities')
     cement = None
     if 'cement_operator' in operator:
         cop = operator['cement_operator']
@@ -285,15 +484,51 @@ def lab_reference(operator):
     result = {'conditions': conditions, 'temperature_valid': temperature_valid,
         'cement_reference': cement, 'fluids': {}, 'spacer': None,
         'confirmation_scope': 'Independent reference observations only; never Word approval or historical App review'}
+    def valid_lot(value):
+        return isinstance(value,str) and value.strip().casefold() not in ('','-','lab sample','none','n/a','nan')
+    grids={};result['recipe_tables']={}
+    mud_system=type(operator.get('spacer_operator')) is dict and 'spacer_system_config' in operator['spacer_operator']
+    if mud_system and ('Spacer' in observations or 'Spacer' in lots):raise ValueError('Mud System review is dedicated; no conventional Spacer QC or lots')
+    if 'spacer_operator' in operator:
+        sop=operator['spacer_operator']
+        if (type(sop) is not dict or 'Spacer' not in active or sop.get('job_type')!=job
+                or sop.get('mud_type','WBM')!=operator.get('mud_type','WBM')
+                or type(sop.get('fluids')) is not dict or set(sop['fluids'])-set(active)
+                or mud_system and set(sop['fluids'])!=set(active)):
+            raise ValueError('Spacer review belongs to another/inactive job, mud or fluid assembly')
+        review=sop.get('mud_system_review');review_conditions=review.get('conditions') if isinstance(review,dict) else None
+        if mud_system and any(k in conditions and (not isinstance(review_conditions,dict) or conditions[k]!=review_conditions.get(k)) for k in ('bhct','bhst')):
+            raise ValueError('Shared independent review temperatures conflict')
     for fluid in active:
-        role = ('ordinary_lab' if fluid in db.PLACEMENT_SLURRIES and job != db.CT_JOB else
+        if fluid=='Spacer' and (mud_system or exclude_spacer):continue
+        role = ('ordinary_lab' if fluid in db.PLACEMENT_SLURRIES and (job != db.CT_JOB or cement and fluid=='Main') else
                 'spacer_lab' if fluid == 'Spacer' else 'WORD_MAPPING_NOT_VERIFIABLE')
         item = {'role': role, 'rheology': {}, 'lab': dict(conditions, rheology={}), 'payload_admitted': False,
             'admission_reason': 'No complete independently confirmed recipe/measurement reference'}
         result['fluids'][fluid] = item
-        if fluid not in observations:
-            continue
-        qc = deepcopy(observations[fluid])
+        if cement and fluid in cement['slurries'] and role=='ordinary_lab':
+            base=cement['slurries'][fluid];inputs=operator['cement_operator']['slurries'][fluid]
+            frame=pd.DataFrame(inputs['additives'],columns=[*phase5.REQUIRED_ADDITIVE_COLUMNS,'Density'])
+            grid=phase7.build_lab_df_from_phase5(frame,base_cement=inputs['base_cement'],
+                slurry_weight_pcf=inputs['density_pcf'],slurry_volume_bbl=inputs['client_volume_bbl'],
+                cmt_sg=inputs['cement_sg'],recalculate_mass=True)
+            before=report.separate_lab_tables(grid,frame)
+            if [*before[0],*before[1]]!=base['lab']:raise ValueError('C02 Lab recipe invariance failed')
+            role_lots=lots.get(fluid,{})
+            if type(role_lots) is not dict:raise ValueError('Unique source Code to actual lot text required')
+            for code,lot in role_lots.items():
+                matches=[row for row in base['lab'] if row['Code']==code and row['Name']]
+                if len(matches)!=1 or not valid_lot(lot):raise ValueError('Unknown/nonunique material or placeholder lot')
+                indices=grid.index[grid['Material']==matches[0]['Name']]
+                if len(indices)!=1:raise ValueError('Nonunique original Lab material')
+                grid.loc[indices[0],'Lot No']=lot
+            conventional,additives=report.separate_lab_tables(grid,frame)
+            result['recipe_tables'][fluid]={'Conventional':conventional,'Additives':additives}
+            grids[fluid]=grid
+            for key,calc_key in (('base_fluid','base_fluid_gal_sk'),('mix_water','mix_water_gal_sk'),('mix_fluid','mix_fluid_gal_sk')):
+                item['lab'][key]=base['calc'][calc_key]
+            item['lab']['solution_density']=db.SOLUTION_DENSITY_PCF
+        qc=deepcopy(observations.get(fluid,{}))
         if not isinstance(qc, dict) or set(qc) - qc_fields:
             raise ValueError('Unsupported QC input/cached result; only independent observations accepted')
         numeric_observations = {'free_water', 'free_water_45', 'surface_hardened_hours', 'api_fl', 'thickening_cell'}
@@ -327,10 +562,9 @@ def lab_reference(operator):
                     and cement and fluid in cement['slurries']):
                 reference = cement['slurries'][fluid]; inputs = operator['cement_operator']['slurries'][fluid]
                 frame = pd.DataFrame(inputs['additives'], columns=[*phase5.REQUIRED_ADDITIVE_COLUMNS, 'Density'])
-                grid = phase7.build_lab_df_from_phase5(frame, base_cement=inputs['base_cement'],
-                    slurry_weight_pcf=inputs['density_pcf'], slurry_volume_bbl=inputs['client_volume_bbl'],
-                    cmt_sg=inputs['cement_sg'], recalculate_mass=True)
-                params = {'auto_calc': True, 'base_cement': inputs['base_cement'], 'cmt_sg': inputs['cement_sg'], 'cmt_sg_source': 'manual'}
+                grid=grids[fluid]
+                params = {'auto_calc': True, 'base_cement': inputs['base_cement'], 'cmt_sg': inputs['cement_sg'], 'cmt_sg_source': 'manual',
+                    **{k:reference['calc'][k] for k in ('base_fluid_gal_sk','mix_water_gal_sk','mix_fluid_gal_sk')}}
                 state = {'job_type': job, 'fluids_config': {'active': [fluid]},
                     'fluid_data': {fluid: {'density': reference['density'], 'effective_density': eng.require_positive_density(reference['density'])}},
                     'cement_params': {fluid: params}, 'cement_additives_dfs': {fluid: frame},
@@ -354,22 +588,32 @@ def lab_reference(operator):
             item['lab'][prefix + '_pressure'] = conditions.get('bhsp', '-') if selected else '-'
         # Run the original Word presentation over a template-only copy.
         item['display'] = report._word_quantity_context({'slurries': [{'name': fluid, 'lab': item['lab']}]})['slurries'][0]['lab']
-    if 'spacer_operator' in operator:
-        sop = operator['spacer_operator']
-        if 'Spacer' not in active or sop.get('job_type') != job or set(sop.get('fluids', {})) - set(active):
-            raise ValueError('Spacer reference belongs to another/inactive job or fluid')
-        sref = fluid_reference(sop)
-        if sref['spacer'] is None:
-            raise ValueError('Explicit configured Standalone Spacer required')
+    if set(lots)-set(result['recipe_tables'])-({'Spacer'} if 'spacer_operator' in operator else set()):raise ValueError('No source-applicable recipe for supplied lots')
+    if 'spacer_operator' in operator and not exclude_spacer:
+        sop=operator['spacer_operator'];sref=fluid_reference(sop)
         if cement:
             for fluid in set(sref['fluids']) & set(cement['slurries']):
                 if (sref['fluids'][fluid]['volume'] != operator['cement_operator']['slurries'][fluid]['client_volume_bbl']
                         or sref['fluids'][fluid]['effective_density'] != float(cement['slurries'][fluid]['density'])):
                     raise ValueError('Conflicting independent cement/Spacer reference inputs')
+        if mud_system:
+            result['mud_system_review']={'status':'ORIGINAL_SOURCE_REVIEW_ADMITTED','digest':sref['mud_system_spacer']['review_digest']}
+        elif sref['spacer'] is None:
+            raise ValueError('Explicit configured Standalone Spacer required')
+    if exclude_spacer:result['spacer_scope']='WITHHELD_BEFORE_CHEMISTRY'
+    if 'spacer_operator' in operator and not mud_system and not exclude_spacer:
         recipe = sref['spacer']['recipe']; sample = spacer_source.lab_sample(recipe)
         state = {'job_type': job, 'fluids_config': {'active': list(sop['fluids']), 'params': sop['fluids']},
             'standalone_spacer_config': sop['standalone_spacer']}
         grid = state_source.spacer_lab_grid(state)
+        role_lots=lots.get('Spacer',{})
+        if type(role_lots) is not dict:raise ValueError('Unique Spacer source Code to lot required')
+        for code,lot in role_lots.items():
+            indices=grid.index[grid['Material']==code]
+            if len(indices)!=1 or not valid_lot(lot):raise ValueError('Unknown/nonunique Spacer material or placeholder lot')
+            grid.loc[indices[0],'Lot No']=lot
+        state['lab_grid_dfs']={'Spacer':grid}
+
         if operator.get('confirmed') is True and temperature_valid and 'rheology' in observations.get('Spacer', {}):
             qc = deepcopy(observations['Spacer'])
             state.update(well_data=conditions,lab_qc_params={'Spacer':qc})
@@ -436,19 +680,10 @@ def render_lab_fixture(reference, destination):
             row.update(density_pcf=base['density'], volume_bbl=cement['operator_inputs']['slurries'][fluid]['client_volume_bbl'],
                 yield_cuft_sk=calc['yield_ft3_per_sk'], solution=calc['field_solution_bbl'],
                 blends=base['blend'], additives=base['additives'])
-            # Original separate_lab_tables and build_master_context projection; no new recipe.
-            import pandas as pd
-            import phase_5_cement as phase5
-            import phase_7_lab as phase7
-            op = cement['operator_inputs']['slurries'][fluid]
-            frame = pd.DataFrame(op['additives'], columns=[*phase5.REQUIRED_ADDITIVE_COLUMNS, 'Density'])
-            grid = phase7.build_lab_df_from_phase5(frame, base_cement=op['base_cement'], slurry_weight_pcf=op['density_pcf'],
-                slurry_volume_bbl=op['client_volume_bbl'], cmt_sg=op['cement_sg'], recalculate_mass=True)
-            conventional, additives = report.separate_lab_tables(grid, frame)
-            row['lab_conventional'] = [dict(r, Name=r['Material Type']) for r in conventional]
-            row['lab_additives'] = [dict(r, Name=r['Material Type']) for r in additives]
+            row['lab_conventional']=[dict(r,Name=r['Material Type']) for r in reference['recipe_tables'][fluid]['Conventional']]
+            row['lab_additives']=[dict(r,Name=r['Material Type']) for r in reference['recipe_tables'][fluid]['Additives']]
         slurries.append(row)
-    context = {'slurries': slurries, 'well_data': {}, 'hardware': [], 'fluids_train': [],
+    context = {'slurries': slurries, 'well_data': reference['conditions'], 'hardware': [], 'fluids_train': [],
         'has_preflush': False, 'has_spacer': reference['spacer'] is not None, 'has_scavenger': False,
         'executive_summary': 'SYNTHETIC C07 source-rendered control. Observations independently specified; NOT measured production evidence.',
         'procedure_steps': []}
@@ -486,17 +721,17 @@ def run(payload):
     trace_frame.f_trace_opcodes = True
     sys.settrace(trace)
     try:
-        if payload['action'] not in ('fluids', 'render_fluids', 'well', 'render_well', 'lab', 'render_lab'):
+        if payload['action'] not in ('fluids', 'render_fluids', 'well', 'render_well', 'lab', 'render_lab', 'cement', 'render_cement'):
             raise ValueError('Unsupported source action')
-        function = lab_reference if payload['action'] in ('lab', 'render_lab') else well_reference if payload['action'] in ('well', 'render_well') else fluid_reference
-        reference = function(payload['operator'])
+        function = cement_reference if payload['action'] in ('cement', 'render_cement') else lab_reference if payload['action'] in ('lab', 'render_lab') else well_reference if payload['action'] in ('well', 'render_well') else fluid_reference
+        reference = function(payload['operator'],exclude_spacer=payload.get('exclude_spacer',False)) if function in (fluid_reference,lab_reference) else function(payload['operator'])
         if reference.get('cement_reference'):
             calls.update(reference['cement_reference']['source_calls'])
         if payload['action'].startswith('render_'):
             destination = Path(payload['docx']).absolute()
             if destination.suffix != '.docx' or not destination.is_relative_to(ROOT / 'tmp') or destination.resolve() != destination or destination.exists():
                 raise ValueError('New synthetic DOCX must remain under runtime/tmp without symlinks')
-            renderer = render_lab_fixture if payload['action'] == 'render_lab' else render_well_fixture if payload['action'] == 'render_well' else render_fluid_fixture
+            renderer = render_cement_fixture if payload['action'] == 'render_cement' else render_lab_fixture if payload['action'] == 'render_lab' else render_well_fixture if payload['action'] == 'render_well' else render_fluid_fixture
             renderer(reference, destination)
         origins = {}
         for path in SNAPSHOT.glob('*.py'):

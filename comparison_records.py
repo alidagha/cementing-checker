@@ -60,12 +60,49 @@ def finding(record, field, expected, raw_expected, unit, function, tolerance=0, 
     return result
 
 
+def mud_system_spacer_document(parsed):
+    return any(r.get('raw_text')=='Spacer Data' for r in parsed['records'])
+
+
+def spacer_claim_route(parsed, operator, document):
+    """Word is an untrusted claim; independent selection alone chooses a system."""
+    from c05_fluids import visible_table, SPACER_HEADERS, MUD_SPACER_HEADERS
+    op=operator if isinstance(operator,dict) else {};fluids=op.get('fluids',{})
+    mud='spacer_system_config' in op
+    alternative=mud_system_spacer_document(parsed)
+    conventional=any(r.get('raw_text')=='Spacer Additives Data' for r in parsed['records'])
+    if 'Spacer' not in fluids:
+        return 'Independent Spacer inactive' if alternative or conventional else None
+    if mud and 'standalone_spacer' in op:return 'Conflicting independent Spacer systems'
+    if alternative and not mud:return 'Mud System Word claim conflicts with independent conventional selection'
+    if mud and conventional:return 'Conventional or mixed Word claim conflicts with independent Mud System'
+    if not mud and 'standalone_spacer' not in op:return None
+    anchor='Spacer Data' if mud else 'Spacer Additives Data'
+    table=visible_table(parsed,anchor,'preflush',document)
+    headers=MUD_SPACER_HEADERS if mud else SPACER_HEADERS
+    rr=rows(table) if table else []
+    if sum(regular_columns(row) and [norm(c['raw_text']) for c in row]==[norm(h) for h in headers] for row in rr)!=1:
+        return 'Missing, duplicate, hidden or ambiguous physical Spacer title/header/grid'
+    return None
+
+
+def owner_excluded_hardware(record):
+    """Owner scope applies to equipment claims, never the whole well section."""
+    return (record.get('table_anchor') == 'Tubular and Casing Hardware'
+            or str(record.get('field', '')).startswith('hardware.'))
+
+
 def finish(parsed, source, findings, limitations):
+    findings = [f for f in findings if not owner_excluded_hardware(f)]
+    excluded = [dict(record, scope_classification='EXCLUDED_BY_OWNER_SCOPE',
+        scope_reason='Tubular and Casing Hardware Word claims are outside Checker scope')
+        for record in parsed['records'] if owner_excluded_hardware(record)]
     mapped = {str(f['locator']) for f in findings if f['locator'] is not None and f['result'] in ('MATCH', 'DISCREPANCY')}
     for f in findings:
         f.update(source_document_sha256=parsed['source_document_sha256'], parser_schema=parsed['schema_version'], source_sha=SOURCE_SHA)
     return {'status': 'PARTIAL_FINDINGS_ONLY', 'source_document_sha256': parsed['source_document_sha256'],
         'parser_schema': parsed['schema_version'], 'reference': source, 'findings': findings,
         'summary': dict(Counter(f['result'] for f in findings)), 'records': parsed['records'],
-        'unverified_record_orders': [r['source_order'] for r in parsed['records'] if str(r['locator']) not in mapped],
+        'excluded_records': excluded,
+        'unverified_record_orders': [r['source_order'] for r in parsed['records'] if not owner_excluded_hardware(r) and str(r['locator']) not in mapped],
         'limitations': limitations}

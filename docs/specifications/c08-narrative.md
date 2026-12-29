@@ -1,3 +1,9 @@
+## R2-SYNC2 current amendment — 27 December 2026
+
+Optional independent overlap_m is transported per active slurry only for source-applicable LNR/Tie Back jobs; absent differs from explicit zero and stale input invalidates receipts. Source generates wording. Equipment facts remain source prerequisites, not Hardware Word verification. Current J16 read-only size-instruction qualification and independent Summary availability remain distinct; unfinished rig-site placeholders and whole Procedure sequence completion remain NOT_VERIFIABLE.
+
+Earlier dated implementation notes below are historical where superseded by this amendment.
+
 # C08 Executive Summary — partial narrative evidence
 
 Owner G02 authorizes this additive Checker feature branch only. Main, original App,
@@ -60,3 +66,55 @@ missing/duplicate phases, skip/xfail/warnings and stale run/attempt certificates
 NOT RUN/NOT CLAIMED: 15-job goldens, complete exceptional-job/manual export parity,
 whole-program narrative/engineering parity, original App regression, native Word/browser,
 corrected DOCX, UI, integration, release or deployment.
+
+## R2 completion B2 — current dependent candidate
+
+
+The f25267d immutable source and current template remain authoritative. Native G07
+can explicitly select automatic source-backed Summary, independently of C09. It
+uses the same independent cement/fluid/Hardware/placement program. Source Summary
+alone requires no mixing tank, DV or observed hardening hours. Manual approved text
+remains a separate authority; selecting automatic and manual approval together is
+rejected. No Word claim supplies operator inputs.
+
+C08 binds current operator, source, template, exact producer and actual source-call
+evidence. Complete non-CT p1/p2/p3 blocks use the final return AST from the same
+manifest-validated module byte buffer, the original single physical Summary and
+proved literal OOXML line breaks. Their spans are character offsets in the original
+C01R paragraph, not run/text-node offsets. Ambiguous, hidden, split, repeated,
+nonliteral-break or unsupported content withholds proof. Whole results remain.
+These are read-only text blocks, never scalar measurements or correction authority.
+G07 counts a Summary comparison only with a real source-backed physical judgment;
+source rejection or unverified-only findings earn no completed-check credit.
+
+## B3 dependent context (Mode B, December 2026)
+
+The automatic independent program retains its original eight required fields.
+Optional current `mud_type`, `preflush_config`, and `standalone_spacer` are narrowly
+source validated. Exact active cement recipes include Scavenger; placement tops
+and Summary metadata include only original placement roles. Summary-only mode
+does not require C09 tank/DV/surface-observation inputs. Manual approval remains
+a separate authority.
+
+Tie Back 7/5/4 1/2 and Squeeze use original source metadata enums and independent
+purpose-scoped target/host/summary Hardware receipts. Duplicate token identities,
+stale rows, wrong purposes, foreign sessions and qualifiers without their own
+current host fail closed. Optional absent quantities remain absent; zero is retained.
+The historical a7f356 J16 Procedure defect did not invalidate independently proved Summary; the current B9 source corrects the three size-bearing instructions.
+CT remains unadmitted: stage allocation is not complete source-project readiness.
+No scalar, correction, production/Golden or native Word credit is added.
+
+A selected non-generic Squeeze scope also requires its actual source-valid size.
+The original generator can otherwise print a pandas missing-size label or silently
+fall back to generic wording. The Checker calls original `positive_size` before
+admitting that selected reference. Explicit source-defined generic scope remains
+valid without an invented size; the source itself is unchanged.
+
+
+## B6 current CT and placement boundary
+
+Current CT automatic Summary requires the complete independent operational wrapper, the genuine original Phase VII measured-review transition and original report gate. Its source-owned p1/p2/p3/Important return is proved against the actual locked template; source admission alone does not establish a physical match. Current C09-produced CT reference may be reused within one exact-input G07 run because it includes the actual original Summary producer/call proof; no persistent cache or caller approval is accepted. Non-CT Summary-only retains independence from Lab/preparation. Four printed placement fields use original source report semantics, including optional independent Bottom overrides where applicable. All new findings are read-only; J16 Procedure, authentic evidence and full engineering acceptance remain separate.
+
+## B8 exclusive Mud System boundary
+
+Automatic Summary carries the exact independent system configuration, shared weight and current dedicated review described in [C05](c05.md). An incompatible or ambiguous physical system boundary withholds its dependent reference before conventional computation. Independent approved manual Summary retains its existing authority. No chart/layout/Golden or unwitnessed CT qualification is added.

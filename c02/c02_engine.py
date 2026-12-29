@@ -8,8 +8,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT = ROOT / 'snapshot'
-SOURCE_SHA = 'f25267d139d7ff5dd518280bfe8db2bbde4fe39e'
-MANIFEST_SHA = 'f0b608efff529d23b83a8eafa820c4e23aa3b6c402efdb3a5794d906ff2e0cf9'
+SOURCE_SHA = '52f94bebaf1e37571db075784e53ffc8845a8f93'
+MANIFEST_SHA = 'd0d4326dabdde13e3ad3f56642403f7c136dd8aab2787abd6c879a84d37ab474'
 
 
 def verify_source():
@@ -57,10 +57,10 @@ class ProjectionIsolation:
                                 or frame.f_code.co_name == '_word_fluid_rows'):
             path = SNAPSHOT/'phase_10_procedure.py'
             if (sys.implementation.name != 'cpython' or sys.version_info[:2] != (3,12)
-                    or SOURCE_SHA != 'f25267d139d7ff5dd518280bfe8db2bbde4fe39e'
+                    or SOURCE_SHA != '52f94bebaf1e37571db075784e53ffc8845a8f93'
                     or source_origin(frame.f_code.co_filename) != path
                     or hashlib.sha256(path.read_bytes()).hexdigest() !=
-                    'c2d02035598ed56c762f9d92786f9b44b0a2faf55a6571c1f9c3bd800de9c0ea'):
+                    'd9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b'):
                 self.refuse()
             if self.code is None:
                 module = compile(path.read_bytes(), str(path), 'exec')

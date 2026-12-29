@@ -1,3 +1,9 @@
+## R2-SYNC2 current amendment — 27 December 2026
+
+Current original measured-review controls and fixed supported Pumping Simulation OFF preference are retained. Optional per-role Overlap and current Pre Flush/Spacer values reach original source generators. No fabricated review, signature or readiness flag. At current source `52f94bebaf1e37571db075784e53ffc8845a8f93`, the three qualified J16 running/lap size instructions use the existing read-only comparison after independent input and source/physical gates. `PINNED_J16_PROCEDURE_SIZE` describes the historical a7f356 defect. Unfinished rig-site placeholders and whole Procedure sequence completion remain NOT_VERIFIABLE. Hardware Word verification is excluded; independent equipment/target/host prerequisites remain.
+
+Earlier dated implementation notes below are historical where superseded by this amendment.
+
 # C09 official Procedure and ordered NOTES — partial evidence
 
 Owner G02, after C08 commit ab4aba351c75ad9e7eb90b90319ebe4370feaa14 was
@@ -86,3 +92,73 @@ negative structural fixture uses explicit Heading2 OOXML. No source rule was cha
 NOT VERIFIED: complete CT/special-fluid source contexts, full Formula/Procedure/Lab
 or whole-program parity, 15-job goldens, native Word/browser, original App regression,
 corrected Word, UI, integration, release/deployment. Results remain PARTIAL_FINDINGS_ONLY.
+
+## R2 completion B2 — native shared context
+
+
+The native route now reuses one independent program for optional C08 automatic
+Summary and optional C09. The bounded catalog admits ordinary casing, ordinary
+LNR and CMT PLUG with source-valid active placement-slurry roles. Every selected
+C09 still requires independent per-role tank, DV and observed hours plus canonical
+well geometry; Summary-only does not. Existing source sequences, NOTE identity,
+physical association, manual Procedure and density-atom guards are preserved.
+
+Native Tie Back, Squeeze, CT and special/operational-Spacer NOTE contexts remain
+unadmitted here. Tie Back needs explicit source origin and current receiving-host,
+shoe/lap and applicable qualifier context (including J16); Squeeze needs explicit
+source scope/context. CT additionally needs the full independent project, stage
+configuration, genuine calculations and current phase/Lab/QC review admission.
+Special-fluid complete recipes and operational NOTE inputs need their own typed
+transport and physical controls. No isolated stage probe supplies that admission.
+
+## B3 dependent special context (Mode B, December 2026)
+
+Tie Back 7/5 and Squeeze have bounded source/physical narrative comparison.
+The historical a7f356 J16 automatic Procedure emitted 5-inch running/lap
+instructions for the canonical 4 1/2-inch job. At that checkpoint, affected
+Procedure/sequence findings were NOT_VERIFIABLE with `PINNED_J16_PROCEDURE_SIZE`;
+independent Summary and NOTES retained their own findings. B9 later supplied
+the original App remediation and controlled sync. The current three size-bearing
+instructions may be compared read-only, while unfinished rig-site placeholders
+and whole Procedure sequence completion remain NOT_VERIFIABLE.
+
+Current Pre Flush chemistry uses the original four types and explicit required
+salt/wash ratios, then original refresh and report producers. Standalone Spacer
+uses its original configured recipe, inventory validation, tank and DV. Scavenger
+has its own C02 recipe and tank/DV preparation, never a placement top or fabricated
+Lab observation. Ahead/Behind remain operational fluids; Diesel requires current
+OBM applicability. Global NOTE numbering comes from the complete original train,
+not the isolated Spacer reference. Separate special NOTE identities require the
+original unique Section-VI table chain, visible physical paragraphs and adjacent
+NOTE. Ordinary C03 attribution remains unchanged.
+
+Original generator return-frame pump bodies establish role identity only by a
+complete source-owned paragraph body; numerical substring inference is forbidden.
+C09 verifies actual producer calls/module/template/mode and current typed operator
+identity before comparing. G07 requires current C02/C05/C06 and relevant C07 source
+receipts, plus owning-session purpose-scoped Hardware receipt. Source-only and
+NOT_VERIFIABLE-only results do not complete a narrative adapter. No C10/G06 rights
+or original Word bytes change.
+
+B3's unreviewed CT stage-only projects remain refused. B6 admits a CT reference
+only after the fresh canonical independent state, current material schema and
+well/formulation/conditions/lots are established, the real Phase VII grid is synced
+and verified, and its enabled confirmation runs under the current explicit user
+confirmation. Source-generated signatures are checked; none is injected. The
+unmodified original report gate/producer supplies stage allocation, original
+Important/Procedure/ordered NOTES and placement. Implicit one and explicit two or
+three stages retain original source limits, decimal identity and residuals.
+Source-only rig-site statements do not prove actual displacement/capacity.
+
+Named maximum-time, preparation-water/tank and independently observed surface-hours
+findings retain exact source expression/template/span proof and original paragraph
+and sequence judgments. Malformed NOTE/Procedure visibility withholds affected
+claims while retaining unrelated qualified NOTES/placement. All new findings are
+read-only. Current CT source/qualified-comparison metadata is separate from authentic
+Golden or whole-R2 acceptance. At that historical checkpoint, J16's defective Procedure and affected sequence
+were withheld; its independently valid Summary/NOTES remain available. No correction,
+Hardware completion, source repin or Windows/Word certificate is introduced.
+
+## B8 exclusive Mud System boundary
+
+Ordinary Procedure/NOTES carry the same independent Mud System configuration, shared weight and original current review as [C05](c05.md). No conventional Spacer Fresh Water mixing NOTE or cup is invented. Current source admission is distinct from physically completed C07 claims; all independent C02–C04, C05/C06, geometry, target/host/session and J16 guards remain. The witnessed Mud System CT route carries its separate operational review alongside strict original Main review and current stage/setting identity. Unsupported physical source-title contexts stay withheld; no manual override or correction expansion is introduced.

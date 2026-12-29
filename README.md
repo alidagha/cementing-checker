@@ -34,11 +34,11 @@ python -B tools/ci.py run --shard C
 python -B tools/ci.py certify
 ```
 
-The fresh runtime must be outside this checkout and all Git worktrees. Provision reads `checker_engine/f25267d139d7ff5dd518280bfe8db2bbde4fe39e.tar.gz` locally and verifies all 170 SHA256/Git-blob identities against the approved migrated lock, including the template. There is no remote fallback. The versioned archive retains every locked upstream resource; its upstream tests are not Checker discovery inputs. Only the private runtime contains the expanded `snapshot/` and generated synthetic fixtures; the archive is not duplicated there. See [local engine packaging](docs/architecture/local-engine-bundle.md). R1 provides standalone source availability, not a complete offline Python distribution, Golden UAT, secure-delivery certification or final release.
+The fresh runtime must be outside this checkout and all Git worktrees. Provision reads `checker_engine/52f94bebaf1e37571db075784e53ffc8845a8f93.tar.gz` locally and verifies all 176 SHA256/Git-blob identities against the approved migrated lock, including the template. There is no remote fallback. The versioned archive retains every locked upstream resource; its upstream tests are not Checker discovery inputs. Only the private runtime contains the expanded `snapshot/` and generated synthetic fixtures; the archive is not duplicated there. See [local engine packaging](docs/architecture/local-engine-bundle.md). R1 provides standalone source availability, not a complete offline Python distribution, Golden UAT, secure-delivery certification or final release.
 
 `--seed` generates new structural equivalents needed by unchanged tests. Files historically named `red-baseline.json` or `c03-baseline.json` are fresh runtime controls here, never evidence of a historical RED. Accepted historical files remain private and unchanged. No sanitized replacement or byte identity of original customer DOCX is asserted. The only packaged DOCX is the exact locked template inside the verified source archive.
 
-The R2-SYNC authority is exact App commit `f25267d139d7ff5dd518280bfe8db2bbde4fe39e`; J16 is `TIE BACK LNR 4 1/2"`. The four Arial font binaries are omitted. Bounded Checker projections do not need them; full native App graphics/export and authentic Golden remain deferred. Current migration and isolation details are in the architecture note linked above. Historical coverage documents retain their original source-bound evidence; they do not certify the new pin.
+The current R2-B9 authority is exact App commit `52f94bebaf1e37571db075784e53ffc8845a8f93`. Its single 176-member bundle includes the original 170 paths at target bytes, `ui_sections.py`, `cfw128_method_context.py` and four exact Owner-authorized Arial faces. The original source font guard is retained. Pumping Simulation is fixed OFF through the source preference; numerical charts/AGCO/CFW remain outside Checker verification. Current J16 source-backed running/lap instructions may be compared read-only after independent input, current source and physical gates; unfinished rig-site placeholders and whole Procedure sequence completion remain NOT_VERIFIABLE. Tubular and Casing Hardware Word verification is permanently excluded (B7 cancelled); raw records and independent equipment/geometry prerequisites remain. Mud System Spacer uses exclusive independent source-shaped configuration and current original measured-review admission; field findings are read-only. Native Windows/Word and authentic Golden remain unverified.
 
 ## Selected-DV example
 
@@ -66,6 +66,8 @@ python -B -m streamlit run c10_delivery.py --server.address 127.0.0.1 --server.h
 
 The single page accepts DOCX only, gathers independent engineering inputs, and runs compatible implemented checks only when their source-valid prerequisites are supplied. It shows English traceable partial findings and an editable, run-bound engineer message with native copy. Missing or unsupported coverage remains explicitly NOT_RUN / NOT_VERIFIABLE. See the [G07 contract](docs/specifications/g07-ui-report.md) for historical implementation evidence; current behavior also includes the separately approved later bindings.
 
+Optional automatic source-backed Executive Summary (C08) and Procedure/NOTES (C09) share one independently entered ordinary casing/LNR/Plug program, including independently validated equipment prerequisites. Automatic Summary defaults off and needs no C09 preparation measurements. Independently approved manual Summary remains separate; conflicting modes are rejected. Current source admission and physical narrative proof are required for completion. Narrative findings remain read-only; current job/context admission follows the B3/B6 developments below. These are bounded synthetic component checks, not authentic Golden or whole-R2 acceptance.
+
 After a current admitted C02/C03 run, the optional [G06-A client-volume preview](docs/specifications/g06a-client-volume.md) accepts one eligible active ordinary slurry and an independently proposed positive volume. It displays a separate source-reference impact: the authoritative client request, baseline findings, engineer message and original Word bytes remain unchanged. C09 Dead Volume is not carried into G06-A.
 
 The separate optional [G06-B explicit-DV preview](docs/specifications/g06b-dead-volume.md) requires fresh physical NOTE/gross eligibility and an independently entered finite nonnegative DV (zero is valid). It displays the original claims/locators, nonunique historical interval, unchanged pure Mix Water, proposed source preparation water and gross displays, and unresolved dependencies. It never measures historical DV, changes client volume, corrects Word or supplies an exact historical delta. Gross full precision remains null where the source API exposes only display values. Changing DV controls invalidates only DV evidence; baseline/input changes invalidate all previews. C09 and G06-A proposals remain independent. All outcomes remain `PARTIAL_FINDINGS_ONLY`, without Golden or whole-program certification.
@@ -92,7 +94,7 @@ Current work follows v5.5 rev1 and the [governance references](docs/governance/a
 
 The owner-authorized G01 feature branch adds independent partial comparisons without changing accepted C01R–C04 bytes. In a provisioned private runtime, use `python -B c05_fluids.py operator.json input.docx`; see [C05 inputs, mappings and exclusions](docs/specifications/c05.md). These findings do not certify an entire program. GitHub Actions, with complete native A/B/C discovery and final `regression`, is the current implemented-scope regression authority.
 
-For unique Hardware/temperature claims and informational source geometry, use `python -B c06_well.py operator.json input.docx`; [C06](docs/specifications/c06.md) defines its independent inputs and source-support matrix, extended to J16 by R2-SYNC. Geometry never substitutes for Client Requested Volume.
+For Temperature claims and informational independent source geometry, use `python -B c06_well.py operator.json input.docx`; [C06](docs/specifications/c06.md) defines its independent inputs and source-support matrix, extended to J16 by R2-SYNC. Geometry never substitutes for Client Requested Volume.
 
 For independent measured Lab/Rheology data and automatic source recipe masses, use `python -B c07_lab.py operator.json input.docx`; [C07](docs/specifications/c07.md) distinguishes observations, source-derived values, reference confirmation and unsupported fields. Recipe calculations never predict measured laboratory outcomes.
 
@@ -135,3 +137,56 @@ Windows setup, offline restart and session parity still require Owner-machine UA
 do not treat this candidate as Windows-ready or deploy it.
 See [W2 verification, protected hash chain and exact-head Windows UAT checklist](docs/coverage/W2-windows-native-offline.md).
 Cementing App, its installed packages and its port must remain untouched.
+
+B3 dependent development adds source-bound Tie Back/Squeeze and conditional-fluid
+Summary/Procedure/NOTE context through the existing optional shared intake. At the historical `a7f356118ac3e633cf2c891c5423f32e42308ab4` checkpoint, the
+J16 Procedure size defect was withheld while its independent Summary remained
+checkable. The current B9 source corrected the three size-bearing instructions. CT full project review/readiness was deferred from B3 to B6.
+This Mode B checkpoint is partial component evidence, not R2 completion, Golden
+acceptance or a Windows/Word certificate. W2 remains HOLD.
+
+B4 adds read-only Phase V field findings for independently admitted automatic
+formulations: Volume, original Solution, Blend/Additives identity, membership and
+remaining quantity/dosage columns, including separate Scavenger tables. Optional
+baseline tank/Dead Volume is entered once by each recipe and reused by C09;
+zero differs from absent. Original source builders own gross quantities and NOTE
+water/tank; C03 inference and G06 proposals remain separate. Base checks need no
+preparation observations. Independently runnable unrelated inputs can still run
+when cement is incomplete, without admitting C02 or reporting overall success.
+Manual Override reference mode, CT stages/NOTES/readiness, remaining placement,
+Lab completeness and noncement chemistry remain outside this increment. Synthetic
+controls do not establish authentic paired evidence, native Windows/Word or
+release acceptance. W2 HOLD; `PARTIAL_FINDINGS_ONLY`.
+
+B5 extends the existing C07 Lab path with complete source cup recipe fields,
+Conventional/Additives membership and separate totals, optional actual lots keyed
+by active fluid and unique exact source Code, and printed Test Basic Data
+formulation metrics. Missing lot references remain unverified without blocking
+other checks. The original source owns cup arithmetic, mass tolerances, condition
+rounding, measured-data validation and derived results. CT Main uses the shared
+Lab cup/layout with a current independent formulation; CT stages, operational
+readiness and narratives remain B6 work. Lab surface hours are entered once and
+reused by C09, with conflicts refused. All-unverified C07 results do not complete
+Lab checking. Source-generated controls are synthetic; authentic paired evidence,
+native Windows/Word and full R2 acceptance remain unverified. W2 HOLD.
+
+
+B6 completes additional read-only Fluid Sequence/Section VI identities, membership,
+source order and Pre Flush chemistry, configured Spacer headers, visible Temperature
+binding, and original report Top/Bottom/Excess fields. Original source semantics
+own report overrides and N/A. Named NOTE findings retain original paragraph/order
+judgments; a hidden/unproved NOTE does not erase unrelated qualified findings.
+CT references require current independent Vertical/temperature/Hardware setting,
+Main/preparation/stage inputs and complete explicitly confirmed B5 observations.
+The real original Phase VII sync/confirmation and unmodified report gate run in a
+fresh isolated session before original Summary/Important/Procedure/NOTES rendering.
+One Main cup remains shared; source admission and physical comparison are separate.
+The B6 checkpoint did not include the later B9 J16 source qualification.
+Rig-site displacement/capacity, historical Manual Override, Hardware completion,
+authentic Golden, Windows/Word and full engineering certification remain unproved.
+These Mode B checkpoints published no PR or Hosted CI; final integration follows
+its separate authorization. W2 HOLD and PARTIAL_FINDINGS_ONLY remain.
+
+## B8 exclusive Mud System boundary
+
+B8 adds explicit exclusive Mud System selection for the Phase IV Spacer role, source-backed read-only field/Fluid Sequence findings and a current dedicated measured-review prerequisite. See [C05](docs/specifications/c05.md) for the independent schema and physical binding. The witnessed current CT route requires independent Main Lab and separate Mud System operational review. Printed Mud System Lab/cup/rheology claims and authentic Golden remain unqualified; Hardware and all existing exclusions stay unchanged.

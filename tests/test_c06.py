@@ -45,7 +45,7 @@ def test_well_hardware_and_independent_geometry_oracles(case):
     result=compare_document(p,op);ref=result['reference']['reference']
     assert result['status']=='PARTIAL_FINDINGS_ONLY'
     direct=[f for f in result['findings'] if f['field'].startswith(('hardware.','well.')) and f['full_precision_expected'] is not None and f['source_rounded_expected']!='-']
-    assert len(direct)==23 and all(f['result']=='MATCH' for f in direct)
+    assert len(direct)==4 and all(f['result']=='MATCH' for f in direct)
     assert ref['well']['full_precision']['geo_tvd']==1000  # independent vertical TD
     assert ref['well']['full_precision']['bhst']==180     # independent measured source
     assert ref['well']['display']['geo_gradient']=='3.05'
@@ -57,11 +57,26 @@ def test_well_hardware_and_independent_geometry_oracles(case):
     assert 'well_profile.py:resolve_well_profile' in source['source_calls']
 
 
+def test_b6_temperature_visibility_and_split_cells_preserve_hardware(case,monkeypatch):
+    p,op,source=case;monkeypatch.setattr('c06_well.request',lambda *a,**k:source)
+    original=p.read_bytes()
+    for mode in ('hidden','split','header'):
+        doc=Document(p);table=next(t for t in doc.tables if t.rows[0].cells[0].text=='Temperature')
+        if mode=='hidden':table.rows[2].cells[2].paragraphs[0].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+        elif mode=='split':table.rows[2].cells[2].add_paragraph('180')
+        else:table.rows[1].cells[2].text='BHST (degC)'
+        changed=p.parent/('b6-temperature-'+mode+'.docx');doc.save(changed);result=compare_document(changed,op)
+        assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings'] if f['field'].startswith('well.'))
+        assert_hardware_excluded(result)
+    assert p.read_bytes()==original
+
+
 def test_source_matrix_has_all_fifteen_jobs_without_golden_claim(case):
     _,_,source=case;matrix=source['reference']['job_support_matrix']
     assert len(matrix)==16
     assert {j for j,s in matrix.items() if s['chart_geometry']=='NOT_VERIFIABLE'}=={'CMT PLUG','CMT SQUEEZE','CMT PLUG WITH CT'}
     assert all(s['golden_parity']=='NOT_RUN' for s in matrix.values())
+    assert all(s['hardware']=='EXCLUDED_BY_OWNER_SCOPE' for s in matrix.values())
     assert {s['chart_geometry'] for s in matrix.values()}=={'casing','liner','tieback','NOT_VERIFIABLE'}
 
 
@@ -123,7 +138,7 @@ def test_invalid_geometry_is_unverified_not_guessed(case,bad):
     assert request('well',op)['reference']['geometry']['status']=='NOT_VERIFIABLE'
 
 
-@pytest.mark.parametrize('mutation',['md','unit','duplicate','crossed','temperature','split'])
+@pytest.mark.parametrize('mutation',['md','unit','duplicate','crossed','temperature','split','missing','hidden','malformed'])
 def test_untrusted_word_boundaries(case,monkeypatch,mutation,tmp_path):
     p,op,source=case
     # Mapping controls reuse this fixture's actual source calculation; no new physics.
@@ -137,15 +152,33 @@ def test_untrusted_word_boundaries(case,monkeypatch,mutation,tmp_path):
     if mutation=='temperature':
         t=next(t for t in d.tables if t.cell(0,0).text=='Temperature');t._tbl.addnext(deepcopy(t._tbl))
     if mutation=='split':casing.cells[1].add_paragraph('1000.0')
+    if mutation=='missing':hw._tbl.getparent().remove(hw._tbl)
+    if mutation=='hidden':casing.cells[1].paragraphs[0].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+    if mutation=='malformed':casing.cells[1].text='not a measured depth'
     target=p.parent/(tmp_path.name+'.docx');d.save(target)
     result=compare_document(target,op)
     if mutation=='temperature':
         assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings'] if f['field'].startswith('well.'))
     else:
-        f=next(f for f in result['findings'] if f['field']=='hardware.MD (m)' and f['hardware']=='Casing')
-        assert f['result']==('DISCREPANCY' if mutation=='md' else 'NOT_VERIFIABLE')
+        if mutation=='missing':
+            assert result['excluded_records']==[]
+            assert not any(r['table_anchor']=='Tubular and Casing Hardware' for r in result['records'])
+            assert not any(f['field'].startswith('hardware.') for f in result['findings'])
+        else:assert_hardware_excluded(result)
+        baseline=compare_document(p,op)
+        assert comparable_findings(result)==comparable_findings(baseline)
+        if mutation in ('duplicate','missing'):
+            shift=1 if mutation=='duplicate' else -1
+            for current,original in zip(result['findings'],baseline['findings'],strict=True):
+                if current['locator'] is not None:
+                    assert current['locator']==dict(original['locator'],body_block=original['locator']['body_block']+shift,table=original['locator']['table']+shift)
+        if mutation in ('missing','hidden','malformed'):
+            inputs=target.with_suffix('.json');inputs.write_text(json.dumps(op))
+            cli=json.loads(subprocess.check_output([sys.executable,'-B',str(ROOT/'c06_well.py'),str(inputs),str(target)],text=True))
+            assert comparable_findings(cli)==comparable_findings(result)
+            assert cli['records']==result['records'] and cli['excluded_records']==result['excluded_records']
     if mutation in ('unit','duplicate'):
-        assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings'] if f['field'].startswith('hardware.'))
+        assert_hardware_excluded(result)
 
 
 def test_directional_source_temperature_and_missing_reference_fail_closed(case):
@@ -168,18 +201,18 @@ def test_cli_determinism_and_input_source_parent_preservation(case):
     assert hashlib.sha256(p.read_bytes()).hexdigest()==digest
     from tools.provision import verify_candidate
     from tools.ci import source_proof
-    verify_candidate(ROOT);assert source_proof()['verified_files']==170
+    verify_candidate(ROOT);assert source_proof()['verified_files']==176
 
 
-@pytest.mark.parametrize('raw,state',[('', 'MISSING'),('0','ZERO'),('-','DASH'),('N/A','NA_PRINTED'),('bad','MALFORMED_OR_UNIT_UNPROVEN')])
+@pytest.mark.parametrize('raw,state',[('', 'MISSING'),('0','ZERO'),('-','DASH'),('N/A','NA_PRINTED'),('bad','TEXT')])
 def test_observed_hardware_states_are_distinct(case,monkeypatch,tmp_path,raw,state):
     p,op,source=case;monkeypatch.setattr('c06_well.request',lambda *a,**k:source)
     d=Document(p);hw=next(t for t in d.tables if t.cell(0,0).text=='Tubular and Casing Hardware')
     next(r for r in hw.rows if r.cells[0].text=='Casing').cells[3].text=raw
     target=p.parent/(tmp_path.name+'.docx');d.save(target)
     result=compare_document(target,op)
-    f=next(f for f in result['findings'] if f['field']=='hardware.ID (in)' and f['hardware']=='Casing')
-    assert f['reported_state']==state and f['result']!='MATCH'
+    assert_hardware_excluded(result)
+    assert any(r['raw_text']==raw and r['value_state']==state for r in result['excluded_records'])
 
 
 @pytest.mark.parametrize('raw',['bad',0])
@@ -189,7 +222,7 @@ def test_invalid_independent_numeric_reference_cannot_match_itself(case,raw):
     source=request('render_well',op,docx=str(target))
     assert source['reference']['geometry']['status']=='NOT_VERIFIABLE'
     result=compare_document(target,op)
-    assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings'] if f['field'].startswith('hardware.'))
+    assert_hardware_excluded(result)
 
 
 def test_geometry_does_not_invent_an_active_cement_fluid(case):
@@ -204,9 +237,9 @@ def test_geometry_does_not_invent_an_active_cement_fluid(case):
 def test_original_scalar_md_display_boundary(case,depth,display):
     p,op,_=case;op=deepcopy(op);op['hardware'][0]['MD (m)']=depth
     target=p.parent/('md-'+str(depth)+'.docx');request('render_well',op,docx=str(target))
-    f=next(f for f in compare_document(target,op)['findings'] if f['field']=='hardware.MD (m)' and f['hardware']=='Casing')
-    assert f['raw_reported_text']==f['source_rounded_expected']==display
-    assert f['full_precision_expected']==depth and f['result']=='MATCH'
+    result=compare_document(target,op);assert_hardware_excluded(result)
+    assert result['reference']['reference']['hardware'][0]['MD (m)']==depth
+    assert result['reference']['reference']['hardware_display'][0]['MD (m)']==display
 
 
 def test_ct_zero_dimensions_remain_explicitly_unmeasured(case):
@@ -216,9 +249,9 @@ def test_ct_zero_dimensions_remain_explicitly_unmeasured(case):
     op={'job_type':'CMT PLUG WITH CT','hardware':[row]}
     target=p.parent/'ct-zero.docx';request('render_well',op,docx=str(target))
     result=compare_document(target,op)
-    assert next(f for f in result['findings'] if f['field']=='hardware.MD (m)')['result']=='MATCH'
-    assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings'] if f['field'].startswith('hardware.') and f['field'] not in ('hardware.MD (m)','hardware.Grade'))
-    assert next(f for f in result['findings'] if f['field']=='hardware.ID (in)')['reported_state']=='ZERO'
+    assert_hardware_excluded(result)
+    assert result['reference']['reference']['ct_setting_depth_m']==500
+    assert any(r['value_state']=='ZERO' for r in result['excluded_records'])
 
 
 def test_sync_j16_measured_tieback_and_conflicting_lap():
@@ -248,8 +281,9 @@ def test_sync_measured_lap_point_depth_and_printed_identity(tmp_path,label,depth
     original=deepcopy(op);target=tmp_path/'measured-lap.docx'
     request('render_well',op,docx=str(target))
     result=compare_document(target,op)
-    md=next(f for f in result['findings'] if f['field']=='hardware.MD (m)')
-    assert md['result']=='MATCH' and md['hardware']==label
+    assert_hardware_excluded(result)
+    assert result['reference']['reference']['hardware'][0]['Description']==label
+    assert result['reference']['reference']['hardware'][0]['MD (m)']==str(depth)
     assert op==original
     bad=deepcopy(op);bad['hardware'][0]['MD (m)']='-1'
     with pytest.raises(ValueError):request('well',bad)
@@ -301,7 +335,8 @@ def test_scalar_column_grid_must_be_proven():
         p2=Path(folder)/'changed-grid.docx';d.save(p2)
         result=compare_document(p2,operator())
         assert all(f['result']=='NOT_VERIFIABLE' for f in result['findings']
-                   if f.get('fluid')=='Spacer')
+                   if f.get('fluid')=='Spacer' and f['field'].startswith('fluid.'))
+        assert all(f['result']=='MATCH' for f in result['findings'] if f['field'] in ('spacer.volume','spacer.density'))
 
 
 def test_r2e_hardware_above_unit_grid_cannot_be_bound(case, monkeypatch):
@@ -311,8 +346,8 @@ def test_r2e_hardware_above_unit_grid_cannot_be_bound(case, monkeypatch):
     header=next(r for r in table.rows if r.cells[0].text=='Description');header._tr.addprevious(row._tr)
     with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='r2e-grid-') as folder:
         target=Path(folder)/'moved.docx';document.save(target);result=compare_document(target,op)
-        fields=[f for f in result['findings'] if f.get('hardware')=='Casing']
-        assert fields and all(f['result']=='NOT_VERIFIABLE' for f in fields)
+        assert_hardware_excluded(result)
+        assert comparable_findings(result)==comparable_findings(compare_document(p,op))
 
 
 @pytest.mark.parametrize('mutation',['merged','masked-open-hole','wrong-temperature-header'])
@@ -328,10 +363,11 @@ def test_r2e_physical_masks_and_grid_remain_unverified(case,monkeypatch,mutation
         next(r for r in table.rows if r.cells[0].text=='MD (m)').cells[0].text='MD (ft)'
     with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='r2e-physical-') as folder:
         target=Path(folder)/'mutant.docx';document.save(target);r=compare_document(target,op)
-        if mutation=='merged':selected=[f for f in r['findings'] if f.get('hardware')=='Casing']
-        elif mutation=='masked-open-hole':selected=[f for f in r['findings'] if f.get('hardware')=='Open Hole Size' and f['field']=='hardware.Joint (m)']
-        else:selected=[f for f in r['findings'] if f['field'].startswith('well.')]
-        assert selected and all(f['result']=='NOT_VERIFIABLE' for f in selected)
+        assert_hardware_excluded(r)
+        if mutation=='wrong-temperature-header':
+            selected=[f for f in r['findings'] if f['field'].startswith('well.')]
+            assert len(selected)==4 and all(f['result']=='NOT_VERIFIABLE' for f in selected)
+        else:assert comparable_findings(r)==comparable_findings(compare_document(p,op))
 
 
 @pytest.mark.parametrize('field,value',[('host_row','fabricated'),('manual_depth_m',None),('chart_excess_mode','invented'),('tie_back_liner_lap_m',-1)])
@@ -344,3 +380,50 @@ def test_r2e_original_target_host_and_lap_rejections(case,field,value):
         op['placement_config']={'job_type':op['job_type'],'target_row':'__manual__','manual_depth_m':700,'chart_excess_mode':'ignore','host_row':host}
     op['placement_config'][field]=value
     assert request('well',op)['reference']['geometry']['status']=='NOT_VERIFIABLE'
+
+
+def test_b3_hardware_tokens_are_purpose_scoped_unique_and_legacy_compatible():
+    op={'job_type':'TIE BACK LNR 7"','hardware':[
+        hardware('Tie Back Liner Shoe','0-700','7',6),hardware('Previous Casing','800','9.625',8.535),
+        hardware('Open Hole Size','800-1200','8.5',8.5)]}
+    ref=request('well',op)['reference'];scopes=ref['source_hardware_token_scopes']
+    assert scopes['host']==ref['source_hardware_choices']
+    assert {v['description'] for v in scopes['target'].values()}=={'Tie Back Liner Shoe'}
+    assert {v['description'] for v in scopes['summary_context'].values()}=={'Previous Casing','Tie Back Liner Shoe','Open Hole Size'}
+    assert not(set(scopes['host']) & set(scopes['target']))
+    op['hardware'].append(dict(op['hardware'][1],**{'ID (in)':8.0}))
+    duplicated=request('well',op)['reference']
+    assert duplicated['source_hardware_choices']==ref['source_hardware_choices']
+    assert not duplicated['source_hardware_token_scopes']['host']
+    assert duplicated['source_hardware_ambiguous_tokens']['host']==list(scopes['host'])
+
+
+def assert_hardware_excluded(result):
+    assert not any(f['field'].startswith('hardware.') for f in result['findings'])
+    raw=[r for r in result['records'] if r['table_anchor']=='Tubular and Casing Hardware']
+    assert raw
+    assert [r['source_order'] for r in result['excluded_records']]==[r['source_order'] for r in raw]
+    assert [{k:v for k,v in r.items() if k not in ('scope_classification','scope_reason')} for r in result['excluded_records']]==raw
+    assert all(r['scope_classification']=='EXCLUDED_BY_OWNER_SCOPE' for r in result['excluded_records'])
+    assert not set(r['source_order'] for r in raw)&set(result['unverified_record_orders'])
+
+
+@pytest.mark.parametrize('depth,display',[(1000.05,'1000.0'),(1000.06,'1000.1')])
+def test_sync2_terminal_TVD_display_keeps_canonical_precision(tmp_path,depth,display):
+    op=operator();op['well_geometry']['td_m']=depth
+    p=tmp_path/'terminal-tvd.docx';source=request('render_well',op,docx=str(p))
+    ref=source['reference']['well'];assert ref['full_precision']['geo_tvd']==depth
+    assert ref['display']['geo_tvd']==display
+    result=compare_document(p,op);f=next(f for f in result['findings'] if f['field']=='well.geo_tvd')
+    assert f['result']=='MATCH' and f['source_rounded_expected']==display
+    assert f['full_precision_expected']==depth
+
+
+def comparable_findings(result):
+    # A duplicate table moves later claims. Prove each new physical locator before
+    # comparing its semantic judgment, rather than borrowing a baseline position.
+    for f in result['findings']:
+        if f['locator'] is not None:
+            records=[r for r in result['records'] if r['locator']==f['locator']]
+            assert len(records)==1 and records[0]['raw_text']==f['raw_reported_text']
+    return [{k:v for k,v in f.items() if k not in ('source_document_sha256','locator')} for f in result['findings']]

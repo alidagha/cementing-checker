@@ -1,3 +1,9 @@
+## R2-SYNC2 current amendment — 27 December 2026
+
+The C06 editor supplies independent source prerequisites; it does not check Equipment Word claims. Exact Equipment claims are excluded from eligible rows, counts, engineer text, correction and Golden credit; raw records/locators remain. Source admission is distinct from qualified physical completion. Optional Pre Flush DV, three original Spacer doses and applicable per-role Overlap use existing typed/stale/session boundaries. Ordinary comparison needs no legacy provenance workflow; G03 production provenance remains strict. Mud System source admission and physical completion are separate; no conventional projection is admitted for a Mud System Word claim.
+
+Earlier dated implementation notes below are historical where superseded by this amendment.
+
 # G07 — one-page partial Checker
 
 Owner Path A G07, baseline protected main
@@ -117,3 +123,99 @@ Old digest `8966e7313c912d21a1449f42e2ee9b2534c39fd1816d2b8fe929db235513a4f4`.
 The exact final native collection must preserve all 483 old roots and unique A/B/C
 ownership. Collection is not full execution. Full Hosted certification, 15-job
 Goldens, App Typography/UI, whole-program acceptance and G08 are not claimed.
+
+## R2 completion B2 — optional source Summary
+
+
+Automatic Summary is an explicit default-off choice in the existing narrative
+area. C09 selection stays independent. Common Top/basis/placement/MD and current
+cement, fluid-rate and checked Hardware facts are reused. C09 alone additionally
+requires tank, DV, observed hours and well depth. The committed review, submission
+revision and private receipt retain both mode and independent context. Conflicting
+manual approval and automatic Summary require explicit resolution.
+
+Before automatic C08 dispatch, G07 reconstructs the committed program and checks
+matching current C02/C05/C06 source admission. Current source-issued Hardware
+choices are required whenever tokens are used; stale/foreign receipts do not
+supply authority. Rejected input, unavailable source/physical proof and completed
+comparison remain distinct; unrelated partial findings survive. Proved C08 blocks
+are displayed as READ_ONLY_SOURCE_PARAGRAPH with actual character-span proof.
+C09 literal-atom provenance retains its original meaning. Neither narrative mode
+suggests exact numerical replacement or enables Word corrections.
+
+Synthetic source/physical controls cover casing/Plug and all three ordinary
+liner jobs. Native Chromium covers committed automatic-only and combined checks,
+incomplete C09 preparation, wrong context, source rejection, independent manual
+authority, mode conflict and stale/foreign-session isolation. These are local
+component controls, not authentic Golden, all-job or whole-R2 acceptance.
+Next B3 requires a separate coherent full CT/special-fluid intake and source-owned
+review workflow, and explicit Tie Back/Squeeze metadata/Hardware choice transport
+with source-positive physical controls before any newly admitted catalog route.
+
+## B3 source-bound narrative intake
+
+The shared optional native context adds original Tie Back origin/host/lap,
+Squeeze scope/context, source-qualified target and report metadata selections.
+All added incomplete drafts participate in the committed revision. Pre Flush
+chemistry is explicit; Scavenger preparation is separate from placement/Lab roles.
+Current Hardware choices are purpose scoped and session bound. Typed canonical
+JSON identity distinguishes booleans, integers and floats. Selected C09 requires
+current C05/C06/relevant C07 source references before dispatch; optional unavailable
+narrative preserves unrelated valid results. CT stays unavailable. Narrative
+findings remain read-only and partial; no correction/delivery permission expands.
+
+## B4 automatic field formulation and shared preparation
+
+`cement_program.py` consumes the current immutable C02/C03 baseline and C01R
+records. One isolated `engineering_source` projection validates the independent
+operator and optional per-role preparation through original source authorities;
+base/Yield/Sacks/Lab invariants and producer identities must agree. Volume is
+Client Requested Volume; Solution is original `field_solution_bbl`, distinct
+from pure Mix Water and total preparation water. Exact material identity,
+dry/wet membership, printed Item/type and remaining quantity/dose/unit cells
+require unique visible role/title/grid/header/row evidence. Missing, extra,
+duplicate and wrong-table membership remain separate from numeric binding.
+Hidden, split or ambiguous tables withhold affected findings. Accepted findings
+and historical raw mappings remain verbatim in grouped physical report rows.
+All new findings are read-only and correction-ineligible.
+
+Optional `preparation[role] = {tank_name, dead_volume_bbl}` is shared by baseline
+checks and C09; blanks do not imply zero. C09 alone requests observed hardening
+hours. Committed and incomplete preparation drafts bind the run receipt and
+invalidate stale results. Summary-only does not require preparation. Existing
+non-UI callers without this record retain their existing C09 contract; when the
+shared record is supplied, crossed C09 preparation is refused. C03 inferred DV
+and G06 independently proposed values are unchanged. CT admits ordinary scalar
+formulation evidence only, with no ordinary NOTE substitution. Scavenger uses
+its own Section-VI physical chain and B3 NOTE attribution. Lab belongs to B5;
+remaining placement and special-fluid chemistry belong to B6. Automatic source
+mode does not certify Manual Override or dosage suitability. Authentic paired
+Word evidence, Windows/native Word and whole-R2 acceptance remain unverified.
+
+## B5 Lab intake and completion
+
+Optional actual lot metadata is entered in the existing Lab expander using
+Fluid, exact current Source Code and Actual Lot. Raw/incomplete rows and the
+converted metadata bind draft revisions; metadata edits revoke prior confirmation
+and reports. Conditions, formulation, observations and lots bind the original
+source operation and run receipt. Lab surface hours supply the existing C09
+preparation observation once; conflicting hours are refused, and C09-only entry
+remains usable when no Lab observation is supplied.
+
+Current source-reference admission and qualified comparison completion are
+separate in `lab_admission`. All-unverified C07 results do not add C07 to completed
+adapters, cannot satisfy C09's relevant current-comparison dependency, and do not
+produce a no-discrepancies Lab message. Independently runnable Lab conditions or
+observations can run while other cement inputs remain incomplete, without
+admitting C02. CT Main uses only the common Lab reference/layout; operational CT,
+stages, narratives and remaining NOTE work stay deferred to B6. Source/Word,
+preview/copy/consent and session protections remain unchanged.
+
+
+## B6 current shared CT intake
+
+CT uses existing C06 Vertical/geothermal and actual setting-depth Hardware choices, B4 preparation, and the exact confirmed current B5 Lab observations. Stage choices and canonical Main-volume identity come from original `ct_stages`; changing Main volume requires new choice inspection/selection. No second well, temperature, measured Lab or surface-hours authority is introduced. C08/C09 can reuse one fresh exact-input CT source projection within a run; source admission, qualified comparison and original operational gate metadata remain distinct in receipts. Missing/unconfirmed context withholds CT narratives while independent comparisons continue. New Section VI, placement and named NOTE findings are read-only; C10/G06 behavior and Mode B publication boundaries are unchanged.
+
+## B8 exclusive Mud System boundary
+
+The existing Spacer controls select the exclusive source system; Mud System hides the second Spacer density/material and conventional recipe controls. Shared independent Mud Weight is read-only for Spacer. Numeric zero/null and current measured confirmation use the existing committed-draft/revision/session boundary; changes revoke dependent reports and review eligibility. Legacy `standalone_spacer_admission` receipt naming now carries either exclusive system, with explicit system-specific source evidence. Source admission never means completed physical C07 or whole-program approval. See [C05](c05.md); all correction, Hardware, Golden and delivery protections remain.

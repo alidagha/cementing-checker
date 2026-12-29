@@ -1,6 +1,7 @@
 """Real source controls and pure/session presentation guards; browser proof is separate."""
 from copy import deepcopy
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 import tempfile
@@ -608,7 +609,7 @@ def test_ui_editors_preserve_source_numeric_types_and_text_syntax(editor):
         app.selectbox(key='mud').select('WBM').run()
         app.multiselect(key='active:CSG 20":WBM').select('Main').run()
         if editor == 'hardware':
-            next(c for c in app.checkbox if c.label == 'Check independently entered hardware').check().run()
+            next(c for c in app.checkbox if c.label == 'Provide independent equipment and well prerequisites').check().run()
         assert not app.exception
         frame = app.dataframe[0 if editor == 'additives' else 1].value
         numeric = ('User Input', 'Density') if editor == 'additives' else (
@@ -627,7 +628,7 @@ def procedure_context(operator):
     p = operator['program']; pc = p['placement_config']
     return {'selected': True, 'well_type': operator['well_geometry']['type'],
         'td_m': operator['well_geometry']['td_m'], 'geo_md': p['geo_md'],
-        'target_mode': pc['target_row'], 'target_depth_m': pc['manual_depth_m'],
+        'target_mode': pc['target_row'], 'target_depth_m': pc.get('manual_depth_m'),
         'excess_mode': pc['chart_excess_mode'], 'excess': {}, 'no_additional_context': True,
         'roles': {name: {**setup, 'top_mode': p['tops'][name]['top_mode'],
             'top_depth': p['tops'][name]['top_depth'],
@@ -696,7 +697,8 @@ def test_c09_failure_preserves_other_adapters_and_safe_coverage(procedure_contro
         monkeypatch.setattr(c09_procedure, 'compare_document', unavailable)
     session = g.PrivateSession(); path = session.store('source.docx', original)
     result = session.check(path, inputs)
-    assert {'C02', 'C03', 'C05', 'C06'} <= set(result['completed_adapters'])
+    assert {'C02', 'C03', 'C05'} <= set(result['completed_adapters'])
+    assert result['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE' and 'C06' not in result['completed_adapters']
     assert 'C09' not in result['completed_adapters'] and 'NOT_VERIFIABLE' in result['availability']['C09']
     assert 'PRIVATE-C09-STDERR' not in json.dumps(result) and '/private/secret-worker' not in json.dumps(result)
     assert result['run_outcome'] == 'PARTIAL_FINDINGS_ONLY' and path.read_bytes() == original
@@ -736,9 +738,13 @@ def test_c09_physical_note_conflict_and_visibility_keep_safe_message(procedure_c
         assert wording not in result['message']
         assert 'manual review' in result['message'] and 'No discrepancies detected' not in result['message']
     else:
-        assert 'C09' not in result['completed_adapters'] and 'NOT_VERIFIABLE' in result['availability']['C09']
-        assert result['results']['C09']['status']=='NOT_VERIFIABLE'
-        assert all(f['result']=='NOT_VERIFIABLE' for f in result['results']['C09']['findings'])
+        c09=result['results']['C09'];findings=c09['findings']
+        affected=[f for f in findings if f['field']=='ordered_notes' and f.get('raw_reported_text')==expected_note]
+        assert len(affected)==1 and affected[0]['result']=='NOT_VERIFIABLE'
+        assert not any(f['field']=='ordered_notes.surface_hardened_hours' and f['result']=='MATCH' for f in findings)
+        assert next(f for f in findings if f['field']=='ordered_notes.sequence')['result']=='NOT_VERIFIABLE'
+        assert any(f['field']=='procedure' and f['result']=='MATCH' for f in findings)
+        assert c09['status']=='PARTIAL_FINDINGS_ONLY'
         assert 'unverified' in result['message'].casefold() and 'manual-review' in result['message']
     assert 'This is a partial check.' in result['message']
     assert result['docx_written'] is result['word_modified'] is False
@@ -976,10 +982,15 @@ def test_r2c_ui_configured_inputs_are_optional_typed_and_stale(r2c_spacer_contro
         app.number_input(key=prefix+'standalone:dead').set_value(0.0); app.selectbox(key=prefix+'standalone:tank').select('Mud Reserve Tanks').run()
         assert app.number_input(key=prefix+'standalone:limestone').value is None and app.number_input(key=prefix+'standalone:barite').value is None
         app.number_input(key=prefix+'standalone:limestone').set_value(1500.0); app.number_input(key=prefix+'standalone:barite').set_value(10000.0).run()
+        doses={'o_spacer_dose':10.0,'surfactant_dose':2.0,'defoamer_dose':0.5}
+        for field,value in doses.items():
+            assert app.number_input(key=prefix+field).value is None
+            app.number_input(key=prefix+field).set_value(value)
+        app.run()
         app.button[0].click().run(); assert not app.exception
         s = app.session_state['_private']; result = s.current(); cfg = result['receipt']['inputs_snapshot']['fluids']['standalone_spacer']
-        assert cfg == {'mode':'Limestone + Barite','dead_vol':0.0,'tank_name':'Mud Reserve Tanks','limestone_available_lb':1500.0,'barite_available_lb':10000.0}
-        assert all(type(cfg[k]) is float for k in ('dead_vol','limestone_available_lb','barite_available_lb'))
+        assert cfg == {'mode':'Limestone + Barite','dead_vol':0.0,'tank_name':'Mud Reserve Tanks','limestone_available_lb':1500.0,'barite_available_lb':10000.0,**doses}
+        assert all(type(cfg[k]) is float for k in ('dead_vol','limestone_available_lb','barite_available_lb',*doses))
         assert result['receipt']['standalone_spacer_admission']['status'] == 'SOURCE_ADMITTED'
         assert any(f['field']=='spacer.dose' and f['result']=='MATCH' for f in result['results']['C05']['findings'])
         app.number_input(key=prefix+'standalone:dead').set_value(5.0).run()
@@ -1075,9 +1086,10 @@ def test_r2d_confirmed_source_snapshot_and_stale_foreign_receipts(r2d_lab_contro
     r=s.check(p,inputs,revision=revision,draft=draft)
     assert r['receipt']['cement_admission']['status']=='SOURCE_ADMITTED'
     assert r['receipt']['lab_admission']=={'status':'SOURCE_ADMITTED_PARTIAL_REFERENCE',
-        'operator_sha256':g.digest(inputs['lab']),'payload_admitted_by_fluid':{'Main':True}}
+        'operator_sha256':g.digest(inputs['lab']),'comparison_status':'QUALIFIED_PARTIAL_FINDINGS','payload_admitted_by_fluid':{'Main':True}}
     assert r['receipt']['inputs_snapshot']['lab']==lab and r['receipt']['widget_snapshot']==draft
-    findings=r['results']['C07']['findings'];assert findings and all(f['result']=='MATCH' for f in findings)
+    findings=r['results']['C07']['findings'];assert findings and all(f['result']=='MATCH' for f in findings if f['field']!='lab.recipe_lot')
+    assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in findings if f['field']=='lab.recipe_lot')
     assert {'INDEPENDENT_MEASUREMENT','AUTOMATIC_SOURCE_FORMULATION','SOURCE_DERIVED_FROM_INDEPENDENT_MEASUREMENTS'}<=set(f['reference_kind'] for f in findings)
     other=g.PrivateSession();other.document=p;other.result=deepcopy(r);other.revision=revision
     with pytest.raises(ValueError):other.current()
@@ -1116,7 +1128,8 @@ def test_r2d_main_and_lead_independent_observations_and_recipes(r2d_lab_control)
         path=Path(folder)/'synthetic.docx';request('render_lab',lab,docx=str(path));raw=path.read_bytes()
         s=g.PrivateSession();p=s.store('synthetic.docx',raw);r=s.check(p,inputs,draft=draft)
         assert r['receipt']['lab_admission']['payload_admitted_by_fluid']=={'Main':True,'Lead':True}
-        findings=r['results']['C07']['findings'];assert all(f['result']=='MATCH' for f in findings)
+        findings=r['results']['C07']['findings'];assert all(f['result']=='MATCH' for f in findings if f['field']!='lab.recipe_lot')
+        assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in findings if f['field']=='lab.recipe_lot')
         values={f['slurry']:f for f in findings if f['field']=='lab.filtrate_30min'}
         assert values['Main']['full_precision_expected']==6.2 and values['Lead']['full_precision_expected']==8.0
         assert values['Main']['locator']!=values['Lead']['locator'] and p.read_bytes()==raw
@@ -1138,7 +1151,8 @@ def test_r2d_spacer_sample_requires_current_c05_identity(r2d_lab_control, monkey
         assert r['receipt']['standalone_spacer_admission']['status']=='SOURCE_ADMITTED'
         assert r['receipt']['lab_admission']['payload_admitted_by_fluid']=={'Main':True,'Spacer':True}
         findings=[f for f in r['results']['C07']['findings'] if f['slurry']=='Spacer']
-        assert findings and all(f['result']=='MATCH' for f in findings)
+        assert findings and all(f['result']=='MATCH' for f in findings if f['field']!='lab.recipe_lot')
+        assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in findings if f['field']=='lab.recipe_lot')
         assert {'INDEPENDENT_MEASUREMENT','AUTOMATIC_SOURCE_FORMULATION'}<=set(f['reference_kind'] for f in findings)
         inputs['lab']['spacer_operator']['fluids']['Spacer']['volume']=21
         draft['measurements']=deepcopy(inputs['lab']['measurements'])
@@ -1191,7 +1205,8 @@ def test_r2d_ui_measured_groups_confirmation_and_invalidation(r2d_lab_control, m
         assert r['receipt']['lab_admission']['payload_admitted_by_fluid']=={'Main':True}
         assert actual['confirmed'] is True and actual['measurements']['Main']['api_fl']==6.2
         assert type(actual['measurements']['Main']['api_fl']) is float
-        assert all(f['result']=='MATCH' for f in r['results']['C07']['findings'])
+        assert all(f['result']=='MATCH' for f in r['results']['C07']['findings'] if f['field']!='lab.recipe_lot')
+        assert all(f['result']=='NOT_VERIFIABLE' and f['reference_state']=='MISSING_INDEPENDENT_LOT' for f in r['results']['C07']['findings'] if f['field']=='lab.recipe_lot')
         app.number_input(key=p+'api_fl').set_value(7.0).run()
         assert app.session_state['_private'].result is None and not box(app,'I confirm these independent Lab reference inputs (not Word approval)').value
         assert app.session_state['_private'].document.read_bytes()==raw
@@ -1222,7 +1237,9 @@ def test_r2e_crossed_C05_volume_never_reaches_C06(r2e_well_control,monkeypatch):
     monkeypatch.setattr(c06_well,'compare_document',lambda *a,**k:pytest.fail('Crossed C05 volume reached C06'))
     s=g.PrivateSession();p=s.store('synthetic.docx',raw);r=s.check(p,inputs)
     assert r['results']['C06']['status']=='INPUT_REJECTED' and 'C06' not in r['completed_adapters']
-    assert 'C05' in r['completed_adapters'] and p.read_bytes()==raw
+    assert 'C05' not in r['completed_adapters'] and 'NOT_VERIFIABLE' in r['availability']['C05']
+    assert r['results']['C05']['status']=='PARTIAL_FINDINGS_ONLY' and r['results']['C05']['reference']['operator_input_sha256']==g.digest(inputs['fluids'])
+    assert p.read_bytes()==raw
 
 
 def r2e_draft(op):
@@ -1322,7 +1339,7 @@ def test_r2e_ui_optional_profile_and_placement_are_typed(r2e_well_control,monkey
     try:
         config.set_option('browser.gatherUsageStats',False);app=AppTest.from_file(str(g.ROOT/'checker_ui.py'),default_timeout=60).run()
         app.selectbox(key='job').select(op['job_type']).run();app.selectbox(key='mud').select('WBM').run();app.multiselect(key='active:'+op['job_type']+':WBM').select('Spacer').run()
-        box(app,'Check independently entered hardware').check().run();prefix='c06:'+op['job_type']+':'
+        box(app,'Provide independent equipment and well prerequisites').check().run();prefix='c06:'+op['job_type']+':'
         assert app.selectbox(key=prefix+'type').value is None and app.number_input(key=prefix+'td').value is None
         box(app,'C06 check independent Vertical geothermal / temperature').check().run()
         assert app.number_input(key=prefix+'surface').value is None
@@ -1345,13 +1362,17 @@ def test_r2e_ui_optional_profile_and_placement_are_typed(r2e_well_control,monkey
     finally:config.set_option('browser.gatherUsageStats',previous)
 
 
-@pytest.mark.parametrize('job',['CMT PLUG WITH CT','CMT PLUG','CMT SQUEEZE','LNR 7"','TIE BACK LNR 7"'])
+@pytest.mark.parametrize('job',['CMT PLUG WITH CT','CMT PLUG','CMT SQUEEZE','LNR 7"','LNR 5"','LNR 4 1/2"','TIE BACK LNR 7"'])
 def test_r2f_source_jobs_do_not_borrow_ordinary_C09_intake(procedure_control,procedure_catalog,job):
     _,inputs,_=procedure_control;inputs=deepcopy(inputs);context=procedure_context(inputs['procedure'])
     inputs['job_type']=job
     op,status=g.procedure_input(inputs,context,procedure_catalog)
     assert op is None and 'NOT_VERIFIABLE' in status
-    assert job in procedure_catalog['jobs'] and job not in procedure_catalog['procedure']['jobs']
+    assert job in procedure_catalog['jobs']
+    # Historical R2F rejection remains a crossed-job negative. B3 independently proves the new complete paths.
+    # B6 admits CT only with its full current measured/source context. This
+    # historical crossed-job input still cannot borrow the ordinary reference.
+    assert job in procedure_catalog['procedure']['jobs']
 
 
 @pytest.mark.parametrize('role',['Spacer','Pre Flush','Scavenger','Diesel','Spacer Ahead','Spacer Behind'])
@@ -1369,7 +1390,8 @@ def test_r2f_unavailable_C09_receipt_has_no_completed_stage_or_copy_claim(proced
     monkeypatch.setattr(c09_procedure,'compare_document',unavailable)
     s=g.PrivateSession();path=s.store('synthetic.docx',original);r=s.check(path,deepcopy(inputs))
     assert r['results']['C09']['status']=='NOT_VERIFIABLE' and 'C09' not in r['completed_adapters']
-    assert {'C02','C03','C05','C06'}<=set(r['completed_adapters']) and r['run_outcome']=='PARTIAL_FINDINGS_ONLY'
+    assert {'C02','C03','C05'}<=set(r['completed_adapters']) and r['run_outcome']=='PARTIAL_FINDINGS_ONLY'
+    assert r['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE' and 'C06' not in r['completed_adapters']
     a=r['receipt']['C09_stage_availability'];assert a==r['results']['C09']['availability']
     assert all(x['state']=='SOURCE_BLOCKED' and not x['sequence_complete'] for x in a['stages'])
     assert a['verified_production_claim_instances']==0 and a['authentic_golden_status']=='NOT_RUN'
@@ -1409,3 +1431,764 @@ def test_r2g2_narrative_evidence_never_suggests_numeric_replacement(adapter,read
     rows[0]['Message eligible']=True
     message=g.engineer_message({'rows':rows,'run_outcome':'PARTIAL_FINDINGS_ONLY','completed_adapters':[adapter]})
     assert 'unproved replacement' not in message and 'No exact replacement' in message
+
+
+def b2_program(job):
+    from test_c08 import operator
+    p=operator(job)
+    if job.startswith('LNR '):
+        size,inside={'LNR 7"':('7',6),'LNR 5"':('5',4),'LNR 4 1/2"':('4.5',4)}[job]
+        def row(description,md,size,inside):
+            return {'Description':description,'MD (m)':md,'Size (in)':size,'ID (in)':inside}
+        p['hardware']=[row('Drill Pipes','500',size,inside),row('Liner Lap','500',size,inside),
+            row('Liner Shoe','500-1000',size,inside),row('Previous Casing','600','9.625',8.535),
+            row('Open Hole Size','600-1000','8.5',8.5)]
+    return p
+
+
+@pytest.mark.parametrize('job',['CSG 7"','CMT PLUG','LNR 7"','LNR 5"','LNR 4 1/2"'])
+def test_b2_shared_native_source_summary_and_procedure_physical_controls(job):
+    from narrative_source import request
+    from test_c08 import summary_paragraph
+    p=b2_program(job)
+    op={'program':p,'preparation':{'Main':{'tank_name':'Mud Reserve Tanks','dead_volume_bbl':5,
+        'surface_hardened_hours':8}},'well_geometry':{'version':1,'type':'Vertical','td_m':1000}}
+    inputs=submitted(p['cement_operator'])
+    inputs.update(fluids={'job_type':job,'mud_type':'WBM','fluids':p['fluids']},
+        hardware={'job_type':job,'hardware':p['hardware']},summary=p,procedure=op)
+    session=g.PrivateSession();context=procedure_context(op);context['automatic_summary']=True
+    assert g.procedure_input(inputs,context,session.source_catalog)[0]==op
+    summary_context=deepcopy(context)
+    for key in ('tank_name','dead_volume_bbl','surface_hardened_hours'):summary_context['roles']['Main'].pop(key)
+    summary_context.pop('td_m')
+    assert g.procedure_input(inputs,summary_context,session.source_catalog,summary_only=True)[0]==p
+    assert g.procedure_input(inputs,summary_context,session.source_catalog)[0] is None
+    rendered=Path(tempfile.mkdtemp(dir=g.ROOT/'tmp',prefix='b2-'))/'control.docx'
+    request(op,'render_procedure',str(rendered));original=rendered.read_bytes()
+    document=Document(rendered);para=summary_paragraph(document);assert '50.0 bbl' in para.text
+    para.text=para.text.replace('50.0 bbl','51.0 bbl');mutated=session.folder/'changed.docx';document.save(mutated)
+    assert original!=mutated.read_bytes()
+    for raw,expected in ((original,'MATCH'),(mutated.read_bytes(),'DISCREPANCY')):
+        path=session.store('synthetic.docx',raw)
+        result=session.check(path,deepcopy(inputs),draft={'procedure':context})
+        assert {'C02','C03','C05','C08','C09'}<=set(result['completed_adapters'])
+        assert result['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE' and 'C06' not in result['completed_adapters']
+        summary=result['results']['C08'];whole=summary['findings'][0]
+        assert whole['result']==expected and whole['locator'] and '50.0 bbl' in whole['source_wording']
+        blocks=[f for f in summary['findings'] if f.get('block_proof')]
+        assert len(blocks)==3
+        assert blocks[-1]['result']==expected
+        for f in blocks:
+            a,b=f['character_span'];assert whole['raw_reported_text'][a:b]==f['raw_reported_text']
+            assert f['read_only'] and f['correction_eligible'] is False and f['measurement'] is False
+        rows=[r for r in result['rows'] if any(j['adapter']=='C08' for j in r['Judgments'])]
+        assert any('READ_ONLY_SOURCE_PARAGRAPH' in r['Reason/locator'] for r in rows)
+        assert any('READ_ONLY_SOURCE_PLACEMENT' in r['Reason/locator'] for r in rows)
+        assert not any('UNPROVED_LITERAL_ATOM' in r['Reason/locator'] for r in rows)
+        assert result['receipt']['C08_mode']=='AUTOMATIC_SOURCE'
+        assert result['receipt']['C08_operator_sha256']==g.digest(p)
+        assert result['receipt']['C08_status']=='PARTIAL_FINDINGS_ONLY'
+        assert session.current()==result and path.read_bytes()==raw
+        assert '51.0 bbl' not in result['message'] and 'expected 50' not in result['message']
+        assert any(f['field']=='ordered_notes' and f['result']=='MATCH' for f in result['results']['C09']['findings'])
+    other=g.PrivateSession();other.result=result;other.document=path
+    with pytest.raises(ValueError):other.current()
+    assert session.invalidate('changed-input') and session.current() is None
+    assert rendered.read_bytes()==original
+
+
+@pytest.mark.parametrize('crossed',['job','volume','density','rate','hardware','metadata','cement_rejected','fluid_rejected','draft','conflict','unselected','timeout'])
+def test_b2_automatic_summary_native_trust_boundary(procedure_control,monkeypatch,crossed):
+    import c08_summary
+    from subprocess import TimeoutExpired
+    original,inputs,_=procedure_control;inputs=deepcopy(inputs);op=inputs.pop('procedure')
+    inputs['summary']=deepcopy(op['program']);context=procedure_context(op)
+    context.update(selected=False,automatic_summary=True)
+    draft={'procedure':context}
+    if crossed=='job':inputs['summary']['job_type']='CMT PLUG'
+    elif crossed in ('volume','density','rate'):
+        key={'volume':'volume','density':'density','rate':'pump_rate'}[crossed]
+        inputs['summary']['fluids']['Main'][key]=49 if crossed=='volume' else 118 if crossed=='density' else 3
+    elif crossed=='hardware':inputs['summary']['hardware'][0]['MD (m)']='999'
+    elif crossed=='metadata':inputs['summary']['executive_summary_config']['job_type']='CMT PLUG'
+    elif crossed=='cement_rejected':
+        inputs['cement']['slurries']['Main']['cement_sg']=0
+        inputs['summary']['cement_operator']=deepcopy(inputs['cement'])
+    elif crossed=='fluid_rejected':
+        inputs['fluids']['fluids']['Main']['pump_rate']='not a source rate'
+        inputs['summary']['fluids']=deepcopy(inputs['fluids']['fluids'])
+    elif crossed=='draft':draft['procedure']['target_depth_m']=999
+    elif crossed=='conflict':draft['confirmed']=True
+    elif crossed=='unselected':draft['procedure']['automatic_summary']=False
+    else:
+        def unavailable(*args):raise TimeoutExpired('/private/secret-worker',90,stderr='PRIVATE-B2-STDERR')
+        monkeypatch.setattr(c08_summary,'compare_document',unavailable)
+    session=g.PrivateSession();path=session.store('synthetic.docx',original)
+    if crossed in ('draft','conflict','unselected','job','volume','density','rate','hardware','metadata'):
+        with pytest.raises(ValueError,match='draft|conflict'):session.check(path,inputs,draft=draft)
+    else:
+        r=session.check(path,inputs,draft=draft)
+        assert 'C08' not in r['completed_adapters']
+        assert r['receipt']['C08_status']!='PARTIAL_FINDINGS_ONLY'
+        assert r['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE' and 'C06' not in r['completed_adapters']
+        assert 'PRIVATE-B2-STDERR' not in json.dumps(r) and '/private/secret-worker' not in json.dumps(r)
+    assert path.read_bytes()==original
+
+
+def test_b2_manual_unproved_summary_does_not_complete_or_claim_no_discrepancies(procedure_control):
+    from test_c08 import summary_paragraph
+    original,inputs,_=procedure_control
+    document=Document(BytesIO(original));para=summary_paragraph(document);text='Synthetic independently approved manual reference; not copied from Word.'
+    para._p.getparent().remove(para._p)
+    manual={'job_type':inputs['job_type'],'manual_summary':{'text':text,'approval_reference':'Synthetic independent B2 approval',
+        'text_sha256':sha256(text.encode()).hexdigest()}}
+    inputs={'job_type':inputs['job_type'],'mud_type':'WBM','active_fluids':['Spacer Ahead'],
+        'cement':None,'fluids':None,'hardware':None,'lab':None,'summary':manual}
+    session=g.PrivateSession();missing=session.folder/'missing.docx';document.save(missing)
+    path=session.store('missing.docx',missing.read_bytes());r=session.check(path,inputs)
+    assert not r['completed_adapters'] and r['run_outcome']=='CHECK_NOT_RUN'
+    assert r['message'].startswith('CHECK_NOT_RUN') and 'No discrepancies' not in r['message']
+    path=session.store('original.docx',original);r=session.check(path,inputs)
+    assert r['completed_adapters']==['C08'] and r['receipt']['C08_mode']=='INDEPENDENT_APPROVED_MANUAL_TEXT'
+    assert r['results']['C08']['findings'][0]['result']=='DISCREPANCY'
+    assert not any(f.get('block_proof') for f in r['results']['C08']['findings'])
+
+
+def test_b2_source_summary_hardware_choice_is_current_and_session_owned(procedure_control):
+    original,inputs,_=procedure_control;inputs=deepcopy(inputs)
+    inputs['summary']=deepcopy(inputs.pop('procedure')['program'])
+    own=g.PrivateSession();choice=own.inspect_hardware_choices(inputs['job_type'],inputs['hardware']['hardware'])
+    token=next(k for k,v in choice['source']['reference']['source_hardware_choices'].items() if v['description']=='Casing')
+    inputs['summary']['executive_summary_config']['placement_context_rows']=[token]
+    path=own.store('synthetic.docx',original);r=own.check(path,inputs)
+    assert 'C08' in r['completed_adapters']
+    foreign=g.PrivateSession();foreign.well_choices=choice
+    path=foreign.store('synthetic.docx',original);r=foreign.check(path,inputs)
+    assert 'C08' not in r['completed_adapters'] and r['availability']['C08']=='INPUT_REJECTED'
+    changed=deepcopy(inputs);changed['hardware']['hardware'][0]['MD (m)']='999'
+    changed['summary']['hardware']=deepcopy(changed['hardware']['hardware'])
+    path=own.store('synthetic.docx',original);r=own.check(path,changed)
+    assert 'C08' not in r['completed_adapters']
+    assert own.current_hardware_choices(changed['job_type'],changed['hardware']['hardware']) is None
+
+
+def test_b2_ui_explicit_optional_source_mode_and_preparation(ui_boundary):
+    app=ready_boundary_page(ui_boundary)
+    assert app.checkbox(key='c08:automatic').value is False
+    app.checkbox(key='c08:automatic').check().run()
+    assert not app.exception
+    assert not any(n.key.startswith('c09:') and n.key.endswith(':tank') for n in app.selectbox)
+    assert not any(n.key.endswith(':hours') for n in app.number_input)
+    app.button[0].click().run()
+    r=app.session_state['_private'].current()
+    assert 'C08' not in r['completed_adapters'] and {'C02','C03'}<=set(r['completed_adapters'])
+    app.checkbox(key='c09:selected').check().run()
+    assert_no_boundary_result(app)
+    job=app.selectbox(key='job').value
+    assert app.selectbox(key=f'{job}:Main:preparation:tank').value is None
+    assert app.number_input(key=f'c09:{job}:Main:hours').value is None
+    app.checkbox(key=f'approved:{job}').check().run()
+    assert not app.exception and app.button[0].disabled
+    assert any('mode conflict' in w.value for w in app.warning)
+
+
+def test_b2_common_context_excess_cannot_override_independent_target(procedure_control,procedure_catalog):
+    _,inputs,_=procedure_control;inputs=deepcopy(inputs);context=procedure_context(inputs['procedure'])
+    context.update(automatic_summary=True,excess={'manual_depth_m':999})
+    assert g.procedure_input(inputs,context,procedure_catalog)[0] is None
+    assert g.procedure_input(inputs,context,procedure_catalog,summary_only=True)[0] is None
+
+
+@pytest.mark.parametrize('job',['CSG 7"','CMT PLUG','LNR 7"','LNR 5"','LNR 4 1/2"'])
+def test_b2_admitted_family_rejects_its_own_invalid_source_context(procedure_catalog,job):
+    from narrative_source import request
+    program=b2_program(job)
+    op={'program':program,'preparation':{'Main':{'tank_name':'Mud Reserve Tanks','dead_volume_bbl':5,
+        'surface_hardened_hours':8}},'well_geometry':{'version':1,'type':'Vertical','td_m':1000}}
+    inputs=submitted(program['cement_operator'])
+    inputs.update(fluids={'job_type':job,'mud_type':'WBM','fluids':program['fluids']},
+        hardware={'job_type':job,'hardware':program['hardware']})
+    context=procedure_context(op);context['automatic_summary']=True
+    assert g.procedure_input(inputs,context,procedure_catalog)[0]==op
+    context['roles']['Main']['top_mode']='unissued top mode'
+    assert g.procedure_input(inputs,context,procedure_catalog)[0] is None
+    assert g.procedure_input(inputs,context,procedure_catalog,summary_only=True)[0] is None
+    invalid=deepcopy(program);invalid['tops']['Main']['top_mode']='unissued top mode'
+    with pytest.raises(ValueError,match='Unproved top mode'):request(invalid)
+
+
+@pytest.mark.parametrize('crossed',['mud','confirmation'])
+def test_b2_common_program_requires_typed_confirmation_and_current_mud(procedure_control,procedure_catalog,crossed):
+    _,inputs,_=procedure_control;inputs=deepcopy(inputs);context=procedure_context(inputs['procedure'])
+    context['automatic_summary']=True
+    assert g.procedure_input(inputs,context,procedure_catalog)[0]==inputs['procedure']
+    if crossed=='mud':inputs['fluids']['mud_type']='OBM'
+    else:context['no_additional_context']='confirmed'
+    assert g.procedure_input(inputs,context,procedure_catalog)[0] is None
+    assert g.procedure_input(inputs,context,procedure_catalog,summary_only=True)[0] is None
+
+
+@pytest.mark.parametrize('dependency',['C05','C06'])
+def test_b3_C09_requires_current_dependency_receipt_before_dispatch(procedure_control,monkeypatch,dependency):
+    import c05_fluids,c06_well,c09_procedure
+    original,inputs,_=procedure_control;module=c05_fluids if dependency=='C05' else c06_well
+    compare=module.compare_document
+    def stale(*args):
+        result=compare(*args);result['status']='NOT_VERIFIABLE'
+        return result
+    monkeypatch.setattr(module,'compare_document',stale)
+    calls=[];procedure_compare=c09_procedure.compare_document
+    def tracked(*args):
+        calls.append(True)
+        return procedure_compare(*args)
+    monkeypatch.setattr(c09_procedure,'compare_document',tracked)
+    session=g.PrivateSession();path=session.store('synthetic.docx',original);result=session.check(path,deepcopy(inputs))
+    assert not calls and 'C09' not in result['completed_adapters']
+    assert 'current' in result['availability']['C09'].lower()
+    assert 'C02' in result['completed_adapters'] and path.read_bytes()==original
+
+
+@pytest.mark.parametrize('value',[True,1.0])
+def test_b3_typed_hardware_identity_never_aliases_measurements(procedure_control,procedure_catalog,value):
+    _,inputs,_=procedure_control;inputs=deepcopy(inputs)
+    inputs['hardware']['hardware'][0]['Joint (m)']=1
+    p=inputs['procedure']['program'];p['hardware']=deepcopy(inputs['hardware']['hardware'])
+    assert g.procedure_identity(inputs,inputs['procedure'],procedure_catalog)
+    p['hardware'][0]['Joint (m)']=value
+    assert not g.procedure_identity(inputs,inputs['procedure'],procedure_catalog)
+
+
+@pytest.mark.parametrize('job',['TIE BACK LNR 7"','TIE BACK LNR 5"','CMT SQUEEZE'])
+def test_b3_current_job_intake_and_receipt_reject_stale_foreign_tokens(job,procedure_catalog):
+    from test_c09 import b3_job_operator
+    from narrative_source import request
+    op=b3_job_operator(job);p=op['program'];inputs=submitted(p['cement_operator'])
+    inputs.update(fluids={'job_type':job,'mud_type':'WBM','fluids':deepcopy(p['fluids'])},
+        hardware={'job_type':job,'hardware':deepcopy(p['hardware'])})
+    context={'selected':True,'automatic_summary':True,'well_type':'Vertical','td_m':1200,'geo_md':p['geo_md'],
+        'target_mode':p['placement_config']['target_row'],'target_depth_m':None,'excess_mode':'ignore','excess':{},
+        'no_additional_context':True,'roles':{'Main':{**op['preparation']['Main'],**p['tops']['Main'],
+            'volume_basis':'client_request','qualifiers':{k:v for k,v in p['executive_summary_config']['per_slurry']['Main'].items() if k!='volume_basis'}}}}
+    if 'TIE BACK' in job:context.update(host_row=p['placement_config']['host_row'],tie_back_origin='Shoe')
+    else:context.update(squeeze_scope='Casing Region',squeeze_context_row=p['executive_summary_config']['squeeze_context_row'])
+    session=g.PrivateSession();choice=session.inspect_hardware_choices(job,p['hardware'])
+    for summary_only in (False,True):
+        admitted,status=g.procedure_input(inputs,context,procedure_catalog,summary_only=summary_only,choices=choice)
+        assert admitted==(p if summary_only else op) and status.startswith('READY')
+        assert g.procedure_input(inputs,context,procedure_catalog,summary_only=summary_only)[0] is None
+    inputs.update(summary=deepcopy(p),procedure=deepcopy(op))
+    with tempfile.TemporaryDirectory(dir=g.ROOT/'tmp',prefix='b3-intake-') as folder:
+        fixture=Path(folder)/'synthetic.docx';request(op,'render_procedure',str(fixture));original=fixture.read_bytes()
+        path=session.store('synthetic.docx',original);result=session.check(path,inputs)
+        assert {'C02','C05','C08','C09'}<=set(result['completed_adapters'])
+        assert result['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE' and 'C06' not in result['completed_adapters']
+        assert result['receipt']['inputs_snapshot']['procedure']==op
+        assert path.read_bytes()==original and result['docx_written'] is False
+        foreign=g.PrivateSession();other=foreign.store('synthetic.docx',original)
+        refused=foreign.check(other,inputs)
+        assert 'C08' not in refused['completed_adapters'] and 'C09' not in refused['completed_adapters']
+        changed=deepcopy(p['hardware']);changed[0]['MD (m)']='1300'
+        assert session.current_hardware_choices(job,changed) is None
+        assert session.current_hardware_choices(job,p['hardware']) is None
+        result=session.check(path,inputs)
+        assert 'C08' not in result['completed_adapters'] and 'C09' not in result['completed_adapters']
+
+
+@pytest.fixture(scope='session')
+def b4_program(tmp_path_factory):
+    """One actual source recipe covers dry, wet powder/liquid, salt and neat."""
+    from engineering_source import request
+    folder=tmp_path_factory.mktemp('b4-program')
+    op=json.loads((g.ROOT/'c04/fixtures/operator-main.json').read_text())
+    mixed=op['slurries']['Main'];op['active_fluids']=['Scavenger','Lead','Main']
+    op['slurries']={'Scavenger':dict(deepcopy(mixed),client_volume_bbl=12,density_pcf=100),
+        'Lead':dict(deepcopy(mixed),client_volume_bbl=30,density_pcf=110,additives=[]),'Main':mixed}
+    prep={n:{'tank_name':tank,'dead_volume_bbl':dead} for n,tank,dead in (
+        ('Scavenger','Mud Reserve Tanks',2),('Lead','Mud Reserve Tanks',0),('Main','Mud Reserve Tanks',5))}
+    path=g.ROOT/'tmp'/('b4-'+folder.name+'-'+sha256(str(folder).encode()).hexdigest()[:12]+'.docx')
+    source=request('render_cement',{'cement_operator':op,'preparation':prep},docx=str(path))
+    return op,prep,path,source
+
+
+def b4_compare(path,op,prep):
+    import cement_program
+    baseline=g.c04_runtime.call({'action':'baseline','docx':str(path),'operator':op})
+    before=deepcopy(baseline)
+    result=cement_program.compare_document(path,op,baseline,prep)
+    assert baseline==before
+    return result,baseline
+
+
+def test_b4_all_field_columns_distinct_roles_scavenger_zero_and_missing(b4_program):
+    op,prep,path,source=b4_program
+    # C04 owns the private DOCX boundary, including the immutable baseline.
+    s=g.PrivateSession();stored=s.store('source.docx',path.read_bytes())
+    result=s.check(stored,dict(submitted(op),preparation=prep));adapter=result['results']['Cementing Program']
+    assert adapter['status']=='PARTIAL_FINDINGS_ONLY'
+    assert not [f for f in adapter['findings'] if f['result']!='MATCH']
+    assert {'C02','C03','Cementing Program'}<=set(result['completed_adapters'])
+    for role in op['slurries']:
+        fields={f['field'] for f in adapter['findings'] if f['slurry']==role}
+        assert {'cement_program.volume','cement_program.solution','cement_program.total_preparation_water','cement_program.mixing_tank'}<=fields
+        assert any(f.endswith('.lbs / sk') for f in fields)
+    for header in ('Item','Name','Material Type','(lbs or gal)/sk','(lbs or gal)/bbl','lbs or gal (with dead Vol.)'):
+        assert any(f['field'].endswith('.'+header) and f['result']=='MATCH' for f in adapter['findings'])
+    assert all(f['correction_eligible'] is False for f in adapter['findings'])
+    assert source['reference']['base_invariants_preserved'] is True
+    absent=deepcopy(prep);absent['Main']={'tank_name':None,'dead_volume_bbl':None}
+    other=s.check(stored,dict(submitted(op),preparation=absent))['results']['Cementing Program']
+    main=[f for f in other['findings'] if f['slurry']=='Main']
+    assert all(f['result']=='MATCH' for f in main if f['field'] in ('cement_program.volume','cement_program.solution'))
+    assert all(f['result']=='NOT_VERIFIABLE' for f in main if f['field'].endswith('with dead Vol.)'))
+    assert result['results']['C03']==s.result['results']['C03']
+    assert stored.read_bytes()==path.read_bytes()
+
+
+def test_b4_independently_changed_values_membership_units_and_note(b4_program):
+    op,prep,path,_=b4_program;s=g.PrivateSession();stored=s.store('original.docx',path.read_bytes());doc=Document(stored)
+    def table(role,suffix):return next(t for t in doc.tables if t.rows[0].cells[0].text==role+' Cement Slurry '+suffix)
+    data=table('Main','Data');data.cell(1,1).text='51 bbl';data.cell(4,3).text='999.9 bbl'
+    blend=table('Main','Blend Data');blend.cell(2,4).text='109.0';blend.cell(3,2).text='CUSTOM POWDER';blend.cell(3,3).text='999999 lb'
+    adds=table('Main','Additives Data')
+    adds.rows[2].cells[4].text='99.0';adds.rows[2].cells[5].text='99.0';adds.rows[2].cells[6].text='999999.0'
+    # Known liquid row: wrong units withhold arithmetic credit rather than coercion.
+    adds.rows[3].cells[4].text='99.0 lb/sk'
+    # Missing salt, extra identity and duplicate wet powder are separate claims.
+    adds._tbl.remove(adds.rows[4]._tr)
+    extra=deepcopy(adds.rows[2]._tr);adds._tbl.append(extra)
+    extra=deepcopy(adds.rows[3]._tr);adds._tbl.append(extra)
+    adds.rows[-1].cells[1].text='Independent extra material'
+    # Keep one unique powder row for dose/gross negatives; duplicate liquid instead.
+    adds.rows[-2].cells[1].text='C03 Liquid'
+    for p in doc.paragraphs:
+        if 'Mix above Additives in' in p.text and 'Mud Reserve Tanks' in p.text and 'Main' not in p.text:
+            # Select by independently known Main chain below, never source by Word.
+            previous=p._p.getprevious()
+            if previous is adds._tbl:p.text=p.text.split('Mix above Additives in',1)[0]+'Mix above Additives in 9999.9 bbl Fresh Water at Wrong Tank.'
+    changed=s.folder/'mutations.docx';doc.save(changed)
+    a,_=b4_compare(changed,op,prep);fs=a['findings']
+    for suffix in ('volume','solution','blend.Cement G Delijan.lbs / sk','blend.C03 Dry.Material Type',
+            'additives.C03 Powder.(lbs or gal)/sk','additives.C03 Powder.(lbs or gal)/bbl',
+            'additives.C03 Powder.lbs or gal (with dead Vol.)','additives.rows.missing',
+            'additives.rows.extra','additives.rows.duplicate','mixing_tank','total_preparation_water'):
+        assert any(f['field']=='cement_program.'+suffix and f['slurry']=='Main' and f['result']=='DISCREPANCY' for f in fs),suffix
+    assert all(f['result'] not in ('MATCH','DISCREPANCY') for f in fs if f['slurry']=='Main' and 'C03 Liquid.' in f['field'])
+    assert any(f['slurry']=='Scavenger' and f['field']=='cement_program.solution' and f['result']=='MATCH' for f in fs)
+    assert stored.read_bytes()==path.read_bytes()
+
+
+@pytest.mark.parametrize('mutation',['hidden','field','tracked','heading','split','duplicate-table','wrong-role','wrong-header','wrong-table','unit'])
+def test_b4_physical_binding_never_recovers_by_position(b4_program,mutation):
+    op,prep,path,_=b4_program;s=g.PrivateSession();p=s.store('original.docx',path.read_bytes());doc=Document(p)
+    t=next(t for t in doc.tables if t.rows[0].cells[0].text=='Main Cement Slurry Additives Data')
+    if mutation=='hidden':t.rows[2].cells[4].paragraphs[0].runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+    elif mutation in ('field','tracked'):
+        t.rows[2].cells[4].paragraphs[0]._p.append(OxmlElement('w:fldSimple' if mutation=='field' else 'w:ins'))
+    elif mutation=='heading':
+        from checker_parser import heading
+        p=next(p for p in doc.paragraphs if heading(p.text)=='cement')
+        p.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+    elif mutation=='split':t.rows[2].cells[4].add_paragraph('1')
+    elif mutation=='duplicate-table':t._tbl.addnext(deepcopy(t._tbl))
+    elif mutation=='wrong-role':t.rows[0].cells[0].text='Lead Cement Slurry Additives Data'
+    elif mutation=='wrong-header':t.rows[1].cells[5].text='gal/sk'
+    elif mutation=='wrong-table':
+        b=next(b for b in doc.tables if b.cell(0,0).text=='Main Cement Slurry Blend Data')
+        # A wet identity in the dry table cannot inherit another row's numbers.
+        t.rows[2].cells[1].text='C03 Dry';b.cell(3,1).text='C03 Powder'
+    else:t.rows[2].cells[5].text='1 gal/sk'
+    changed=s.folder/'changed.docx';doc.save(changed)
+    if mutation=='tracked':
+        with pytest.raises(ValueError,match='Unsupported body structure: ins'):b4_compare(changed,op,prep)
+        return
+    a,_=b4_compare(changed,op,prep)
+    fs=[f for f in a['findings'] if f['slurry']=='Main' and f['field'].startswith('cement_program.additives')]
+    if mutation=='wrong-table':assert any(f['result']=='DISCREPANCY' and '.rows.' in f['field'] for f in fs)
+    elif mutation=='unit':assert any(f['result']=='NOT_VERIFIABLE' and f['field'].endswith('(lbs or gal)/bbl') for f in fs)
+    else:assert fs and all(f['result']=='NOT_VERIFIABLE' for f in fs)
+
+
+def test_b4_projection_identity_optional_input_and_shared_C09_boundary(b4_program,procedure_control,procedure_catalog,monkeypatch):
+    import cement_program
+    op,prep,path,_=b4_program;s=g.PrivateSession();p=s.store('source.docx',path.read_bytes())
+    baseline=g.c04_runtime.call({'action':'baseline','docx':str(p),'operator':op})
+    actual=cement_program.request('cement',{'cement_operator':op,'preparation':prep})
+    for key in ('operator_input_sha256','source_sha','source_calls','source_module_sha256'):
+        bad=deepcopy(actual);bad[key]=None
+        monkeypatch.setattr(cement_program,'request',lambda *a,**kw:bad)
+        with pytest.raises(ValueError):cement_program.compare_document(p,op,baseline,prep)
+    monkeypatch.undo()
+    for value in (True,-1,'0',float('inf')):
+        bad=deepcopy(prep);bad['Main']['dead_volume_bbl']=value
+        with pytest.raises(ValueError):cement_program.request('cement',{'cement_operator':op,'preparation':bad})
+    bad=deepcopy(prep);bad['Main']['tank_name']='Unknown tank'
+    with pytest.raises(ValueError):cement_program.request('cement',{'cement_operator':op,'preparation':bad})
+    _,inputs,_=procedure_control;inputs=deepcopy(inputs);context=procedure_context(inputs['procedure'])
+    inputs['preparation']={n:{k:v for k,v in x.items() if k!='surface_hardened_hours'} for n,x in inputs['procedure']['preparation'].items()}
+    for item in context['roles'].values():
+        item.pop('tank_name');item.pop('dead_volume_bbl')
+    new,_=g.procedure_input(inputs,context,procedure_catalog)
+    assert new==inputs['procedure']
+    new['preparation']['Main']['dead_volume_bbl']+=1
+    assert not g.procedure_identity(inputs,new,procedure_catalog)
+    context['automatic_summary']=True
+    inputs['preparation']['Main']={'tank_name':None,'dead_volume_bbl':None}
+    assert g.procedure_input(inputs,context,procedure_catalog,summary_only=True)[0] is not None
+    assert g.procedure_input(inputs,context,procedure_catalog)[0] is None
+
+
+def test_b4_source_admitted_CT_scalar_without_stage_note_credit(controls):
+    from engineering_source import request
+    op=deepcopy(controls['op']);op['job_type']='CMT PLUG WITH CT'
+    p=g.ROOT/'tmp'/('b4-ct-'+next(tempfile._get_candidate_names())+'.docx')
+    source=request('render_cement',{'cement_operator':op,'preparation':{}},docx=str(p))
+    s=g.PrivateSession();stored=s.store('CT.docx',p.read_bytes());a,_=b4_compare(stored,op,{})
+    assert source['reference']['ct_note_blocked'] is True
+    assert any(f['field']=='cement_program.solution' and f['result']=='MATCH' for f in a['findings'])
+    assert all(f['result']=='NOT_VERIFIABLE' for f in a['findings'] if f['field']=='cement_program.preparation')
+
+
+def test_b4_ui_shared_optional_preparation_and_independent_partial_run(ui_boundary):
+    app=ready_boundary_page(ui_boundary);job=app.selectbox(key='job').value
+    tank=f'{job}:Main:preparation:tank';dead=f'{job}:Main:preparation:dead'
+    assert app.selectbox(key=tank).value is None and app.number_input(key=dead).value is None
+    app.number_input(key=dead).set_value(0).run();app.button[0].click().run()
+    r=app.session_state['_private'].current();assert r['receipt']['inputs_snapshot']['preparation']['Main']['dead_volume_bbl']==0
+    assert r['receipt']['widget_snapshot']['preparation']==r['receipt']['inputs_snapshot']['preparation']
+    app.number_input(key=dead).set_value(1).run();assert_no_boundary_result(app)
+    app.multiselect(key=f'active:{job}:WBM').select('Lead').run()
+    assert app.button[0].disabled
+    # An independently approved manual Summary can run without admitting Lead.
+    app.text_area(key=f'summary:{job}').set_value('Independent bounded summary').run()
+    app.text_input(key=f'approval:{job}').set_value('B4 independent synthetic control').run()
+    app.checkbox(key=f'approved:{job}').check().run()
+    assert not app.button[0].disabled
+    app.button[0].click().run();r=app.session_state['_private'].current()
+    assert r['run_outcome']=='INPUT_INCOMPLETE' and not r['receipt']['cement_source_attempted']
+    assert set(r['results'])=={'C08'} and 'No discrepancies detected' not in r['message']
+
+
+def test_b4_malformed_attributed_preparation_note_preserves_other_findings(b4_program):
+    import re
+    from c09_procedure import attributed_notes
+    op,prep,source_path,source=b4_program
+    independent=deepcopy((op,prep));original=source_path.read_bytes()
+    session=g.PrivateSession();stored=session.store('original.docx',original);doc=Document(stored)
+    pattern=r'^NOTE \d+: Mix above Additives in (.*?) bbl Fresh Water at (.+)\.$'
+    notes=attributed_notes(g.parse_docx(stored),op['slurries'],doc,['Scavenger'])
+    main=[r for r in notes if r.get('narrative_identity_proved')
+        and r.get('narrative_slurry_identity')=='Main' and 'Mix above Additives in' in r['raw_text']]
+    assert len(main)==1 and re.fullmatch(pattern,main[0]['raw_text'])
+    note=main[0];malformed=note['raw_text'][:-1]
+    paragraph=next(p for p in doc.paragraphs if p._p is doc.element.body[note['locator']['body_block']])
+    paragraph.text=malformed
+    data=next(t for t in doc.tables if t.rows[0].cells[0].text=='Main Cement Slurry Data')
+    data.rows[4].cells[3].text='999.9 bbl'
+    changed=session.folder/'malformed.docx';doc.save(changed);changed_bytes=changed.read_bytes()
+    assert changed_bytes!=original and stored.read_bytes()==source_path.read_bytes()==original
+    parsed=g.parse_docx(changed)
+    attributed=attributed_notes(parsed,op['slurries'],Document(changed),['Scavenger'])
+    actual=[r for r in attributed if r.get('narrative_identity_proved')
+        and r.get('narrative_slurry_identity')=='Main' and 'Mix above Additives in' in r['raw_text']]
+    assert len(actual)==1 and actual[0]['locator']==note['locator'] and actual[0]['raw_text']==malformed
+    assert re.fullmatch(pattern,malformed) is None
+    result=session.check(changed,dict(submitted(op),preparation=prep))
+    adapter=result['results']['Cementing Program']
+    direct,baseline=b4_compare(changed,op,prep)
+    assert adapter['status']=='PARTIAL_FINDINGS_ONLY' and adapter['findings']==direct['findings']
+    assert result['results']['C03']==baseline
+    assert {'C02','C03','Cementing Program'}<=set(result['completed_adapters'])
+    projected=source['reference']['slurries']['Main']
+    expected=re.fullmatch(r'Mix above Additives in (.*?) bbl Fresh Water at (.+)\.',projected['note_body'])
+    assert expected is not None
+    for field,index in [('total_preparation_water',1),('mixing_tank',2)]:
+        affected=[f for f in adapter['findings'] if f['slurry']=='Main' and f['field']=='cement_program.'+field]
+        assert len(affected)==1
+        f=affected[0]
+        assert f['result']=='NOT_VERIFIABLE' and f['reported_state']=='MALFORMED_PREPARATION_NOTE'
+        assert f['source_rounded_expected']==expected[index]
+        assert f['full_precision_expected']==(projected['total_water_bbl'] if index==1 else None)
+        assert f['locator']==note['locator'] and f['section']==note['section'] and f['raw_reported_text']==malformed
+        assert f['source_sha']==source['source_sha'] and f['independent_reference_sha256']==source['operator_input_sha256']
+        assert f['source_document_sha256']==sha256(changed_bytes).hexdigest()
+        assert f['delta'] is None and 'reported_token' not in f and f['correction_eligible'] is False
+        assert 'malformed' in f['reason'].lower()
+    fs=adapter['findings']
+    assert any(f['slurry']=='Main' and f['field']=='cement_program.volume' and f['result']=='MATCH' for f in fs)
+    assert any(f['slurry']=='Main' and f['field']=='cement_program.solution' and f['result']=='DISCREPANCY' for f in fs)
+    assert any(f['slurry']=='Main' and '.blend.' in f['field'] and f['result']=='MATCH' for f in fs)
+    for role in ('Lead','Scavenger'):
+        for field in ('total_preparation_water','mixing_tank'):
+            assert any(f['slurry']==role and f['field']=='cement_program.'+field and f['result']=='MATCH' for f in fs)
+    assert result['original_records']==parsed['records'] and result['run_outcome']=='PARTIAL_FINDINGS_ONLY'
+    assert 'No discrepancies detected' not in result['message']
+    assert changed.read_bytes()==changed_bytes and stored.read_bytes()==source_path.read_bytes()==original
+    assert (op,prep)==independent and session.current()['receipt']==result['receipt']
+
+
+def test_b5_lots_draft_all_unverified_completion_and_selective_Lab(r2d_lab_control,monkeypatch):
+    raw,lab,_=r2d_lab_control;inputs,draft=r2d_inputs(lab)
+    inputs['lab']['lots']={'Main':{'Fresh Water':'ACTUAL-W'}}
+    draft['lab_lots']={'Main':{'Fresh Water':'OTHER'}}
+    import c07_lab
+    original_compare=c07_lab.compare_document
+    monkeypatch.setattr(c07_lab,'compare_document',lambda *a,**k:pytest.fail('Crossed lots reached source'))
+    s=g.PrivateSession();p=s.store('source.docx',raw);rejected=s.check(p,inputs,draft=draft)
+    assert rejected['results']['C07']['status']=='INPUT_REJECTED'
+    monkeypatch.undo();inputs,draft=r2d_inputs(lab)
+    doc=Document(p);table=next(t for t in doc.tables if t.rows[0].cells[0].text=='Test Basic Data')
+    before=doc.add_paragraph('Tail Cement Slurry Results');table._tbl.addprevious(before._p)
+    changed=s.folder/'unproved-role.docx';doc.save(changed)
+    result=s.check(changed,inputs,draft=draft)
+    assert result['results']['C07']['status']=='PARTIAL_FINDINGS_ONLY'
+    assert all(f['result']=='NOT_VERIFIABLE' for f in result['results']['C07']['findings'])
+    assert 'C07' not in result['completed_adapters']
+    assert result['receipt']['lab_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE'
+    assert result['receipt']['lab_admission']['comparison_status']=='NOT_VERIFIABLE'
+    assert 'No discrepancies detected' not in result['message']
+    partial=submitted(lab['cement_operator']);partial['cement']=None
+    partial['active_fluids']=['Main','Lead'];lop=deepcopy(lab);lop.pop('cement_operator');lop['active_fluids']=['Main','Lead'];lop['confirmed']=False
+    partial['lab']=lop
+    selected=s.check(p,partial)
+    assert selected['run_outcome']=='INPUT_INCOMPLETE' and not selected['receipt']['cement_source_attempted']
+    assert 'C07' in selected['completed_adapters'] and 'C03' not in selected['results']
+    assert any(f['field']=='lab.rheology.surface_down.pv_cp' and f['result']=='MATCH' for f in selected['results']['C07']['findings'])
+    assert p.read_bytes()==raw
+
+
+def test_b5_shared_lab_hours_reach_C09_once_and_reject_conflicts(procedure_control,procedure_catalog):
+    _,base,_=procedure_control;inputs=deepcopy(base);context=procedure_context(inputs['procedure'])
+    hours=inputs['procedure']['preparation']['Main']['surface_hardened_hours']
+    inputs['lab']={'measurements':{'Main':{'surface_hardened_hours':hours}}}
+    context['roles']['Main'].pop('surface_hardened_hours')
+    supplied,_=g.procedure_input(inputs,context,procedure_catalog)
+    assert supplied==inputs['procedure']
+    context['roles']['Main']['surface_hardened_hours']=hours+1
+    assert g.procedure_input(inputs,context,procedure_catalog)[0] is None
+    wrong=deepcopy(supplied);wrong['preparation']['Main']['surface_hardened_hours']+=1
+    assert not g.procedure_identity(inputs,wrong,procedure_catalog)
+    malformed=deepcopy(inputs);malformed['lab']['measurements']=None
+    assert not g.procedure_identity(malformed,supplied,procedure_catalog)
+    assert g.procedure_input(malformed,context,procedure_catalog)[0] is None
+    context['automatic_summary']=True
+    assert g.procedure_input(malformed,context,procedure_catalog,summary_only=True)[0]==supplied['program']
+    inputs.pop('lab');assert g.procedure_identity(inputs,supplied,procedure_catalog)
+
+
+def test_b6_CT_shared_source_projection_current_receipt_and_stale_choice(monkeypatch):
+    from test_c09 import b6_CT_operator
+    from narrative_source import request
+    import narrative_source
+    op=b6_CT_operator(20,2);program=op['program'];job=program['job_type'];session=g.PrivateSession()
+    inputs=submitted(program['cement_operator'])
+    inputs.update(fluids={k:program[k] for k in ('job_type','mud_type','fluids')},
+        hardware={'job_type':job,'hardware':program['hardware'],'well_geometry':op['well_geometry'],'geothermal_config':op['ct_context']['geothermal_config']},
+        lab=op['ct_context']['lab'],summary=op,procedure=op,
+        preparation={'Main':{k:v for k,v in op['preparation']['Main'].items() if k!='surface_hardened_hours'}})
+    choices=session.inspect_hardware_choices(job,program['hardware'],ct_main_volume=20)
+    assert choices['ct_stage_choice']['main_volume']=='20' and choices['ct_stage_choice']['counts']==[2,3]
+    context=procedure_context(op);context.update(automatic_summary=True,ct_stage_count=2)
+    assert g.procedure_input(inputs,context,session.source_catalog,choices=choices)[0]==op
+    assert g.procedure_input(inputs,context,session.source_catalog,summary_only=True,choices=choices)[0]==op
+    invalid_count=deepcopy(context);invalid_count['ct_stage_count']=2.0
+    assert g.procedure_input(inputs,invalid_count,session.source_catalog,choices=choices)[0] is None
+    changed=deepcopy(inputs);changed['cement']['slurries']['Main']['client_volume_bbl']=21
+    changed['fluids']['fluids']['Main']['volume']=21
+    changed['lab']['cement_operator']['slurries']['Main']['client_volume_bbl']=21
+    assert g.procedure_input(changed,context,session.source_catalog,choices=choices)[0] is None
+    generated=Path(tempfile.mkdtemp(dir=g.ROOT/'tmp',prefix='b6-G07-'))/'source.docx'
+    fixture_reference=request(op,'render_procedure',str(generated));raw=generated.read_bytes();path=session.store('source.docx',raw)
+    calls=[]
+    def tracked(*a,**k):calls.append((a,k));return request(*a,**k)
+    monkeypatch.setattr(narrative_source,'request',tracked)
+    result=session.check(path,inputs,draft={'procedure':context})
+    assert len(calls)==1 and {'C07','C08','C09'}<=set(result['completed_adapters'])
+    admission=result['receipt']['ct_operational_admission']
+    assert admission['source_state']=='ORIGINAL_SOURCE_GATE_ADMITTED' and admission['comparison_state']=='QUALIFIED_PARTIAL_FINDINGS'
+    assert admission['stage_projection']['count']==2
+    assert result['receipt']['inputs_snapshot']==inputs and session.current()['receipt']==result['receipt']
+    other=g.PrivateSession();other.document=path;other.result=deepcopy(result);other.revision=session.revision
+    with pytest.raises(ValueError):other.current()
+    forged=deepcopy(fixture_reference);forged['source_sha']='0'*40
+    monkeypatch.setattr(narrative_source,'request',lambda *a,**k:forged)
+    refused=session.check(path,inputs,draft={'procedure':context})
+    assert refused['receipt']['ct_operational_admission']['source_state']=='NOT_VERIFIABLE'
+    assert 'C08' not in refused['completed_adapters'] and 'C09' not in refused['completed_adapters']
+    assert {'C02','C05','C07'}<=set(refused['completed_adapters'])
+    stale=deepcopy(context);stale['ct_stage_count']=3
+    session.invalidate(g.digest(stale));assert session.result is None and path.read_bytes()==raw
+
+
+def test_b6_source_only_C05_does_not_complete_physical_check(procedure_control):
+    raw,inputs,_=procedure_control;session=g.PrivateSession();path=session.store('source.docx',raw)
+    document=Document(path);table=next(t for t in document.tables if t.rows[0].cells[0].text=='Fluids')
+    table.rows[1].cells[3].text='Unproved fluid volume unit'
+    changed=session.folder/'unproved-fluids.docx';document.save(changed)
+    independent=deepcopy(inputs);independent['procedure']=None;independent['summary']=None
+    result=session.check(changed,independent)
+    assert result['results']['C05']['status']=='PARTIAL_FINDINGS_ONLY'
+    assert all(f['result']=='NOT_VERIFIABLE' for f in result['results']['C05']['findings'])
+    assert 'C05' not in result['completed_adapters'] and 'NOT_VERIFIABLE' in result['availability']['C05']
+    assert 'C02' in result['completed_adapters'] and path.read_bytes()==raw
+
+
+def test_sync2_source_only_C06_has_no_hardware_completion_or_fallback(controls):
+    session=g.PrivateSession();path=session.store('source.docx',controls['good']);inputs=submitted(controls['op'])
+    inputs['hardware']={'job_type':inputs['job_type'],'hardware':[{'Description':'Casing','MD (m)':'1000','Size (in)':'7','ID (in)':6}]}
+    result=session.check(path,inputs)
+    assert result['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE'
+    assert 'C06' not in result['completed_adapters']
+    equipment=[r for r in result['original_records'] if r['table_anchor']=='Tubular and Casing Hardware'];assert equipment
+    locators={g.digest(r['locator']) for r in equipment}
+    assert not any(g.digest(j['finding'].get('locator')) in locators or str(j['finding'].get('field') or '').startswith('hardware.') for row in result['rows'] for j in row['Judgments'])
+    # A legacy equipment judgment must not regain eligibility via the presentation helper.
+    legacy={'status':'PARTIAL_FINDINGS_ONLY','findings':[dict(equipment[0],field='hardware.MD (m)',result='DISCREPANCY')]}
+    rows=g.findings_table({'C06':legacy},equipment);assert rows==[]
+    accepted_style={'status':'PARTIAL_FINDINGS_ONLY','findings':[dict(locator=equipment[0]['locator'],field=None,result='NOT_VERIFIABLE')]}
+    assert g.findings_table({'C02':accepted_style},equipment)==[]
+    adjacent=next(r for r in result['original_records'] if r['section']=='hardware' and r['table_anchor']!='Tubular and Casing Hardware')
+    assert g.findings_table({},[adjacent])  # Adjacent Drilling Fluid claims remain eligible, never whole-section suppression.
+    assert g.engineer_message({'rows':rows,'run_outcome':'CHECK_NOT_RUN','completed_adapters':[]}).startswith('CHECK_NOT_RUN')
+
+
+def test_sync2_ui_doses_preserve_missing_and_explicit_zero(ui_boundary):
+    make_page,_=ui_boundary;app=make_page().run()
+    app.selectbox(key='job').select('CMT PLUG').run();app.selectbox(key='mud').select('WBM').run()
+    app.multiselect(key='active:CMT PLUG:WBM').select('Spacer').run()
+    next(c for c in app.checkbox if c.label=='Check configured Standalone Spacer').check().run()
+    prefix='CMT PLUG:Spacer:'
+    assert all(app.number_input(key=prefix+field).value is None for field in ('o_spacer_dose','surfactant_dose','defoamer_dose'))
+    for value in (0.0,1.125,None):
+        app.number_input(key=prefix+'defoamer_dose').set_value(value).run()
+        assert not app.exception
+        snapshot=next(json.loads(c.value) for c in app.code if c.value.startswith('{') and '"draft"' in c.value)
+        assert snapshot['draft']['standalone_spacer']['defoamer_dose']==value
+        assert any(t.value=='Configured Standalone Spacer: INPUT_INCOMPLETE' for t in app.text)
+        assert app.session_state['_private'].result is None
+
+
+
+def test_b8_system_review_receipt_and_source_only_lab_are_session_bound():
+    from test_c05 import mud_system_operator
+    from engineering_source import request
+    op=mud_system_operator();inputs={'job_type':op['job_type'],'mud_type':'WBM','active_fluids':['Spacer','Displacement Fluid'],
+        'cement':None,'fluids':op,'hardware':None,'lab':None,'summary':None}
+    draft={'fluid_inputs':deepcopy(op['fluids']),'standalone_spacer':dict(op['spacer_system_config'],selected=True)}
+    with tempfile.TemporaryDirectory(dir=g.ROOT/'tmp',prefix='b8-session-') as folder:
+        doc=Path(folder)/'source.docx';request('render_fluids',op,docx=str(doc))
+        session=g.PrivateSession();path=session.store('source.docx',doc.read_bytes())
+        inputs['lab']={'job_type':op['job_type'],'mud_type':'WBM','active_fluids':inputs['active_fluids'],
+            'conditions':{},'measurements':{},'confirmed':True,'spacer_operator':deepcopy(op)}
+        revision=g.submission_revision(path.read_bytes(),'source.docx',inputs,draft);session.invalidate(revision)
+        result=session.check(path,inputs,revision=revision,draft=draft)
+        assert result['receipt']['standalone_spacer_admission']['status']=='SOURCE_ADMITTED'
+        assert result['results']['C07']['reference']['reference']['mud_system_review']['status']=='ORIGINAL_SOURCE_REVIEW_ADMITTED'
+        assert 'C05' in result['completed_adapters'] and 'C07' not in result['completed_adapters']
+        assert all(not f.get('locator') for f in result['results']['C07']['findings'])
+        other=g.PrivateSession();other.document=path;other.result=deepcopy(result);other.revision=session.revision
+        with pytest.raises(ValueError):other.current()
+        for change in ('dose','weight','volume','temperature','measurement','system','inactive'):
+            changed=deepcopy(inputs)
+            if change=='dose':changed['fluids']['spacer_system_config']['thinner_dose']=0
+            elif change=='weight':changed['fluids']['fluids']['Displacement Fluid']['density']=150
+            elif change=='volume':changed['fluids']['fluids']['Spacer']['volume']=11
+            elif change=='temperature':changed['fluids']['mud_system_review']['conditions']['bhct']=101
+            elif change=='measurement':changed['fluids']['mud_system_review']['measurements']['rheology']['bhct_down']['readings']['300']=169
+            elif change=='inactive':changed['active_fluids']=['Displacement Fluid']
+            else:changed['fluids'].pop('spacer_system_config')
+            assert session.invalidate(g.submission_revision(path.read_bytes(),'source.docx',changed,draft))
+            assert session.result is None and session.copy_output is None
+
+
+def test_b8_source_only_operational_review_allows_current_ordinary_narratives():
+    from test_c05 import mud_system_operator
+    from test_c09 import operator as procedure_operator
+    from narrative_source import request
+    op=procedure_operator();p=op['program'];mud=mud_system_operator();p.update({k:v for k,v in mud.items() if k!='fluids'})
+    p['fluids'].update(mud['fluids']);p['cement_operator'].update(job_type=p['job_type'],active_fluids=['Spacer','Main','Displacement Fluid'])
+    p['tops']['Main']['top_job_type']=p['job_type'];p['executive_summary_config']['job_type']=p['job_type']
+    session=g.PrivateSession();choice=session.inspect_hardware_choices(p['job_type'],p['hardware'])
+    p['placement_config']={'job_type':p['job_type'],'target_row':next(iter(choice['source']['reference']['source_hardware_token_scopes']['target'])),'chart_excess_mode':'ignore'}
+    fop={k:deepcopy(p[k]) for k in ('job_type','mud_type','fluids','spacer_system_config','mud_system_review')}
+    inputs=submitted(p['cement_operator']);inputs.update(fluids=fop,
+        hardware={'job_type':p['job_type'],'hardware':p['hardware'],'well_geometry':op['well_geometry'],
+            'geothermal_config':{'version':1,'source':'BHST','surface_temp':80,'value':140}},summary=p,procedure=op,
+        lab={'job_type':p['job_type'],'mud_type':'WBM','active_fluids':inputs['active_fluids'],
+            'conditions':{},'measurements':{},'confirmed':True,'spacer_operator':deepcopy(fop)})
+    path=Path(tempfile.mkdtemp(dir=g.ROOT/'tmp',prefix='b8-full-chain-'))/'source.docx';request(op,'render_procedure',str(path));original=path.read_bytes()
+    stored=session.store('source.docx',original);result=session.check(stored,inputs)
+    assert {'C02','C03','C05','C08','C09'}<=set(result['completed_adapters'])
+    assert 'C07' not in result['completed_adapters']
+    assert result['results']['C07']['reference']['reference']['mud_system_review']['status']=='ORIGINAL_SOURCE_REVIEW_ADMITTED'
+    assert result['receipt']['well_admission']['status']=='SOURCE_ADMITTED_PARTIAL_REFERENCE'
+    changed=deepcopy(inputs)
+    for payload in (changed['fluids'],changed['lab']['spacer_operator'],changed['summary'],changed['procedure']['program']):payload['mud_system_review']['confirmed']=False
+    rejected=session.check(stored,changed)
+    assert 'C09' not in rejected['completed_adapters'] and 'C02' in rejected['completed_adapters']
+    assert stored.read_bytes()==original
+
+
+def test_b8_CT_current_independent_reviews_receipt_and_physical_boundaries(monkeypatch):
+    from test_c09 import b8_CT_mud_operator
+    from narrative_source import request
+    import narrative_source
+    op=b8_CT_mud_operator();program=op['program'];job=program['job_type'];session=g.PrivateSession()
+    inputs=submitted(program['cement_operator'])
+    inputs.update(fluids={k:program[k] for k in ('job_type','mud_type','fluids','spacer_system_config','mud_system_review')},
+        hardware={'job_type':job,'hardware':program['hardware'],'well_geometry':op['well_geometry'],'geothermal_config':op['ct_context']['geothermal_config']},
+        lab=op['ct_context']['lab'],summary=op,procedure=op,
+        preparation={'Main':{k:v for k,v in op['preparation']['Main'].items() if k!='surface_hardened_hours'}})
+    choices=session.inspect_hardware_choices(job,program['hardware'],ct_main_volume=10)
+    assert choices['ct_stage_choice']['main_volume']=='10' and choices['ct_stage_choice']['implicit']
+    context=procedure_context(op);context.update(automatic_summary=True,ct_stage_count=None)
+    assert g.procedure_input(inputs,context,session.source_catalog,choices=choices)[0]==op
+    assert g.procedure_input(inputs,context,session.source_catalog,summary_only=True,choices=choices)[0]==op
+    invalid_count=deepcopy(context);invalid_count['ct_stage_count']=2.0
+    assert g.procedure_input(inputs,invalid_count,session.source_catalog,choices=choices)[0] is None
+    changed=deepcopy(inputs);changed['cement']['slurries']['Main']['client_volume_bbl']=21
+    changed['fluids']['fluids']['Main']['volume']=21
+    changed['lab']['cement_operator']['slurries']['Main']['client_volume_bbl']=21
+    assert g.procedure_input(changed,context,session.source_catalog,choices=choices)[0] is None
+    generated=Path(tempfile.mkdtemp(dir=g.ROOT/'tmp',prefix='b6-G07-'))/'source.docx'
+    fixture_reference=request(op,'render_procedure',str(generated));raw=generated.read_bytes();path=session.store('source.docx',raw)
+    calls=[]
+    def tracked(*a,**k):calls.append((a,k));return request(*a,**k)
+    monkeypatch.setattr(narrative_source,'request',tracked)
+    result=session.check(path,inputs,draft={'procedure':context})
+    assert len(calls)==1 and {'C07','C08','C09'}<=set(result['completed_adapters'])
+    admission=result['receipt']['ct_operational_admission']
+    assert admission['source_state']=='ORIGINAL_SOURCE_GATE_ADMITTED' and admission['comparison_state']=='QUALIFIED_PARTIAL_FINDINGS'
+    assert admission['stage_projection']['count']==1
+    assert result['receipt']['inputs_snapshot']==inputs and session.current()['receipt']==result['receipt']
+    other=g.PrivateSession();other.document=path;other.result=deepcopy(result);other.revision=session.revision
+    with pytest.raises(ValueError):other.current()
+    forged=deepcopy(fixture_reference);forged['source_sha']='0'*40
+    monkeypatch.setattr(narrative_source,'request',lambda *a,**k:forged)
+    refused=session.check(path,inputs,draft={'procedure':context})
+    assert refused['receipt']['ct_operational_admission']['source_state']=='NOT_VERIFIABLE'
+    assert 'C08' not in refused['completed_adapters'] and 'C09' not in refused['completed_adapters']
+    assert {'C02','C05','C07'}<=set(refused['completed_adapters'])
+    stale=deepcopy(context);stale['ct_stage_count']=3
+    session.invalidate(g.digest(stale));assert session.result is None and path.read_bytes()==raw
+
+
+
+def test_b9_j16_current_source_receipt_foreign_reference_and_session(monkeypatch):
+    from test_c09 import b9_j16_operator
+    import narrative_source
+    op=b9_j16_operator();program=op['program'];session=g.PrivateSession();inputs=submitted(program['cement_operator'])
+    inputs.update(fluids={'job_type':program['job_type'],'mud_type':'WBM','fluids':program['fluids']},hardware={'job_type':program['job_type'],'hardware':program['hardware']},
+        summary=program,procedure=op,preparation={'Main':{k:v for k,v in op['preparation']['Main'].items() if k!='surface_hardened_hours'}})
+    generated=Path(tempfile.mkdtemp(dir=g.ROOT/'tmp',prefix='b9-j16-g07-'))/'source.docx'
+    current=narrative_source.request(op,'render_procedure',str(generated));path=session.store('source.docx',generated.read_bytes())
+    context=procedure_context(op);context.update(automatic_summary=True,host_row=program['placement_config']['host_row'],tie_back_origin=program['executive_summary_config']['tie_back_origin']);choices=session.inspect_hardware_choices(program['job_type'],program['hardware'])
+    assert g.procedure_input(inputs,context,session.source_catalog,choices=choices)[0]==op
+    result=session.check(path,inputs,draft={'procedure':context})
+    assert 'C09' in result['completed_adapters'] and result['receipt']['C09_status']=='PARTIAL_FINDINGS_ONLY'
+    assert len([f for f in result['results']['C09']['findings'] if f['field']=='procedure' and f['result']=='MATCH' and any(x in (f.get('raw_reported_text') or '') for x in ('Before finished running','After Tie Back assembly reach','When the Tie Back assembly reached'))])==3
+    assert any(f['field']=='procedure.sequence' and f['result']=='NOT_VERIFIABLE' for f in result['results']['C09']['findings'])
+    other=g.PrivateSession();other.document=path;other.result=deepcopy(result);other.revision=session.revision
+    with pytest.raises(ValueError):other.current()
+    forged=deepcopy(current);forged['source_sha']='a7f356118ac3e633cf2c891c5423f32e42308ab4';monkeypatch.setattr('c09_procedure.request',lambda *a,**k:forged)
+    refused=session.check(path,inputs,draft={'procedure':context});assert 'C09' not in refused['completed_adapters']
+    changed=deepcopy(context);changed['roles']['Main']['top_depth']=601;session.invalidate(g.digest(changed));assert session.result is None

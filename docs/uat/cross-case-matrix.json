@@ -81,7 +81,8 @@
       "component_test": "tests/test_c06.py::test_client_volume_is_not_geometry_and_two_slurries_remain_distinct",
       "component_evidence_run": 41055641425,
       "authentic_golden_uat": "NOT_RUN",
-      "remaining_gap": "Authentic Golden not run"
+      "remaining_gap": "Authentic Golden not run",
+      "current_scope": "Independent geometry/CT prerequisites only; Tubular and Casing Hardware Word verification EXCLUDED_BY_OWNER_SCOPE; B7 cancelled. No Hardware claim or Golden credit."
     },
     {
       "case_id": "X10",
@@ -162,7 +163,8 @@
       "component_test": "tests/test_c06.py::test_ct_zero_dimensions_remain_explicitly_unmeasured",
       "component_evidence_run": 41055641425,
       "authentic_golden_uat": "NOT_RUN",
-      "remaining_gap": "CT setting depth components only; complete stage/gate inputs unavailable"
+      "remaining_gap": "CT setting depth components only; complete stage/gate inputs unavailable",
+      "current_scope": "Independent geometry/CT prerequisites only; Tubular and Casing Hardware Word verification EXCLUDED_BY_OWNER_SCOPE; B7 cancelled. No Hardware claim or Golden credit."
     },
     {
       "case_id": "X19",
@@ -200,5 +202,24 @@
       "authentic_golden_uat": "NOT_RUN",
       "remaining_gap": "Admission rejection tested; no complete authenticated program/correction chain"
     }
-  ]
+  ],
+  "B8_scope": {
+    "phase_IV_role": "Spacer",
+    "source_systems": [
+      "Spacer",
+      "Mud System"
+    ],
+    "source_system_config": "fluids_config.spacer_system_config",
+    "review": "Original current dedicated measured rheology confirmation required; never printed Mud System Lab credit",
+    "CT": "B8 originally withheld CT; R2-B8-CT witnessed original single-stage terminal route with current independent Main and separate Mud System review; no authentic Golden credit",
+    "golden_status": "NOT_RUN",
+    "verified_claim_credit": 0
+  },
+  "R2_B9_source_sync": {
+    "source_commit": "52f94bebaf1e37571db075784e53ffc8845a8f93",
+    "tree": "9131f1c299ce39c493ffe517af252d1445dddb3b",
+    "J16": "Current original terminal Procedure size witnessed; prior defective pin historical only",
+    "golden_status": "NOT_RUN",
+    "verified_claim_credit": 0
+  }
 }

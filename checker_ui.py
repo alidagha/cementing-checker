@@ -36,18 +36,37 @@ def main():
         active = [f for f in catalog['order'] if f in active]
         st.text('Source pumping order: '+', '.join(active))
         st.caption('Enter independent facts only. Nothing is populated from Word. Optional fluids are never mandatory.')
-    fluid_inputs = {}; slurries = {}; completion = True; neat_confirmations={}
-    spacer_context = {'selected': False}; spacer_config = None
+    fluid_inputs = {}; slurries = {}; completion = True; neat_confirmations={}; preparation={}
+    spacer_context = {'selected': False}; spacer_config = None; preflush_context=None; spacer_system=None; mud_system_measurements=None
     for fluid in active:
         with st.expander(fluid+' — independent fluid / formulation inputs', expanded=True):
             prefix = f'{job}:{fluid}:'
             volume = st.number_input(fluid+' client volume (bbl)', value=None, key=prefix+'volume')
-            density = st.number_input(fluid+' density (pcf)', value=None, key=prefix+'density')
+            if fluid=='Spacer':spacer_system=st.selectbox('Spacer system',catalog['spacer_systems'],index=None,key=prefix+'system')
+            density = None if fluid=='Spacer' and spacer_system=='Mud System' else st.number_input(fluid+' density (pcf)', value=None, key=prefix+'density')
             rate = st.text_input(fluid+' pump rate (bbl/min; original source range syntax allowed)', key=prefix+'rate')
-            material = st.text_input(fluid+' material name (optional independent name)', key=prefix+'material')
+            material = '' if fluid=='Spacer' and spacer_system=='Mud System' else st.text_input(fluid+' material name (optional independent name)', key=prefix+'material')
             fluid_inputs[fluid] = {'volume': volume, 'density': density, 'pump_rate': rate}
+            if fluid=='Spacer' and spacer_system=='Mud System':
+                fluid_inputs[fluid].pop('density')
+                material=''
             if material: fluid_inputs[fluid]['material_name'] = material
-            if fluid == 'Spacer':
+            if fluid == 'Pre Flush':
+                kind=st.selectbox('Pre Flush source formulation type',catalog['procedure']['preflush_types'],index=None,key=prefix+'preflush:type')
+                preflush_context={'type':kind}
+                dead=st.number_input('Pre Flush independent Dead Volume (bbl; optional)',value=None,key=prefix+'preflush:dead')
+                if dead is not None:preflush_context['dead_vol']=dead
+                if kind in ('Brine (Water + NaCl)','Combined (Water + NaCl + Wash)'):
+                    preflush_context['nacl_multiplier']=st.number_input('Pre Flush independent salt ratio (lb/bbl)',value=None,key=prefix+'preflush:salt')
+                if kind in ('Water + Chemical Wash','Combined (Water + NaCl + Wash)'):
+                    preflush_context['wash_multiplier']=st.number_input('Pre Flush independent chemical wash ratio (gal/bbl)',value=None,key=prefix+'preflush:wash')
+            if fluid=='Spacer' and spacer_system=='Mud System':
+                spacer_context={'selected':True,'system':'Mud System',
+                    'dead_vol':st.number_input('Mud System independent Dead Volume (bbl)',value=None,key=prefix+'mud:dead'),
+                    'thinner_dose':st.number_input('Magneset Thinner independent dose (lb/bbl)',value=None,step=0.001,format='%.3f',key=prefix+'mud:dose')}
+                spacer_config,spacer_status=report.standalone_spacer_input({'active_fluids':active},spacer_context,catalog)
+                st.text('Mud System: '+spacer_status['status'])
+            if fluid == 'Spacer' and spacer_system!='Mud System':
                 spacer_context = {'selected': st.checkbox('Check configured Standalone Spacer', key=prefix+'standalone:selected')}
                 if spacer_context['selected']:
                     options = catalog['standalone_spacer']
@@ -55,6 +74,8 @@ def main():
                         mode=st.selectbox('Spacer weighting-agent mode', options['modes'], index=None, key=prefix+'standalone:mode'),
                         dead_vol=st.number_input('Spacer independent Dead Volume (bbl)', value=None, min_value=0.0, key=prefix+'standalone:dead'),
                         tank_name=st.selectbox('Spacer mixing tank', options['tanks'][job], index=None, key=prefix+'standalone:tank'))
+                    for field,label in (('o_spacer_dose','O-Spacer (lb/bbl freshwater)'),('surfactant_dose','Surfactant (gal/bbl freshwater)'),('defoamer_dose','Defoamer (lb/bbl freshwater)')):
+                        spacer_context[field]=st.number_input('Spacer independent '+label,value=None,step=0.001,format='%.3f',key=prefix+field)
                     if spacer_context['mode'] == 'Limestone + Barite':
                         spacer_context['limestone_available_lb'] = st.number_input('Spacer available Limestone inventory (lb)', value=None, min_value=0.0, key=prefix+'standalone:limestone')
                         spacer_context['barite_available_lb'] = st.number_input('Spacer available Barite inventory (lb)', value=None, min_value=0.0, key=prefix+'standalone:barite')
@@ -66,6 +87,10 @@ def main():
                 sg = st.number_input(fluid+' independently supplied cement SG', value=None, key=prefix+'sg')
                 neat = st.checkbox(fluid+' has no additives (explicit neat formulation)', key=prefix+'neat')
                 neat_confirmations[fluid]=neat
+                preparation[fluid]={
+                    'tank_name':st.selectbox(fluid+' baseline mixing tank (optional)',catalog['procedure']['tanks'].get(job,[]),index=None,key=prefix+'preparation:tank'),
+                    'dead_volume_bbl':st.number_input(fluid+' baseline Dead Volume (bbl; optional)',value=None,key=prefix+'preparation:dead')}
+
                 adds = []
                 if not neat:
                     adds = report.clean_rows(st.data_editor(pd.DataFrame(columns=['Material Type', 'Name', 'Physical State', 'Mix Method', 'User Input', 'Density']).astype({'User Input': 'float64', 'Density': 'float64'}),
@@ -78,11 +103,21 @@ def main():
                     'base_cement': base, 'cement_sg': sg, 'additives': adds}
     cop = {'job_type': job, 'active_fluids': active, 'slurries': slurries} if job and active and slurries and completion else None
     fop = {'job_type': job, 'mud_type': mud, 'fluids': fluid_inputs} if job and active and all(
-        f['volume'] is not None and f['density'] is not None and f['pump_rate'].strip() for f in fluid_inputs.values()) else None
+        f['volume'] is not None and (name=='Spacer' and spacer_system=='Mud System' or f.get('density') is not None) and f['pump_rate'].strip() for name,f in fluid_inputs.items()) else None
     if fop is not None and spacer_config is not None:
-        fop['standalone_spacer'] = spacer_config
-    with st.expander('Independent hardware (C06)'):
-        hardware_on = st.checkbox('Check independently entered hardware')
+        fop['spacer_system_config' if spacer_system=='Mud System' else 'standalone_spacer'] = spacer_config
+    if fop is not None and preflush_context is not None and all(v is not None for v in preflush_context.values()):
+        fop['preflush_config']=preflush_context
+    if spacer_system=='Mud System':
+        weight=fluid_inputs.get('Displacement Fluid',{}).get('density')
+        if 'Displacement Fluid' not in active:
+            weight=st.number_input('Independent Mud Weight (pcf)',value=None,key=f'{job}:mud-weight')
+            if fop is not None:fop['mud_density']=weight
+        st.text('Effective Mud Weight (pcf): '+str(weight if weight is not None else 'INPUT_INCOMPLETE'))
+        if spacer_config is None:fop=None
+    choices=None
+    with st.expander('Independent source prerequisites (C06)'):
+        hardware_on = st.checkbox('Provide independent equipment and well prerequisites')
         hardware = []; well_context={'geothermal_selected':False,'placement_selected':False,'fluids_selected':False}; hop=None
         if hardware_on:
             hardware = report.clean_rows(st.data_editor(pd.DataFrame(columns=catalog['hardware_fields']).astype({
@@ -96,7 +131,8 @@ def main():
             except (ValueError,RuntimeError,OSError,KeyError,TypeError):st.error('NOT_VERIFIABLE: Hardware choice receipt rejected; inspect current independent rows again.')
             if st.button('Inspect source Hardware target and host choices',disabled=not(job and hardware and all('Description' in r and 'MD (m)' in r for r in hardware))):
                 try:
-                    with st.spinner('Inspecting independent source Hardware choices'):choices=session.inspect_hardware_choices(job,hardware)
+                    with st.spinner('Inspecting independent source Hardware choices'):choices=session.inspect_hardware_choices(job,hardware,
+                        ct_main_volume=fluid_inputs.get('Main',{}).get('volume') if job=='CMT PLUG WITH CT' else None)
                 except (ValueError,RuntimeError,OSError,KeyError,TypeError,TimeoutExpired):st.error('NOT_VERIFIABLE: source Hardware choices unavailable; no target or host is inferred.')
             options=catalog['well'];prefix=f'c06:{job}:'
             well_context['well_geometry']={'version':options['geometry_version'],
@@ -112,7 +148,8 @@ def main():
             well_context['placement_selected']=st.checkbox('C06 check optional source placement / capacity (informational)',key=prefix+'placement',disabled=kind is None)
             if kind is None:st.caption('Source chart geometry is NOT_VERIFIABLE for this job; no casing substitution or Survey input.')
             if well_context['placement_selected']:
-                supplied=choices['source']['reference']['source_hardware_choices'] if choices else {}
+                scopes=choices['source']['reference']['source_hardware_token_scopes'] if choices else {'target':{},'host':{}}
+                supplied=scopes['target']
                 manual=catalog['procedure']['manual_target'];targets=[manual]+[k for k,v in supplied.items() if v['description'] in options['target_descriptions'][job]]
                 target=st.selectbox('C06 placement target',targets,index=None,format_func=lambda k:'Independent manual target depth' if k==manual else supplied[k]['label'],key=prefix+'target')
                 config={'job_type':job,'target_row':target,'chart_excess_mode':st.selectbox('C06 chart excess mode',catalog['procedure']['excess_modes'],index=None,key=prefix+'excess')}
@@ -122,21 +159,24 @@ def main():
                         value=st.number_input('C06 '+label,value=None,key=prefix+field)
                         if value is not None:config[field]=value
                 if kind=='tieback':
-                    config['host_row']=st.selectbox('C06 explicit source Tie Back host',list(supplied),index=None,format_func=lambda k:supplied[k]['label'],key=prefix+'host')
+                    config['host_row']=st.selectbox('C06 explicit source Tie Back host',list(scopes['host']),index=None,format_func=lambda k:scopes['host'][k]['label'],key=prefix+'host')
                     lap=st.number_input('C06 independent Tie Back liner lap (m; optional)',value=None,key=prefix+'lap')
                     if lap is not None:config['tie_back_liner_lap_m']=lap
                 well_context['placement_config']=config
                 well_context['fluids_selected']=st.checkbox('C06 use current independent C05 fluid volumes for placement',key=prefix+'fluids')
             hop,well_status=report.well_input({'job_type':job,'mud_type':mud,'active_fluids':active,'fluids':fop},hardware,well_context,catalog,choices)
-            st.text('C06 independent context: '+json.dumps(well_status,sort_keys=True))
+            st.text('C06 independent source context: '+json.dumps(well_status,sort_keys=True))
             st.caption('Vertical only; Survey excluded. Source validates applicable excess/host/geometry. Capacity and placement are INFORMATIONAL; Client Requested Volume is never replaced by capacity.')
     with st.expander('Independent laboratory observations (partial C07)'):
         lab_on = st.checkbox('Check partial laboratory evidence')
-        conditions = {}; measurements = {}; measured_fluid = None; measured_fluids = []; lab_confirmed = False; lab_groups = {}
+        conditions = {}; measurements = {}; measured_fluid = None; measured_fluids = []; lab_confirmed = False; lab_groups = {}; lab_lots={}; lab_lot_rows=[]
         if lab_on:
-            for key, label in (('bhct', 'BHCT (degF)'), ('bhst', 'BHST (degF)'), ('bhsp', 'BHSP (psi)')):
+            for key, label in (('bhct', 'BHCT (degF)'), ('bhst', 'BHST (degF)'), ('bhsp', 'BHSP (psi)'),('mud_density','Lab independent mud density (pcf; optional)')):
+                if key=='mud_density' and spacer_system=='Mud System':continue
                 value = st.number_input(label, value=None, key=f'lab:{job}:{key}')
                 if value is not None: conditions[key] = value
+            if job=='CMT PLUG WITH CT' and spacer_system=='Mud System' and weight is not None:
+                conditions['mud_density']=weight  # Same independent authority, never a second Lab weight input.
             lab_roles = [f for f in active if f in catalog['lab']['roles']]
             measured_fluid = st.selectbox('Measured fluid', lab_roles, index=None, key=f'lab-fluid:{job}')
             additional = st.multiselect('Additional measured fluids (independent observations for each)',
@@ -145,7 +185,7 @@ def main():
             for fluid in measured_fluids:
                 qc = {}; prefix = f'lab:{job}:{fluid}:'
                 st.text(fluid+' — independent laboratory observations')
-                for key, label in (('free_water', 'Free water (ml)'), ('free_water_45', 'Free water at 45 degrees (ml)'), ('surface_hardened_hours', 'Surface hardened hours')):
+                for key, label in (() if fluid=='Spacer' and spacer_system=='Mud System' else (('free_water', 'Free water (ml)'), ('free_water_45', 'Free water at 45 degrees (ml)'), ('surface_hardened_hours', 'Surface hardened hours'))):
                     value = st.number_input(fluid+' '+label, value=None, key=prefix+key)
                     if value is not None: qc[key] = value
                 rheology = {}
@@ -177,13 +217,28 @@ def main():
                                 compressive[test][field] = st.number_input(fluid+' '+test.upper()+' '+label, value=None, key=prefix+test+':'+field)
                     if any(r['selected'] for r in compressive.values()): qc['compressive'] = compressive
                 measurements[fluid] = qc
+            lab_lot_rows=report.clean_rows(st.data_editor(pd.DataFrame(columns=['Fluid','Source Code','Actual Lot']),
+                num_rows='dynamic',hide_index=True,key=f'lab-lots:{job}').to_dict('records'))
+            for row in lab_lot_rows:
+                if (set(row)!={'Fluid','Source Code','Actual Lot'} or row['Fluid'] not in active
+                        or lab_lots is None or row['Source Code'] in lab_lots.get(row['Fluid'],{})):
+                    lab_lots=None;break
+                lab_lots.setdefault(row['Fluid'],{})[row['Source Code']]=row['Actual Lot']
+            if spacer_system=='Mud System' and 'Spacer' in measurements:
+                mud_system_measurements=measurements.pop('Spacer')
+                measured_fluids=[f for f in measured_fluids if f!='Spacer']
+            if lab_lots is None:st.warning('Lab lot entries require an active fluid, unique exact source Code and actual independent lot text.')
             lab_confirmed = st.checkbox('I confirm these independent Lab reference inputs (not Word approval)',
                 key='lab-confirmed:'+report.digest({'job':job,'mud':mud,'active':active,'conditions':conditions,
-                    'measurements':measurements,'cement':cop,'fluids':fop}))
-            st.caption('Observations are independent; PV/YP and admitted API/strength use original source functions. Automatic 600-mL recipe masses are not measurements. CT/stage and unsupported Word roles remain NOT_VERIFIABLE; this is not historical review or program approval.')
+                    'measurements':measurements,'mud_system_measurements':mud_system_measurements,'cement':cop,'fluids':fop,'lots':lab_lots,'lot_rows':lab_lot_rows}))
+            st.caption('Observations are independent; PV/YP and admitted API/strength use original source functions. Automatic 600-mL recipe masses are not measurements. Shared Main Lab applies to CT only with its current independent formulation and proved Lab layout; stages and unsupported Word roles remain NOT_VERIFIABLE. Optional lots use exact source Code; placeholders are not actual lots.')
+    if fop is not None and spacer_system=='Mud System':
+        fop['mud_system_review']={'conditions':{k:conditions[k] for k in ('bhct','bhst') if k in conditions},
+            'measurements':mud_system_measurements,'confirmed':lab_confirmed}
     lop = None
     if lab_on and job and active and (conditions or measurements or cop):
         lop = {'job_type': job, 'mud_type': mud, 'active_fluids': active, 'conditions': conditions, 'measurements': measurements, 'confirmed': lab_confirmed}
+        if lab_lots or lab_lots is None:lop['lots']=lab_lots
         if cop: lop['cement_operator'] = cop
         if fop is not None and spacer_config is not None: lop['spacer_operator'] = fop
     with st.expander('Independently approved Executive Summary text (C08)'):
@@ -191,45 +246,87 @@ def main():
         approval = st.text_input('Independent approval reference', key=f'approval:{job}')
         confirmed = st.checkbox('I confirm this reference was independently approved', key=f'approved:{job}')
     sop = {'job_type': job, 'manual_summary': {'text': text, 'approval_reference': approval, 'text_sha256': sha256(text.encode()).hexdigest()}} if job and text.strip() and approval.strip() and confirmed else None
-    inputs = {'job_type':job,'mud_type':mud,'active_fluids':active,'cement': cop, 'fluids': fop, 'hardware': hop if hardware_on else None, 'lab': lop, 'summary': sop}
-    with st.expander('Optional independent Procedure and ordered NOTES (C09)'):
-        procedure = {'selected': st.checkbox('Check source-backed Procedure and ordered NOTES', key='c09:selected')}
-        if procedure['selected']:
+    inputs = {'job_type':job,'mud_type':mud,'active_fluids':active,'cement': cop, 'fluids': fop, 'hardware': hop if hardware_on else None, 'lab': lop, 'summary': sop,'preparation':preparation}
+    with st.expander('Optional independent Summary / Procedure context (C08/C09)'):
+        procedure = {'selected': st.checkbox('Check source-backed Procedure and ordered NOTES', key='c09:selected'),
+            'automatic_summary': st.checkbox('Check automatic source-backed Executive Summary', key='c08:automatic')}
+        summary_conflict=procedure['automatic_summary'] and confirmed
+        if summary_conflict:st.warning('Resolve the Summary mode conflict: deselect automatic Summary or independent manual approval.')
+        if procedure['selected'] or procedure['automatic_summary']:
             options = catalog['procedure']; prefix = f'c09:{job}:'
+            ct=job=='CMT PLUG WITH CT';shared_well=(hop or {}).get('well_geometry',{})
+            scopes=choices['source']['reference']['source_hardware_token_scopes'] if choices else {'target':{},'host':{},'summary_context':{}}
             procedure.update(
-                well_type=st.selectbox('C09 canonical well type', options['well_types'], index=None, key=prefix+'well_type'),
-                td_m=st.number_input('C09 independent vertical well depth (m)', value=None, key=prefix+'td'),
-                geo_md=st.number_input('C09 independent measured MD (m)', value=None, key=prefix+'md'),
-                target_mode=st.selectbox('C09 placement target', [options['manual_target']], index=None,
-                    format_func=lambda _: 'Independent manual target depth', key=prefix+'target_mode'),
-                target_depth_m=st.number_input('C09 independent placement target depth (m MD)', value=None, key=prefix+'target'),
-                excess_mode=st.selectbox('C09 source excess mode', options['excess_modes'], index=None, key=prefix+'excess_mode'),
-                no_additional_context=st.checkbox('C09 summary context has no additional hardware qualifiers', key=prefix+'context'),
+                well_type=shared_well.get('type') if ct else st.selectbox('Narrative canonical well type', options['well_types'], index=None, key=prefix+'well_type'),
+                td_m=shared_well.get('td_m') if ct else st.number_input('C09 independent vertical well depth (m)', value=None, key=prefix+'td') if procedure['selected'] else None,
+                geo_md=shared_well.get('td_m') if ct else st.number_input('Narrative independent measured MD (m)', value=None, key=prefix+'md'),
+                target_mode=st.selectbox('Narrative placement target', [*scopes['target']] if ct else [options['manual_target'],*scopes['target']], index=None,
+                    format_func=lambda token:'Independent manual target depth' if token==options['manual_target'] else scopes['target'][token]['label'], key=prefix+'target_mode'),
+                target_depth_m=None if ct else st.number_input('Narrative independent placement target depth (m MD)', value=None, key=prefix+'target'),
+                excess_mode=st.selectbox('Narrative source excess mode', options['excess_modes'], index=None, key=prefix+'excess_mode'),
+                no_additional_context=st.checkbox('Narrative summary context has no additional hardware qualifiers', key=prefix+'context'),
                 excess={}, roles={})
+            if ct:
+                st.caption('CT reuses the independent Vertical well/temperature, Main formulation, preparation and confirmed Lab observations above. Final field displacement and CT capacity still require rig-site confirmation.')
+                stage=(choices or {}).get('ct_stage_choice',{})
+                if stage.get('volume_input_sha256')==report.digest(fluid_inputs.get('Main',{}).get('volume')):
+                    if not stage['implicit']:
+                        procedure['ct_stage_count']=st.selectbox('CT stage count for current Main volume',stage['counts'],index=None,
+                            key=prefix+'stages:'+stage['main_volume'])
+                else:st.info('Inspect source Hardware choices for the current Main volume before selecting CT stages.')
+            if not procedure['no_additional_context']:
+                procedure['placement_context_rows']=st.multiselect('Narrative source summary context rows',list(scopes['summary_context']),format_func=lambda token:scopes['summary_context'][token]['label'],key=prefix+'summary_rows')
+                procedure['additional_context_selected']=st.checkbox('I confirm the selected narrative hardware qualifiers',key=prefix+'qualifiers_confirmed')
+            if 'TIE BACK' in (job or ''):
+                procedure['host_row']=st.selectbox('Narrative Tie Back source host',list(scopes['host']),index=None,format_func=lambda token:scopes['host'][token]['label'],key=prefix+'host')
+                procedure['tie_back_origin']=st.selectbox('Narrative Tie Back source origin',options['tie_back_origins'],index=None,key=prefix+'origin')
+                procedure['tie_back_liner_lap_m']=st.number_input('Narrative independent Tie Back liner lap (m MD; optional)',value=None,key=prefix+'tie_lap')
+            if 'SQUEEZE' in (job or ''):
+                procedure['squeeze_scope']=st.selectbox('Narrative Squeeze source scope',options['squeeze_scopes'],index=None,format_func=lambda scope:scope or 'Generic (source-defined)',key=prefix+'scope')
+                procedure['squeeze_context_row']=st.selectbox('Narrative Squeeze source context',list(scopes['summary_context']),index=None,format_func=lambda token:scopes['summary_context'][token]['label'],key=prefix+'squeeze_row')
             if procedure['excess_mode'] == 'apply':
                 for field, label in options['excess_fields']:
-                    procedure['excess'][field] = st.number_input('C09 '+label, value=None, key=prefix+field)
+                    procedure['excess'][field] = st.number_input('Narrative '+label, value=None, key=prefix+field)
             for role in active:
                 if role not in options['roles']: continue
                 key = prefix+role+':'
                 procedure['roles'][role] = {
-                    'top_mode': st.selectbox('C09 '+role+' Top mode', options['top_modes'], index=None, key=key+'top_mode'),
-                    'top_depth': st.number_input('C09 '+role+' Top depth (m MD; Surface permits blank or zero)', value=None, key=key+'top'),
-                    'volume_basis': st.selectbox('C09 '+role+' volume basis', options['volume_bases'], index=None, key=key+'basis'),
-                    'tank_name': st.selectbox('C09 '+role+' mixing tank', options['tanks'].get(job, []), index=None, key=key+'tank'),
-                    'dead_volume_bbl': st.number_input('C09 '+role+' explicit dead volume (bbl)', value=None, key=key+'dead'),
-                    'surface_hardened_hours': st.number_input('C09 '+role+' observed surface-hardened hours', value=None, key=key+'hours')}
-            st.caption('Uses the independently entered cement, fluid rates and hardware above. Vertical ordinary casing only; no measurements or Word corrections are generated.')
-        inputs['procedure'], procedure_status = report.procedure_input(inputs, procedure, catalog)
+                    'top_mode': st.selectbox('Narrative '+role+' Top mode', options['top_modes'], index=None, key=key+'top_mode'),
+                    'top_depth': st.number_input('Narrative '+role+' Top depth (m MD; Surface permits blank or zero)', value=None, key=key+'top'),
+                    'volume_basis': st.selectbox('Narrative '+role+' volume basis', options['volume_bases'], index=None, key=key+'basis')}
+                qualifiers={}
+                if job in options['overlap_jobs']:
+                    overlap=st.number_input('Narrative '+role+' independent Overlap (m; optional)',value=None,key=key+'overlap')
+                    if overlap is not None:qualifiers['overlap_m']=overlap
+                for field,label in options['excess_fields']:
+                    if st.checkbox('Narrative '+role+' override '+label,key=key+field+':selected'):
+                        qualifiers[field]=st.number_input('Narrative '+role+' '+label,value=None,key=key+field)
+                for number,host,label in ([('wet_stands','wet_inside_host_row','wet stands')] if 'LNR' in (job or '') else [])+([('liner_lap_m','liner_lap_host_row','liner lap (m)')] if 'LNR' in (job or '') and 'TIE BACK' not in job else []):
+                    if st.checkbox('Narrative '+role+' include '+label,key=key+number+':selected'):
+                        qualifiers[number]=st.number_input('Narrative '+role+' independent '+label,value=None,key=key+number)
+                        qualifiers[host]=st.selectbox('Narrative '+role+' '+label+' source host',list(scopes['host']),index=None,format_func=lambda token:scopes['host'][token]['label'],key=key+host)
+                if qualifiers:procedure['roles'][role]['qualifiers']=qualifiers
+                if job not in ('CMT PLUG','CMT SQUEEZE'):
+                    procedure['roles'][role]['report_bottom_depth']=st.number_input('Narrative '+role+' independent Word Bottom override (m MD; optional)',value=None,key=key+'report-bottom')
+                if procedure['selected'] or ct:
+                    hours=measurements.get(role,{}).get('surface_hardened_hours')
+                    if hours is None:hours=st.number_input('C09 '+role+' observed surface-hardened hours',value=None,key=key+'hours')
+                    procedure['roles'][role]['surface_hardened_hours']=hours
+            st.caption('Independent source job, fluid, Hardware and placement context. CT needs current measured review and the original operational gate. Non-CT Summary-only needs no C09 preparation measurements; narrative findings are read-only.')
+        inputs['procedure'], procedure_status = report.procedure_input(inputs, procedure, catalog,choices=choices)
         if procedure['selected']: st.text('C09: '+procedure_status)
+        if procedure['automatic_summary'] and not summary_conflict:
+            inputs['summary'], summary_status = report.procedure_input(inputs, procedure, catalog, summary_only=True,choices=choices)
+            st.text('C08 automatic: '+summary_status)
     # Include incomplete drafts, not just admitted operators, in stale-result invalidation.
     draft = {'job': job, 'mud': mud, 'active': active, 'fluid_inputs': fluid_inputs, 'slurries': slurries,
         'hardware_on': hardware_on, 'hardware': hardware, 'lab_on': lab_on, 'conditions': conditions,
         'well_context':well_context,
-        'measurements': measurements, 'measured_fluid': measured_fluid, 'neat_confirmations':neat_confirmations,
+        'measurements': measurements, 'mud_system_measurements':mud_system_measurements, 'measured_fluid': measured_fluid, 'neat_confirmations':neat_confirmations,
         'measured_fluids': measured_fluids, 'lab_confirmed': lab_confirmed, 'lab_groups': lab_groups,
+        'lab_lots':lab_lots,'lab_lot_rows':lab_lot_rows,
         'summary_text': text, 'approval': approval, 'confirmed': confirmed, 'procedure': procedure,
-        'standalone_spacer': spacer_context}
+        'standalone_spacer': spacer_context, 'preflush_config':preflush_context,'preparation':preparation}
     raw = upload.getvalue() if upload else b''
     revision = report.submission_revision(raw,upload.name if upload else None,inputs,draft)
     if session.invalidate(revision): st.session_state.pop('engineer_message', None)
@@ -240,7 +337,9 @@ def main():
     with st.expander('Review committed independent inputs'):
         with st.container(key='g07-input-review'):
             st.code(json.dumps({'revision':revision,'inputs':inputs,'draft':draft},sort_keys=True,indent=2),language='json')
-    if st.button('Run Check', disabled=not(upload and job and mud and active) or admission['status'] in ('INPUT_INCOMPLETE','INPUT_REJECTED'), type='primary'):
+    independent_runnable=(fop is not None or hop is not None or sop is not None and not procedure['automatic_summary']
+        or lop is not None and (bool(conditions) or any(bool(qc) for qc in measurements.values())))
+    if st.button('Run Check', disabled=not(upload and job and mud and active) or summary_conflict or admission['status'] in ('INPUT_INCOMPLETE','INPUT_REJECTED') and not independent_runnable, type='primary'):
         session.result = None; st.session_state.pop('engineer_message', None)
         try:
             with st.spinner('Running supplied source-backed checks'):
@@ -412,7 +511,7 @@ def main():
         st.info('NOT_RUN — enter independent inputs and select Run Check. Previous results and messages are cleared when document or inputs change.')
     with st.expander('Coverage and blocked dependencies'):
         for name, status in report.BLOCKED.items(): st.text(name+': '+status)
-        st.text('Cover/document control, survey, centralizer, pore/frac, IOD, images, schematic and charts are excluded. Only the explicit C10 selected-cell copy can offer a new DOCX; no automatic sending is available.')
+        st.text('Tubular and Casing Hardware Word claims, cover/document control, survey, centralizer, pore/frac, IOD, images, schematic and charts are excluded. Equipment inputs support source calculations only. Only the explicit C10 selected-cell copy can offer a new DOCX; no automatic sending is available.')
 
 
 if __name__ == '__main__': main()
