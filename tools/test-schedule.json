@@ -7,7 +7,9 @@
     "tests/test_c07.py",
     "tests/test_c08.py",
     "tests/test_c10.py",
-    "tests/test_g08a4_preview.py"
+    "tests/test_g08a4_preview.py",
+    "c03/test_c03.py",
+    "tests/test_g06b.py"
   ],
   "B": [
     "c02/test_c02.py",
@@ -21,8 +23,6 @@
     "tests/test_r2a_coverage.py"
   ],
   "C": [
-    "c03/test_c03.py",
-    "tests/test_g06b.py",
     "tests/test_g07.py"
   ]
 }
