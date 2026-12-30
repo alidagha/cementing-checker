@@ -326,14 +326,23 @@ def test_r4_baseline_copy_projection_immutable_and_no_source_calls(checked,proof
     s,path,before=checked;original=path.read_bytes();snapshot=g.digest(before)
     def forbidden(*args,**kwargs):pytest.fail('Audit invoked engineering/source execution')
     monkeypatch.setattr(c,'propose',forbidden);monkeypatch.setattr(c,'apply',forbidden);monkeypatch.setattr(source,'request',forbidden)
-    baseline=s.generate_audit();text=audit_text(baseline['bytes']);assert 'BASELINE AUDIT' in text and 'No corrected copy created/current' in text
-    assert before['document_sha256'] in text and before['report_id'] in text and 'PARTIAL_FINDINGS_ONLY' in text
+    baseline=s.generate_audit();text=audit_text(baseline['bytes']);assert 'Original Program Review' in text and 'No corrections made' in text
+    assert before['document_sha256'] not in text and before['report_id'] not in text
+    assert 'V. Cementing Program' in text and 'Yield' in text and '9.900 cuft/sk' in text
+    model=a.projection(before,s.copy_proposal,None,baseline['receipt']['generated_utc'])
+    assert model['private']['report_id']==before['report_id'] and model['private']['original_sha256']==before['document_sha256']
+    assert len(model['private']['judgments'])==sum(len(row['Judgments']) for row in before['rows'])
+    assert all(item['disposition'] for item in model['private']['judgments'])
     assert 'Tubular and Casing Hardware' not in text
     with pytest.raises(ValueError):s.current_created_copy([],False)
     assert s.current_audit()==baseline  # ordinary no-selection rerun does not revoke baseline
     retain_copy(s,proof['copies']['yield']);copy=deepcopy(s.copy_output);artifact=s.generate_audit();text=audit_text(artifact['bytes'])
-    assert 'BEFORE / AFTER AUDIT' in text and 'DISCREPANCY -> MATCH' in text and copy['receipt']['output_sha256'] in text
-    assert 'Not reverified on corrected copy' in text and '999.9 sks' in text and 'dependency_group_complete: false' in text
+    assert 'Corrected Program Review' in text and 'Corrections made' in text and '1.818 cuft/sk' in text
+    assert copy['receipt']['output_sha256'] not in text
+    assert a.projection(before,s.copy_proposal,copy,artifact['receipt']['generated_utc'])['private']['copy_sha256']==copy['receipt']['output_sha256']
+    assert 'Original finding — not rechecked after correction' in text and '999.9 sks' in text
+    assert 'Outstanding discrepancies' in text and 'Laboratory Report' in text
+    assert all(value not in text for value in ('PARTIAL_FINDINGS_ONLY','NOT_VERIFIABLE','UNIMPLEMENTED','SHA256','body_block','dependency_group_complete','C02','C10','W2 HOLD','Golden'))
     assert g.digest(s.current())==snapshot and s.copy_output==copy and path.read_bytes()==original
     assert all(value not in text for value in (s.session_id,str(s.folder)))
     for value,name in ((baseline,'baseline-audit.docx'),(artifact,'copy-audit.docx')):(tmp_path/name).write_bytes(value['bytes'])
@@ -367,9 +376,20 @@ def test_r4_invalidation_failure_and_literal_bounds(checked,proof,monkeypatch):
 def test_r4_group_audit_keeps_B4_authority_and_no_edit_member(r3c_group_control,tmp_path):
     s,path,op,prep,source,original,_,baseline=r3c_group_control;inspection=s.inspect_copy_proposals();group=inspection['proposal']['row_groups'][0]
     created=s.create_selected_copy(group['required_ids'],True);artifact=s.generate_audit();text=audit_text(artifact['bytes'])
-    assert 'Cementing Program' in text and 'Reverified MATCH; not selected or edited' in text
-    assert 'C02 raw-only B4 locations remain UNIMPLEMENTED' in text and created['receipt']['output_sha256'] in text
-    assert 'Group Liquid' in text and 'Not reverified on corrected copy' in text
+    assert 'Cementing Program' in text and 'Other values in the selected material row were rechecked' in text
+    assert 'C02' not in text and 'UNIMPLEMENTED' not in text and created['receipt']['output_sha256'] not in text
+    import audit_report as a
+    model=a.projection(baseline,inspection,created,artifact['receipt']['generated_utc'])
+    assert model['private']['copy_sha256']==created['receipt']['output_sha256']
+    assert model['private']['completed_additives_rows']==created['transaction']['completed_additives_rows']
+    assert len(model['private']['judgments'])==sum(len(row['Judgments']) for row in baseline['rows'])
+    assert all(e['disposition'] for e in model['private']['judgments'])
+    raw_only=[e for e in model['private']['judgments'] if e['adapter']=='C02' and e['original']['result']=='UNIMPLEMENTED']
+    assert raw_only and all(e['original']['result']=='UNIMPLEMENTED' for e in raw_only)
+    assert '168.8' in text and '9999' in text and 'Corrected' in text
+    assert 'Group Liquid' in text and '15.34 gal' in text and 'Original finding — not rechecked after correction' in text
+    assert len(model['private']['selected_edits'])==3
+    assert not any(e['parameter']=='(lbs or gal)/bbl' for e in model['private']['selected_edits'])
     assert s.current()==baseline and source.read_bytes()==original
     (tmp_path/'group-audit.docx').write_bytes(artifact['bytes'])
 
@@ -381,14 +401,48 @@ def test_r4_actual_incomplete_run_and_complete_literal_projection(tmp_path):
     s=g.PrivateSession();source=fixture(s.folder/'incomplete-control.docx');op=operator();op['slurries']['Main']['density_pcf']=None
     path=s.store('incomplete.docx',source.read_bytes());before=deepcopy(s.check(path,submitted(op)))
     assert before['run_outcome']=='INPUT_INCOMPLETE'
-    artifact=s.generate_audit();text=audit_text(artifact['bytes']);assert 'BASELINE AUDIT' in text and 'INPUT_INCOMPLETE' in text and 'No corrected copy created/current' in text
-    assert 'Not applicable / not run' in text and 'no engineering pass percentage' in text.lower()
+    artifact=s.generate_audit();text=audit_text(artifact['bytes']);assert 'Original Program Review' in text and 'The review is incomplete' in text and 'No corrections made' not in text
+    assert 'Corrections made' not in text and 'INPUT_INCOMPLETE' not in text
+    assert 'Engineering review required' in text or 'Further engineering review' in text
+    assert 'not program approval' in text and 'SHA256' not in text
     model=a.projection(before,None,None,artifact['receipt']['generated_utc'])
-    findings=next(b['table'] for b in model['blocks'] if 'table' in b and b['table'][0][0]=='Adapter / section / role')
-    assert len(findings)-1==sum(len(r['Judgments']) for r in before['rows'])
+    assert model['private']['report_id']==before['report_id']
+    assert len(model['private']['judgments'])==sum(len(r['Judgments']) for r in before['rows'])
+    assert all(e['disposition'] for e in model['private']['judgments'])
     assert s.current()==before and s.current_audit()==artifact
     with pytest.raises(ValueError):s.current_created_copy([],False)
     assert s.current_audit()==artifact
     s.invalidate('new-independent-input')
     assert s.current_audit() is None
     (tmp_path/'incomplete-audit.docx').write_bytes(artifact['bytes'])
+
+
+def test_r4_engineering_projection_conflicts_and_template_boundary(checked,proof):
+    import audit_report as a
+    s,_,before=checked
+    stamp='2026-12-30T00:00:00+00:00'
+    row=next(row for row in before['rows'] if any(j['finding'].get('field')=='yield' for j in row['Judgments']))
+    actual=next(j for j in row['Judgments'] if j['finding'].get('field')=='yield')
+    model=a.projection(before,None,None,stamp)
+    assert len(model['private']['judgments'])==sum(len(r['Judgments']) for r in before['rows'])
+    # Adversarial projection-only shape, never source/session-admitted evidence:
+    # preserve the actual numbers but introduce conflicting result judgments.
+    conflict=deepcopy(before);target=next(r for r in conflict['rows'] if r['Judgments'][0]['finding'].get('locator')==actual['finding']['locator'])
+    opposite=deepcopy(actual);opposite['finding']['result']='MATCH';target['Judgments'].append(opposite)
+    shown=a.projection(conflict,None,None,stamp)
+    text='\n'.join(b['paragraph'] if 'paragraph' in b else str(b['table']) for b in shown['blocks'])
+    assert 'Conflicting findings' in text and actual['finding']['raw_reported_text'] in text
+    assert len(shown['private']['judgments'])==len(model['private']['judgments'])+1
+    hidden=deepcopy(before);target=next(r for r in hidden['rows'] if r['Judgments'][0]['finding'].get('locator')==actual['finding']['locator']);target['Status']+=' UI: NOT_VERIFIABLE'
+    hidden_model=a.projection(hidden,None,None,stamp)
+    refused=[e for e in hidden_model['private']['judgments'] if e['field']=='yield']
+    assert len(refused)==1 and refused[0]['disposition']=='review'
+    with pytest.raises(ValueError):a.projection(hidden,proof['inspection'],proof['copies']['yield'],stamp)
+    duplicate_copy=deepcopy(proof['copies']['yield']);duplicate_copy['transaction']['selected']*=2
+    with pytest.raises(ValueError):a.projection(before,proof['inspection'],duplicate_copy,stamp)
+    unknown=deepcopy(before);target=next(r for r in unknown['rows'] if r['Judgments'][0]['finding'].get('locator')==actual['finding']['locator']);target['Judgments'][0]['finding']['field']='unknown_internal_label'
+    mapped=a.projection(unknown,None,None,stamp)
+    assert any(e['field']=='unknown_internal_label' and e['disposition']=='discrepancy' for e in mapped['private']['judgments'])
+    assert 'Yield' in str(mapped['blocks']) and 'unknown_internal_label' not in str(mapped['blocks'])
+    assert a._shown(0)=='0' and a._shown('')=='Blank' and a._shown('-')=='-' and a._shown('N/A')=='N/A'
+    assert s.current()==before
