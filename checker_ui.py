@@ -476,9 +476,11 @@ def main():
                     for p in inspection['proposal']['proposals']]), hide_index=True, width='stretch')
                 for text in inspection['proposal']['limitations']: st.text(text)
                 selected_ids = []
+                if inspection['proposal']['schema']=='c10.2':st.caption('For a new Additives dosage/gross cell, explicitly select every discrepant cell of the same named row, including base quantity. MATCH cells are only reverified. Other dependencies and C03–C09 remain manual/not reverified.')
                 for item in inspection['proposal']['proposals']:
                     if item['action'] != 'SELECTABLE': continue
                     label = 'C10 '+item['slurry']+' '+item['field']+': '+report.ascii_text(item['original_raw_text'])+' -> '+report.ascii_text(item['replacement'])
+                    if 'material_identity' in item:label+=' [Item '+item['material_identity'][0]+'; '+item['material_identity'][1]+'; '+item['material_identity'][2]+']'
                     if st.checkbox(label, key='c10:'+inspection['proposal_id']+':'+item['finding_id']):
                         selected_ids.append(item['finding_id'])
                 if not any(p['action'] == 'SELECTABLE' for p in inspection['proposal']['proposals']):
@@ -488,7 +490,13 @@ def main():
                 created = None
                 try: created = session.current_created_copy(selected_ids, consent)
                 except (BadZipFile, ValueError, RuntimeError, OSError, KeyError, TypeError): pass
-                if st.button('Create selected-copy DOCX', disabled=not(selected_ids and consent)):
+                group_ready=True
+                if inspection['proposal']['schema']=='c10.2' and selected_ids:
+                    from c10_corrections import group_selection
+                    try:group_selection(inspection['proposal'],[p for p in inspection['proposal']['proposals'] if p['finding_id'] in selected_ids])
+                    except ValueError:
+                        group_ready=False;st.text('Incomplete Additives row selection: select every discrepant member of this row explicitly. No copy is available.')
+                if st.button('Create selected-copy DOCX', disabled=not(selected_ids and consent and group_ready)):
                     try:
                         with st.spinner('Applying and rechecking exact selected cells'):
                             created = session.create_selected_copy(selected_ids, consent)
@@ -496,7 +504,8 @@ def main():
                         created = None
                         st.error('NOT_VERIFIABLE: C10 creation/recheck or private cleanup failed. No download is credited; original and baseline unchanged.')
                 if created is not None:
-                    st.text('C10: COPY_CREATED — selected C02 cells rechecked; dependent program remains partial/manual.')
+                    if created['transaction'].get('completed_additives_rows'):st.text('C10: COPY_CREATED — selected Additives row source rechecked; dependent program remains partial/manual.')
+                    else:st.text('C10: COPY_CREATED — selected C02 cells rechecked; dependent program remains partial/manual.')
                     st.text('C10 copy receipt: '+created['receipt']['copy_run_id'])
                     st.caption('C10 delivery requires the current selection, consent and run. Changing them, independent inputs or the upload revokes subsequent transfers. Saved files cannot be recalled. PARTIAL_FINDINGS_ONLY; original Word unchanged.')
                     try:

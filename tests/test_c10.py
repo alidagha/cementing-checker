@@ -447,3 +447,74 @@ def test_r3b_original_additives_material_unit_and_role_boundaries(r3_source_cont
         else:assert not candidates
         assert any(p['field']=='density' and p['action']=='SELECTABLE' for p in preview['proposals'])
     assert path.read_bytes()==raw
+
+
+@pytest.fixture(scope='module')
+def r3c_group_control():
+    import g07_report as g
+    from engineering_source import request
+    from test_g07 import submitted
+    op=operator(additives=[
+        {'Name':'Group Powder','Material Type':'Custom Powder','Physical State':'Powder','Mix Method':'In Mix Water','User Input':1,'Density':1.4},
+        {'Name':'Group Liquid','Material Type':'Custom Liquid','Physical State':'Liquid','Mix Method':'In Mix Water','User Input':0.1,'Density':1.2}])
+    prep={'Main':{'tank_name':'Mud Reserve Tanks','dead_volume_bbl':5}}
+    s=g.PrivateSession();source=c10.ROOT/'tmp'/('r3c-source-'+s.session_id+'.docx')
+    reference=request('render_cement',{'cement_operator':op,'preparation':prep},docx=str(source))
+    original=source.read_bytes();doc=Document(source)
+    t=next(t for t in doc.element.body if t.tag==qn('w:tbl') and c10.text_of(t.findall(qn('w:tr'))[0])=='Main Cement Slurry Additives Data')
+    for row in t.findall(qn('w:tr'))[2:]:
+        cells=row.findall(qn('w:tc'));liquid=c10.text_of(cells[1])=='Group Liquid'
+        for col,text in {3:'9999 gal' if liquid else '9999',4:'99 gal/sk' if liquid else '99',6:'9999 gal' if liquid else '9999'}.items():
+            nodes=list(cells[col].iter(qn('w:t')));assert len(nodes)==1;nodes[0].text=text
+    from io import BytesIO
+    stream=BytesIO();doc.save(stream);path=s.store('original-grid.docx',stream.getvalue());inputs=submitted(op);inputs['preparation']=prep;before=deepcopy(s.check(path,inputs))
+    assert before['results']['Cementing Program']['status']=='PARTIAL_FINDINGS_ONLY'
+    yield s,path,op,prep,source,original,reference,before
+
+
+def test_r3c_explicit_group_source_recheck_and_exact_package(r3c_group_control):
+    from io import BytesIO
+    s,path,op,prep,source,original,reference,before=r3c_group_control;raw=path.read_bytes();input_sha=c10.digest([op,prep]);preview=s.inspect_copy_proposals()['proposal']
+    assert preview['schema']=='c10.2' and len(preview['row_groups'])==2
+    legacy=c10.ROOT/'tmp'/('legacy-'+s.session_id+'.docx');legacy.write_bytes(raw)
+    old=c10.propose(legacy,op);assert old['schema']=='c10.1' and not any(p.get('authority')=='B4' for p in old['proposals'])
+    groups=preview['row_groups'];powder=next(g for g in groups if g['material_identity'][1]=='Group Powder');liquid=next(g for g in groups if g['material_identity'][1]=='Group Liquid')
+    assert len(powder['required_ids'])==len(liquid['required_ids'])==3
+    assert powder['members'][2]['finding']['result']=='MATCH'  # col5 untouched
+    one=next(p['finding_id'] for p in preview['proposals'] if p.get('authority')=='B4' and p.get('row_group_id')==powder['group_id'])
+    with pytest.raises(ValueError):s.create_selected_copy([one],True)
+    assert s.copy_output is None
+    for ids in (powder['required_ids'],powder['required_ids']+liquid['required_ids']):
+        created=s.create_selected_copy(ids,True);tx=created['transaction'];assert tx['dependency_group_complete'] is False
+        assert len(tx['completed_additives_rows'])==(1 if len(ids)==3 else 2)
+        wanted={p['finding_id']:p for p in tx['selected']};assert not any(p['locator']['column']==5 for p in wanted.values())
+        with zipfile.ZipFile(path) as a,zipfile.ZipFile(BytesIO(created['bytes'])) as b:
+            assert a.namelist()==b.namelist();xml=a.read('word/document.xml');doc=Document(path);edits=[]
+            for p in wanted.values():
+                f=next(m['finding'] for g in groups for m in g['members'] if c10.key(m['finding'])==c10.key(p));begin,end=c10.spans(xml)[c10.target(doc,f)];edits.append((begin,end,p['replacement'].encode()))
+            for begin,end,text in sorted(edits,reverse=True):xml=xml[:begin]+text+xml[end:]
+            assert b.read('word/document.xml')==xml and all(a.read(n)==b.read(n) for n in a.namelist() if n!='word/document.xml')
+        if len(ids)==3:assert any(f['slurry']=='Main' and 'Group Liquid' in str(f['field']) and f['result']=='DISCREPANCY' for f in tx['program_after']['findings'])
+        assert s.current()==before
+    assert path.read_bytes()==raw and source.read_bytes()==original and c10.digest([op,prep])==input_sha
+
+
+def test_r3c_preparation_and_forged_group_fail_closed(r3c_group_control):
+    s,path,op,prep,_,_,_,_=r3c_group_control;private=c10.ROOT/'tmp'/('negative-'+s.session_id+'.docx');private.write_bytes(path.read_bytes());path=private;inspection=s.inspect_copy_proposals();before,request=s._copy_context();context=s._copy_group_context(before,request)
+    for value in (None,-1,True,'5'):
+        bad=deepcopy(context);bad['preparation']['Main']['dead_volume_bbl']=value;bad['request']['preparation_sha256']=c10.digest(bad['preparation'])
+        result=c10._session_propose(path,op,bad)
+        assert not any(p.get('authority')=='B4' and p['action']=='SELECTABLE' for p in result.get('proposals',[]))
+    for prep in ({},{'Main':{'dead_volume_bbl':None}},{'Main':{'dead_volume_bbl':0}}):
+        ctx=deepcopy(context);ctx['preparation']=prep;ctx['request']['preparation_sha256']=c10.digest(prep);p=c10._session_propose(path,op,ctx)
+        assert bool(p.get('row_groups')) is (prep=={'Main':{'dead_volume_bbl':0}})
+    selected=[p for p in inspection['proposal']['proposals'] if p['finding_id'] in inspection['proposal']['row_groups'][0]['required_ids']]
+    for change in ('replacement','role','locator','duplicate','context'):
+        chosen=deepcopy(selected);ctx=deepcopy(context)
+        if change=='replacement':chosen[-1]['replacement']='0'
+        elif change=='role':chosen[-1]['slurry']='Tail'
+        elif change=='locator':chosen[-1]['locator']['row']+=1
+        elif change=='duplicate':chosen.append(chosen[0])
+        else:ctx['preparation']['Main']['dead_volume_bbl']=9
+        out=path.with_name('forged-group-'+change+'.docx');result=c10._session_apply(path,op,{'schema':'c10.2','bindings':inspection['proposal']['bindings'],'selected':chosen},out,ctx)
+        assert result['transaction_status']=='NO_COPY_CREATED' and not out.exists()

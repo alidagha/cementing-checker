@@ -295,3 +295,20 @@ def test_r3b_original_additives_current_session_copy(r3_source_control):
     with pytest.raises(ValueError):other.current_created_copy(chosen,True)
     with pytest.raises(ValueError):s.current_created_copy([],True)
     assert s.copy_output is None and source.read_bytes()==original
+
+
+from test_c10 import r3c_group_control
+
+
+def test_r3c_current_group_receipt_and_forged_program_refused(r3c_group_control):
+    s,path,op,prep,source,original,_,baseline=r3c_group_control;inspection=s.inspect_copy_proposals();group=inspection['proposal']['row_groups'][0];ids=group['required_ids']
+    with pytest.raises(ValueError):s.create_selected_copy(ids,False)
+    created=s.create_selected_copy(ids,True);assert created['transaction']['completed_additives_rows']==[group['group_id']]
+    assert s.current()==baseline
+    other=g.PrivateSession();other.copy_output=deepcopy(created)
+    with pytest.raises(ValueError):other.current_created_copy(ids,True)
+    # Resealing transport metadata cannot authenticate forged B4 source identity.
+    value=deepcopy(created);value['transaction']['program_after']['reference']['source_module_sha256']['phase_5_cement.py']='0'*64
+    value['receipt']['transaction_sha256']=g.digest(value['transaction']);value['copy_id']=g.digest({k:v for k,v in value.items() if k not in ('bytes','copy_id')});s.copy_output=value
+    with pytest.raises(ValueError):s.current_created_copy(ids,True)
+    assert s.copy_output is None and source.read_bytes()==original and s.current()==baseline

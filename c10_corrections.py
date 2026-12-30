@@ -92,10 +92,18 @@ def literal(element, document):
         if base is not None: pending.append(base.get(qn('w:val')))
 
 
+GROUP_SCHEMA='c10.2'
+GROUP_HEADERS={4:'(lbs or gal)/sk',5:'(lbs or gal)/bbl',6:'lbs or gal (with dead Vol.)'}
+
+
+def group_column(finding):
+    return next((col for col,label in GROUP_HEADERS.items() if str(finding.get('field','')).startswith('cement_program.additives.') and finding['field'].endswith('.'+label)),None)
+
+
 def original_additives_grid(table, finding):
     """Only the pinned ordinary Additives table's omitted trailing grid column."""
-    if (finding.get('field')!='field_additive' or finding.get('slurry') not in ORDINARY
-            or finding['locator']['column']!=3 or finding['locator']['row']<2):
+    if (finding.get('slurry') not in ORDINARY or finding['locator']['row']<2
+            or finding['locator']['column']!=(3 if finding.get('field')=='field_additive' else group_column(finding))):
         raise Refusal('ORIGINAL_ADDITIVES_GRID_NOT_PROVED')
     rows=table.findall(qn('w:tr'));grid=table.findall(qn('w:tblGrid'))
     if (len(grid)!=1 or len(grid[0])!=8 or any(n.tag!=qn('w:gridCol') for n in grid[0])
@@ -137,7 +145,7 @@ def target(document, finding):
     row = table.findall(qn('w:tr'))[loc['row']]
     cells = row.findall(qn('w:tc'))
     grid = table.find(qn('w:tblGrid'))
-    if (grid is not None and len(grid)==8 and finding.get('field')=='field_additive'
+    if (grid is not None and len(grid)==8 and (finding.get('field')=='field_additive' or group_column(finding))
             and text_of(table.findall(qn('w:tr'))[0])==finding.get('slurry','')+' Cement Slurry Additives Data'):
         original_additives_grid(table, finding)
     else:
@@ -146,7 +154,7 @@ def target(document, finding):
         if grid is None or len(grid) != len(cells): raise Refusal('IRREGULAR_PHYSICAL_GRID')
     title = table.findall(qn('w:tr'))[0].findall(qn('w:tc'))
     suffix = 'Data' if finding.get('field') in ('yield','density') else 'Blend Data'
-    if finding.get('field')=='field_additive':
+    if finding.get('field')=='field_additive' or group_column(finding):
         suffix = 'Additives Data' if text_of(title[0]).endswith(' Slurry Additives Data') else 'Blend Data'
     # The source title is one physical cell, never duplicate title cells deduplicated by text.
     if (len(title)!=1 or text_of(title[0])!=finding.get('slurry','')+' Cement Slurry '+suffix):
@@ -276,6 +284,162 @@ def proposals(path, operator):
             'Every original C02 finding is retained; other adapters/coverage remain unverified, not repaired']}
 
 
+def program_comparison(path, operator, c02, preparation):
+    from cement_program import compare_document
+    return compare_document(path,operator,{'c02':c02,'source_document_sha256':c02['source_document_sha256']},preparation)
+
+
+def program_equal(left, right):
+    """Only source-validated cold/warm trace variation may differ."""
+    from copy import deepcopy
+    a,b=deepcopy(left),deepcopy(right)
+    for value in (a,b):
+        ref=value['reference']
+        if not {'phase_5_cement.py:build_cement_tables','phase_10_procedure.py:_word_program_quantities'}<=set(ref['source_calls']):
+            raise Refusal('B4_PRODUCER_TRACE_REQUIRED')
+        ref.pop('source_calls')
+        ref['reference']['cement_reference'].pop('source_calls')
+    return a==b
+
+
+def group_edit(document, member):
+    f=member['finding'];path=target(document,f);loc=f['locator']
+    table=document.element.body[loc['body_block']];rows=table.findall(qn('w:tr'))
+    title=text_of(rows[0]);titles=[text_of(t.findall(qn('w:tr'))[0]) for t in document.element.body.iter(qn('w:tbl')) if t.findall(qn('w:tr'))]
+    cells=rows[loc['row']].findall(qn('w:tc'));identity=[text_of(c) for c in cells[:3]]
+    if titles.count(title)!=1 or identity!=member['material_identity']:
+        raise Refusal('UNIQUE_ADDITIVES_MATERIAL_REQUIRED')
+    if sum([text_of(c) for c in row.findall(qn('w:tc'))[:3]]==identity for row in rows[2:])!=1:
+        raise Refusal('DUPLICATE_ADDITIVES_MATERIAL')
+    if member['replacement']!=f['source_rounded_expected']+(' '+f['unit'] if f['unit'] else ''):
+        raise Refusal('EXACT_B4_SOURCE_DISPLAY_REQUIRED')
+    return path,member['replacement']
+
+
+def session_proposals(path, operator, context):
+    if (type(context) is not dict or set(context)!={'request','preparation'}
+            or type(context['request']) is not dict or type(context['preparation']) is not dict):
+        raise Refusal('CURRENT_SESSION_PREPARATION_REQUIRED')
+    before=proposals(path,operator);request=context['request'];prep=context['preparation']
+    if (set(request)!={'baseline_report_id','session_id','revision','original_document_sha256','original_operator_sha256','source_pins','ordinary_slurries','preparation_sha256'}
+            or request.get('original_document_sha256')!=before['bindings']['original_document_sha256']
+            or request.get('original_operator_sha256')!=digest(operator)
+            or request.get('source_pins')!={k:before['bindings'][k] for k in identities()}
+            or request.get('preparation_sha256')!=digest(prep)
+            or request.get('revision') is not None and type(request['revision']) is not str
+            or not all(type(request.get(k)) is str and request[k] for k in ('session_id','baseline_report_id'))):
+        raise Refusal('CURRENT_SESSION_PREPARATION_BINDING_DRIFT')
+    program=program_comparison(path,operator,before['comparison_before'],prep)
+    before.update(schema=GROUP_SCHEMA,program_before=program,group_context=context,row_groups=[])
+    before['bindings'].update(preparation_sha256=digest(prep),session_request_sha256=digest(request))
+    document=Document(path);extra=[]
+    for f in program['findings']:
+        if group_column(f) and f['result']!='MATCH':
+            extra.append(dict(key(f),original_raw_text=f['raw_reported_text'],replacement=None,
+                action='MANUAL_CORRECTION_REQUIRED',reason='Complete source-proved row and explicit independent DV required',
+                authority='B4',source_function=f['source_function']))
+    before['proposals']+=extra
+    for role,ref in program['reference']['reference']['slurries'].items():
+        if (role not in ORDINARY or operator['job_type'] in ('CMT PLUG WITH CT','CMT SQUEEZE')
+                or ref['gross_available'] is not True or type(prep.get(role,{}).get('dead_volume_bbl')) not in (int,float)):
+            continue
+        for row in ref['additives']:
+            members=[]
+            try:
+                base=[f for f in before['comparison_before']['findings'] if f.get('field')=='field_additive' and f.get('slurry')==role
+                    and f.get('mapping_state')=='IDENTIFIED' and f['result'] in ('MATCH','DISCREPANCY')
+                    and f.get('locator',{}).get('column')==3]
+                base=[f for f in base if [text_of(c) for c in document.element.body[f['locator']['body_block']].findall(qn('w:tr'))[f['locator']['row']].findall(qn('w:tc'))[:3]]==[str(row['Item']),row['Name'],row['Material Type']]]
+                if len(base)!=1:raise Refusal('UNIQUE_C02_BASE_MEMBER_REQUIRED')
+                base=base[0];table=document.element.body[base['locator']['body_block']];original_additives_grid(table,base)
+                path_key,replacement=source_edit(document,base,before['comparison_before']['reference']['slurries'][role])
+                members.append({'finding':base,'replacement':replacement,'authority':'C02'})
+                for col,label in GROUP_HEADERS.items():
+                    matches=[f for f in program['findings'] if f['field']=='cement_program.additives.'+row['Name']+'.'+label
+                        and f['slurry']==role and f['section']=='cement' and f['locator']==dict(base['locator'],column=col)
+                        and f['result'] in ('MATCH','DISCREPANCY')]
+                    if len(matches)!=1:raise Refusal('QUALIFIED_B4_MEMBER_REQUIRED')
+                    member={'finding':matches[0],'replacement':str(row[label]),'authority':'B4',
+                        'material_identity':[str(row['Item']),row['Name'],row['Material Type']]}
+                    group_edit(document,member);members.append(member)
+                with zipfile.ZipFile(path) as z:xml=z.read('word/document.xml')
+                for member in members:
+                    f=member['finding'];pk=target(document,f);a,b=spans(xml)[pk]
+                    if xml[a:b]!=f['raw_reported_text'].encode():raise Refusal('NONLITERAL_GROUP_TEXT')
+                    if f['result']=='MATCH' and f['raw_reported_text']!=member['replacement']:raise Refusal('EXACT_MATCH_MEMBER_DISPLAY_REQUIRED')
+                group={'slurry':role,'material_identity':[str(row['Item']),row['Name'],row['Material Type']],
+                    'members':members,'preparation':ref['preparation']}
+                group['group_id']=digest({'bindings':before['bindings'],'row':group})
+                edits=[]
+                for member in members:
+                    f=member['finding']
+                    if f['result']=='DISCREPANCY':
+                        offers=[p for p in before['proposals'] if key(p)==key(f)]
+                        if len(offers)!=1:raise Refusal('UNIQUE_GROUP_OFFER_REQUIRED')
+                        edits.append((offers[0],member))
+                for offer,member in edits:
+                    offer.update(action='SELECTABLE',replacement=member['replacement'],row_group_id=group['group_id'],material_identity=group['material_identity'],
+                        reason='Explicit coordinated Additives row selection required for any B4 member')
+                before['row_groups'].append(group)
+            except (ValueError,KeyError,IndexError):
+                # Legacy base offers retain their original admission; new B4 cells stay manual.
+                continue
+    for item in before['proposals']:
+        item.pop('finding_id',None);item['finding_id']=digest({'bindings':before['bindings'],'finding':item})
+    for group in before['row_groups']:
+        group['required_ids']=[p['finding_id'] for p in before['proposals'] if p.get('row_group_id')==group['group_id']]
+    before['limitations']+=['B4 row groups require every discrepant member explicitly selected; MATCH members are reverified, never edited. Only the selected row display is complete; all other engineering dependencies and C03-C09 remain manual/not reverified.']
+    return before
+
+
+def group_selection(before, selected):
+    ids={p['finding_id'] for p in selected};groups=[]
+    for p in selected:
+        if p.get('authority')=='B4':
+            matches=[g for g in before.get('row_groups',[]) if g['group_id']==p.get('row_group_id')]
+            if len(matches)!=1 or not set(matches[0]['required_ids'])<=ids:raise Refusal('INCOMPLETE_EXPLICIT_ADDITIVES_ROW_SELECTION')
+            if matches[0] not in groups:groups.append(matches[0])
+    return groups
+
+
+def verify_group_recheck(before, after, program_after, selected):
+    groups=group_selection(before,selected)
+    b4={digest(p['locator']):p for p in selected if p.get('authority')=='B4'}
+    wanted={digest(key(p)):p for p in selected if p.get('authority')!='B4'}
+    old=before['comparison_before'];new=after
+    if ({k:v for k,v in old['reference'].items() if k!='source_calls'}!={k:v for k,v in new['reference'].items() if k!='source_calls'}
+            or not {'phase_5_cement.py:build_cement_tables','phase_10_procedure.py:_word_program_quantities'}<=set(new['reference']['source_calls'])):
+        raise Refusal('GROUP_C02_SOURCE_IDENTITY_DRIFT')
+    if len(old['findings'])!=len(new['findings']) or old['reference']['slurries']!=new['reference']['slurries']:
+        raise Refusal('GROUP_C02_REFERENCE_OR_CLAIM_DRIFT')
+    for a,b in zip(old['findings'],new['findings']):
+        if key(a)!=key(b):raise Refusal('GROUP_C02_LOCATOR_DRIFT')
+        if digest(key(a)) in wanted:
+            if b['result']!='MATCH' or b['raw_reported_text']!=wanted[digest(key(a))]['replacement']:raise Refusal('GROUP_C02_RECHECK_FAILED')
+        elif digest(a['locator']) in b4:
+            p=b4[digest(a['locator'])]
+            mutable={'source_document_sha256','raw_reported_text','parser_value_state','reported_state'}
+            if (a['mapping_state']!='UNIMPLEMENTED' or b['raw_reported_text']!=p['replacement']
+                    or {k:v for k,v in a.items() if k not in mutable}!={k:v for k,v in b.items() if k not in mutable}):
+                raise Refusal('B4_RAW_ONLY_C02_DRIFT')
+        elif {k:v for k,v in a.items() if k!='source_document_sha256'}!={k:v for k,v in b.items() if k!='source_document_sha256'}:
+            raise Refusal('GROUP_UNSELECTED_C02_DRIFT')
+    old=before['program_before'];new=program_after
+    if (not program_equal({'reference':old['reference']},{'reference':new['reference']})
+            or new['source_document_sha256']!=after['source_document_sha256']
+            or any(f['source_document_sha256']!=new['source_document_sha256'] for f in new['findings'])
+            or len(old['findings'])!=len(new['findings'])):raise Refusal('B4_REFERENCE_DRIFT')
+    all_members={digest(key(m['finding'])):m for g in groups for m in g['members'] if m['authority']=='B4'}
+    for a,b in zip(old['findings'],new['findings']):
+        if key(a)!=key(b):raise Refusal('B4_LOCATOR_DRIFT')
+        p=all_members.get(digest(key(a)))
+        if p:
+            if b['result']!='MATCH' or b['raw_reported_text']!=p['replacement']:raise Refusal('B4_MEMBER_NOT_MATCH')
+        elif {k:v for k,v in a.items() if k!='source_document_sha256'}!={k:v for k,v in b.items() if k!='source_document_sha256'}:
+            raise Refusal('UNSELECTED_B4_DRIFT')
+    return [g['group_id'] for g in groups]
+
+
 def package_copy(original, changes):
     with zipfile.ZipFile(BytesIO(original)) as src:
         xml = src.read('word/document.xml'); offsets = spans(xml); edits = []
@@ -309,6 +473,11 @@ def recheck(path, before, selected):
     import c02_compare as cc
     after = cc.compare_document(path, before['comparison_before']['reference']['operator_inputs'])
     if after['status']!='PARTIAL_FINDINGS_ONLY': raise Refusal('RECHECK_UNAVAILABLE_NOT_VERIFIABLE')
+    if before['schema']==GROUP_SCHEMA:
+        program_after=program_comparison(path,before['comparison_before']['reference']['operator_inputs'],after,before['group_context']['preparation'])
+        before['completed_additives_rows']=verify_group_recheck(before,after,program_after,selected)
+        before['program_after']=program_after
+        return after
     old = before['comparison_before']['findings']; new = after['findings']
     if len(old)!=len(new): raise Refusal('RECHECK_CLAIM_LOSS')
     wanted = {digest(key(x)):x for x in selected}
@@ -340,12 +509,12 @@ def verify_json_files(files, operator, selection):
             raise Refusal('INPUT_JSON_DRIFT')
 
 
-def execute(docx, operator, selection=None, output=None, json_inputs=None):
+def execute(docx, operator, selection=None, output=None, json_inputs=None, _session_context=None):
     verify_json_files(json_inputs,operator,selection)
-    path = private_path(docx); before = proposals(path, operator)
+    path = private_path(docx); before = proposals(path, operator) if _session_context is None else session_proposals(path,operator,_session_context)
     if selection is None and output is None: return before
     if (type(selection) is not dict or set(selection)!={'schema','bindings','selected'}
-            or selection['schema']!=SCHEMA or selection['bindings']!=before['bindings']):
+            or selection['schema']!=before['schema'] or selection['bindings']!=before['bindings']):
         raise Refusal('STALE_OR_FORGED_BINDINGS')
     selected = selection['selected']
     if not isinstance(selected,list) or not selected or any(type(x) is not dict for x in selected):
@@ -355,12 +524,19 @@ def execute(docx, operator, selection=None, output=None, json_inputs=None):
     for item in selected:
         if item not in before['proposals']: raise Refusal('STALE_OR_FORGED_FINDING_LOCATOR_REPLACEMENT')
         if item['action']!='SELECTABLE': raise Refusal('MANUAL_CORRECTION_REQUIRED')
+    if before['schema']==GROUP_SCHEMA:group_selection(before,selected)
     output = private_path(output,False)
     original = safe_input(path)
     if sha256(original).hexdigest()!=before['bindings']['original_document_sha256']: raise Refusal('ORIGINAL_DRIFT')
     document = Document(BytesIO(original))
     changes=[]
     for item in selected:
+        if item.get('authority')=='B4':
+            members=[m for g in before['row_groups'] for m in g['members'] if key(m['finding'])==key(item)]
+            if len(members)!=1:raise Refusal('UNIQUE_B4_SELECTED_MEMBER_REQUIRED')
+            path_key,replacement=group_edit(document,members[0])
+            if replacement!=item['replacement']:raise Refusal('B4_REPLACEMENT_DRIFT')
+            changes.append((path_key,item['original_raw_text'],replacement));continue
         matches=[f for f in before['comparison_before']['findings'] if key(f)==key(item)]
         if len(matches)!=1:raise Refusal('UNIQUE_CURRENT_FINDING_REQUIRED')
         path_key,replacement=source_edit(document,matches[0],before['comparison_before']['reference']['slurries'][item['slurry']])
@@ -444,6 +620,14 @@ def propose(docx, operator):
 
 def apply(docx, operator, selection, output):
     return call({'docx':str(docx),'operator':operator,'selection':selection,'output':str(output)})
+
+
+def _session_propose(docx,operator,context):
+    return call({'docx':str(docx),'operator':operator,'_session_context':context})
+
+
+def _session_apply(docx,operator,selection,output,context):
+    return call({'docx':str(docx),'operator':operator,'selection':selection,'output':str(output),'_session_context':context})
 
 
 def main():
