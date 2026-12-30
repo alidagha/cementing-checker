@@ -144,3 +144,24 @@ NOT RUN: authentic J01–J15 Golden parity, full-program formula/narrative/Lab p
 native Word/browser, full dependency cascade/corrected-copy A–H, UI/one-page report,
 original App full regression, release/deployment. Owner/architect review and explicit
 merge authorization remain required; no next Batch starts automatically.
+
+
+## R3-A authorized selective ordinary-cement delta — 2026-12-29
+
+The existing C10 transaction additionally admits source-proved C02 density (Slurry Weight, pcf) and field_additive quantities in unique ordinary Cement Slurry Data/Blend Data/Additives Data literal cells. Source recipe/material/type/role, exact quantity column and exact original source display remain mandatory. Powder quantities with implicit units retain that original display; no suffix, rounding or gross-with-DV is invented. Original source layouts that fail regular-grid/single-literal-target proof remain manual, including the seven-cell/eight-column Additives layout at the R3-A checkpoint. No physical guard is relaxed.
+
+Only explicit individual selections plus consent create a new copy. Existing Yield/Sacks behavior, C10 byte-offset edits, source recompare, G07 receipts and authenticated native POST delivery remain. Density/recipe/volume/water/DV/gross/preparation/sequence/placement/Lab/NOTE/Procedure/Summary dependencies are not automatically corrected or reverified; dependency_group_complete stays false. Independent approved inputs, original Word and all unselected content/findings stay unchanged. CT/Squeeze/Scavenger/special fluids, excluded Hardware/charts and all unproved claims remain read-only/manual. PARTIAL_FINDINGS_ONLY, W2 HOLD and authentic Golden/native Word limitations remain. Historical G05 evidence above is retained; no full-program correction, cascade, release or Golden acceptance is claimed.
+
+
+## R3-B original Additives grid — 2026-12-30
+
+The original ordinary cement Additives quantity column is now selectable only with the witnessed eight-grid/seven-cell trailing omission: exact role title spanning eight columns, exact seven-column header, seven unmerged cells and exactly one direct gridAfter=1 in every header/material row, with no leading offset. Column 3 keeps its physical locator. Other irregular/merged layouts remain manual; Scavenger, CT and special fluids gain no correction rights. R3-A historically refused this original layout.
+
+Only explicitly selected source-proved quantity text changes in a private copy, retaining original powder/liquid display and all layout/ZIP protections. Fresh C02 recompare must MATCH each selection; unselected quantities and dependencies remain unchanged and unverified. No cascade, overall PASS, Golden or native Word/Windows certification; PARTIAL_FINDINGS_ONLY and W2 HOLD remain.
+
+
+## R3-C selected Additives row group — 2026-12-30
+
+The current G07 session may additionally offer original ordinary Additives columns 4–6 (two dosage displays and quantity with Dead Volume), only as a source-proved row group with existing base quantity column 3. This c10.2 session extension uses committed independent preparation/DV, genuine C02 and B4 producer references and the exact R3-B original grid. Missing/null/inferred DV withholds the group; explicit validated zero is distinct. The direct Python/CLI c10.1 API remains unchanged.
+
+Selecting any new member requires explicit selection of every discrepant member of the same Item/Name/Material Type/role row. Already-MATCH members are reverified and never edited. No automatic selection or replacement: new private output requires consent, exact selected XML spans, fresh C02 and B4 rechecks, unselected-record protection and current owner-only POST receipt. Only the selected row display is complete; dependency_group_complete remains false. Original report and what-if previews stay unchanged; C03–C09, water/volume/Solution, Lab, NOTES, placement and other dependencies are manual/not reverified on the copy. No dry Blend dependency, CT/special role, generalized layout, engineering suitability, Golden or native Word/Windows certification is added.

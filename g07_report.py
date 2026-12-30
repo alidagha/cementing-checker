@@ -481,7 +481,13 @@ class PrivateSession:
         baseline, request = self._preview_context(roles[0])
         # This chooses no correction: every proposal still needs individual consent.
         request.pop('slurry')
-        return baseline, dict(request, ordinary_slurries=roles)
+        request=dict(request,ordinary_slurries=roles)
+        if 'preparation' in baseline['receipt']['inputs_snapshot'] and baseline['results'].get('Cementing Program',{}).get('status')=='PARTIAL_FINDINGS_ONLY':
+            request['preparation_sha256']=digest(baseline['receipt']['inputs_snapshot']['preparation'])
+        return baseline, request
+
+    def _copy_group_context(self, baseline, request):
+        return {'request':request,'preparation':json.loads(json.dumps(baseline['receipt']['inputs_snapshot']['preparation'],allow_nan=False))}
 
     @contextmanager
     def _copy_bridge(self, original):
@@ -504,19 +510,25 @@ class PrivateSession:
             folder.rmdir()  # Unexpected leftovers/cleanup faults must prevent download.
 
     def _copy_proof(self, proposal, baseline, request):
-        if (proposal['schema'] != 'c10.1' or proposal['status'] != 'PARTIAL_FINDINGS_ONLY'
+        from c10_corrections import EDITABLE_FIELDS, GROUP_SCHEMA, group_column, program_equal
+        grouped='preparation_sha256' in request
+        bindings=dict(request['source_pins'],original_document_sha256=request['original_document_sha256'],operator_sha256=request['original_operator_sha256'])
+        if grouped:bindings.update(preparation_sha256=request['preparation_sha256'],session_request_sha256=digest(request))
+        if (proposal['schema'] != (GROUP_SCHEMA if grouped else 'c10.1') or proposal['status'] != 'PARTIAL_FINDINGS_ONLY'
                 or proposal['transaction_status'] != 'PREVIEW_ONLY'
-                or proposal['bindings'] != dict(request['source_pins'],
-                    original_document_sha256=request['original_document_sha256'], operator_sha256=request['original_operator_sha256'])
+                or proposal['bindings'] != bindings
                 or proposal['comparison_before'] != baseline['results']['C03']['c02']):
             raise Refusal('C10_SOURCE_COMPARISON_OR_BINDING_DRIFT')
+        if grouped and (proposal['group_context']!=self._copy_group_context(baseline,request)
+                or not program_equal(proposal['program_before'],baseline['results']['Cementing Program'])):
+            raise Refusal('C10_CURRENT_B4_BASELINE_REQUIRED')
         ids = [p['finding_id'] for p in proposal['proposals']]
         if len(ids) != len(set(ids)) or any(type(i) is not str or not i for i in ids):
             raise Refusal('C10_PROPOSAL_IDENTITY_NOT_PROVED')
         for item in proposal['proposals']:
             if (item['finding_id'] != digest({'bindings': proposal['bindings'],
                     'finding': {k:v for k,v in item.items() if k != 'finding_id'}})
-                    or item['action'] == 'SELECTABLE' and (item['field'] not in ('yield','sacks')
+                    or item['action'] == 'SELECTABLE' and (item['field'] not in EDITABLE_FIELDS and not (grouped and group_column(item) and item.get('row_group_id') in {g['group_id'] for g in proposal['row_groups']})
                         or item['slurry'] not in request['ordinary_slurries'])):
                 raise Refusal('C10_PROPOSAL_DRIFT')
 
@@ -545,7 +557,10 @@ class PrivateSession:
             siblings = digest([self.volume_preview, self.dv_preview])
             from c10_corrections import propose
             with self._copy_bridge(original) as (source, _):
-                proposal = propose(source, operator)
+                if 'preparation_sha256' in request:
+                    from c10_corrections import _session_propose
+                    proposal=_session_propose(source,operator,self._copy_group_context(baseline,request))
+                else:proposal = propose(source, operator)
                 self._copy_proof(proposal, baseline, request)
                 if safe_input(private_path(source)) != original: raise Refusal('C10_INPUT_COPY_DRIFT')
             if (self._copy_context()[1] != request or digest(self.current()) != before
@@ -574,6 +589,9 @@ class PrivateSession:
         offers = inspection['proposal']['proposals']
         selected = [p for i in selected_ids for p in offers if p['finding_id'] == i and p['action'] == 'SELECTABLE']
         if len(selected) != len(selected_ids): raise Refusal('C10_SELECTION_NOT_PROVED')
+        if inspection['proposal']['schema']=='c10.2':
+            from c10_corrections import group_selection
+            group_selection(inspection['proposal'],selected)
         choice = {'proposal_id':inspection['proposal_id'], 'selected_ids':selected_ids, 'confirmed':True}
         return inspection, selected, choice
 
@@ -602,6 +620,11 @@ class PrivateSession:
                     or value['transaction']['selected'] != selected
                     or value['copy_id'] != digest({k:v for k,v in value.items() if k not in ('bytes','copy_id')})):
                 raise Refusal('C10_COPY_RECEIPT_DRIFT')
+            if value is not None and inspection['proposal']['schema']=='c10.2':
+                from c10_corrections import verify_group_recheck
+                if any(value['transaction'][k]!=inspection['proposal'][k] for k in ('program_before','group_context','row_groups')):raise Refusal('C10_CURRENT_GROUP_BINDING_DRIFT')
+                verified=verify_group_recheck(inspection['proposal'],value['transaction']['comparison_after'],value['transaction']['program_after'],selected)
+                if value['transaction']['completed_additives_rows']!=verified:raise Refusal('C10_CURRENT_ROW_PROOF_DRIFT')
             return value
         except (BadZipFile, ValueError, RuntimeError, OSError, KeyError, TypeError, ArithmeticError):
             revoke(self)
@@ -619,11 +642,14 @@ class PrivateSession:
             original = safe_input(self.document)
             operator = json.loads(json.dumps(baseline['receipt']['inputs_snapshot']['cement'], allow_nan=False))
             siblings = digest([self.volume_preview, self.dv_preview])
-            selection = {'schema':'c10.1', 'bindings':inspection['proposal']['bindings'], 'selected':selected}
+            selection = {'schema':inspection['proposal']['schema'], 'bindings':inspection['proposal']['bindings'], 'selected':selected}
             from c10_corrections import apply, key
             with self._copy_bridge(original) as (source, output):
                 private_path(output, existing=False)
-                result = apply(source, operator, selection, output)
+                if 'preparation_sha256' in request:
+                    from c10_corrections import _session_apply
+                    result=_session_apply(source,operator,selection,output,self._copy_group_context(baseline,request))
+                else:result = apply(source, operator, selection, output)
                 if (result['status'] != 'PARTIAL_FINDINGS_ONLY' or result['transaction_status'] != 'COPY_CREATED'
                         or result['dependency_group_complete'] is not False or result['unchanged_package_parts'] is not True
                         or result['selected'] != selected or result['output_path'] != str(output)
@@ -646,14 +672,21 @@ class PrivateSession:
                             'phase_7_lab.py:build_lab_df_from_phase5'} <= set(after['reference']['source_calls'])
                         or len(after['findings']) != len(old['findings'])):
                     raise Refusal('C10_RECHECK_IDENTITY_DRIFT')
-                wanted = {digest(key(p)):p for p in selected}
-                for a,b in zip(old['findings'], after['findings']):
-                    chosen = wanted.get(digest(key(a)))
-                    if (key(a) != key(b) or chosen is not None and (a['result'] != 'DISCREPANCY'
-                            or b['result'] != 'MATCH' or b['raw_reported_text'] != chosen['replacement'])
-                            or chosen is None and {k:v for k,v in a.items() if k != 'source_document_sha256'} != {
-                                k:v for k,v in b.items() if k != 'source_document_sha256'}):
-                        raise Refusal('C10_SELECTED_OR_UNSELECTED_RECHECK_FAILED')
+                if inspection['proposal']['schema']=='c10.2':
+                    from c10_corrections import verify_group_recheck, program_comparison, program_equal
+                    fresh_program=program_comparison(output,operator,after,baseline['receipt']['inputs_snapshot']['preparation'])
+                    if not program_equal(result['program_after'],fresh_program):raise Refusal('C10_FRESH_B4_CANDIDATE_REQUIRED')
+                    verified=verify_group_recheck(inspection['proposal'],after,fresh_program,selected)
+                    if result['completed_additives_rows']!=verified:raise Refusal('C10_ROW_COMPLETION_DRIFT')
+                else:
+                    wanted = {digest(key(p)):p for p in selected}
+                    for a,b in zip(old['findings'], after['findings']):
+                        chosen = wanted.get(digest(key(a)))
+                        if (key(a) != key(b) or chosen is not None and (a['result'] != 'DISCREPANCY'
+                                or b['result'] != 'MATCH' or b['raw_reported_text'] != chosen['replacement'])
+                                or chosen is None and {k:v for k,v in a.items() if k != 'source_document_sha256'} != {
+                                    k:v for k,v in b.items() if k != 'source_document_sha256'}):
+                            raise Refusal('C10_SELECTED_OR_UNSELECTED_RECHECK_FAILED')
                 if safe_input(private_path(source)) != original: raise Refusal('C10_INPUT_COPY_DRIFT')
             if (self._copy_context()[1] != request or digest(self.current()) != before
                     or self._copy_choice(selected_ids, confirmed)[2] != choice or safe_input(self.document) != original
