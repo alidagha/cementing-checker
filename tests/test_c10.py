@@ -496,6 +496,43 @@ def test_r3c_explicit_group_source_recheck_and_exact_package(r3c_group_control):
             assert b.read('word/document.xml')==xml and all(a.read(n)==b.read(n) for n in a.namelist() if n!='word/document.xml')
         if len(ids)==3:assert any(f['slurry']=='Main' and 'Group Liquid' in str(f['field']) and f['result']=='DISCREPANCY' for f in tx['program_after']['findings'])
         assert s.current()==before
+    # Integration evidence: preserve the original MATCH/no-edit control above,
+    # then independently make per-barrel dosage a real discrepant selected cell.
+    import g07_report as g
+    from test_g07 import submitted
+    doc=Document(path);table=doc.element.body[powder['members'][2]['finding']['locator']['body_block']]
+    row=table.findall(qn('w:tr'))[powder['members'][2]['finding']['locator']['row']]
+    texts=list(row.findall(qn('w:tc'))[5].iter(qn('w:t')));assert len(texts)==1
+    expected=powder['members'][2]['replacement'];assert texts[0].text==expected and expected!='77777'
+    texts[0].text='77777';stream=BytesIO();doc.save(stream)
+    other=g.PrivateSession();changed=other.store('per-barrel.docx',stream.getvalue());changed_raw=changed.read_bytes()
+    inputs=submitted(op);inputs['preparation']=deepcopy(prep);baseline=deepcopy(other.check(changed,inputs))
+    inspected=other.inspect_copy_proposals()['proposal'];group=next(x for x in inspected['row_groups'] if x['material_identity'][1]=='Group Powder')
+    offers=[x for x in inspected['proposals'] if x['finding_id'] in group['required_ids']]
+    assert len(offers)==4 and {x['locator']['column'] for x in offers}=={3,4,5,6}
+    per_barrel=next(x for x in offers if x['locator']['column']==5)
+    assert per_barrel['original_raw_text']=='77777' and per_barrel['replacement']==expected and per_barrel['authority']=='B4'
+    result=other.create_selected_copy(group['required_ids'],True);tx=result['transaction']
+    assert tx['completed_additives_rows']==[group['group_id']] and tx['dependency_group_complete'] is False
+    physical=per_barrel['locator'];old=next(f for f in tx['program_before']['findings'] if f['locator']==physical)
+    new=next(f for f in tx['program_after']['findings'] if f['locator']==physical)
+    assert old['result']=='DISCREPANCY' and new['result']=='MATCH' and new['raw_reported_text']==expected
+    c02_old=next(f for f in tx['comparison_before']['findings'] if f['locator']==physical)
+    c02_new=next(f for f in tx['comparison_after']['findings'] if f['locator']==physical)
+    assert c02_old['mapping_state']==c02_new['mapping_state']=='UNIMPLEMENTED' and c02_old['result']==c02_new['result']=='UNIMPLEMENTED'
+    assert c02_old['raw_reported_text']=='77777' and c02_new['raw_reported_text']==expected
+    with zipfile.ZipFile(changed) as a,zipfile.ZipFile(BytesIO(result['bytes'])) as b:
+        assert a.namelist()==b.namelist() and a.comment==b.comment;xml=a.read('word/document.xml');edits=[]
+        for item in offers:
+            f=next(m['finding'] for m in group['members'] if c10.key(m['finding'])==c10.key(item));begin,end=c10.spans(xml)[c10.target(Document(changed),f)]
+            assert xml[begin:end]==item['original_raw_text'].encode();edits.append((begin,end,item['replacement'].encode()))
+        for begin,end,text in sorted(edits,reverse=True):xml=xml[:begin]+text+xml[end:]
+        assert b.read('word/document.xml')==xml and all(a.read(n)==b.read(n) for n in a.namelist() if n!='word/document.xml')
+        for x,y in zip(a.infolist(),b.infolist()):
+            attrs=('filename','date_time','compress_type','comment','extra','create_system','create_version','extract_version','flag_bits','volume','internal_attr','external_attr')
+            assert all(getattr(x,k)==getattr(y,k) for k in attrs)
+    assert any('Group Liquid' in str(f['field']) and f['result']=='DISCREPANCY' for f in tx['program_after']['findings'])
+    assert other.current()==baseline and changed.read_bytes()==changed_raw
     assert path.read_bytes()==raw and source.read_bytes()==original and c10.digest([op,prep])==input_sha
 
 
