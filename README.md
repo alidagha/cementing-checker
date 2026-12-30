@@ -190,3 +190,5 @@ its separate authorization. W2 HOLD and PARTIAL_FINDINGS_ONLY remain.
 ## B8 exclusive Mud System boundary
 
 B8 adds explicit exclusive Mud System selection for the Phase IV Spacer role, source-backed read-only field/Fluid Sequence findings and a current dedicated measured-review prerequisite. See [C05](docs/specifications/c05.md) for the independent schema and physical binding. The witnessed current CT route requires independent Main Lab and separate Mud System operational review. Printed Mud System Lab/cup/rheology claims and authentic Golden remain unqualified; Hardware and all existing exclusions stay unchanged.
+
+R3-B (2026-12-30): ordinary source-proved Additives quantities also admit the exact original 8-grid/7-cell trailing-gridAfter=1 layout, with strict title/header/all-row proof. Other irregular/merged layouts remain manual. Individual selection, consent, source recompare and unchanged dependency limitations apply; no correction cascade or certification.

@@ -323,12 +323,13 @@ def r3_source_control():
 def test_r3_source_density_blend_selective_and_atomic_preservation(r3_source_control):
     path,op,source,original=r3_source_control;raw=path.read_bytes();operator_sha=c10.digest(op)
     preview=c10.propose(path,op);offers=[p for p in preview['proposals'] if p['action']=='SELECTABLE']
-    assert {(p['field'],p['replacement']) for p in offers}=={('density','104.0 pcf'),('field_additive','331.8 lb')}
-    # The unchanged source Additives grid has eight columns/seven row cells: manual.
-    manual=[p for p in preview['proposals'] if p['field']=='field_additive' and p['action']=='MANUAL_CORRECTION_REQUIRED']
-    assert len(manual)==2 and all(p['reason']=='MERGED_OR_IRREGULAR_TARGET_ROW' for p in manual)
-    for fields,name in (({'density'},'density'),({'density','field_additive'},'both')):
-        chosen=[p for p in offers if p['field'] in fields];out=path.with_name(name+'.docx')
+    assert {(p['field'],p['replacement']) for p in offers}=={('density','104.0 pcf'),('field_additive','331.8 lb'),('field_additive','165.9'),('field_additive','15.08 gal')}
+    # R3-B: the original 8-grid/7-cell trailing omission preserves column 3.
+    additives=[p for p in offers if p['replacement'] in ('165.9','15.08 gal')]
+    assert len(additives)==2 and all(p['locator']['column']==3 and p['locator']['column_span']==1 for p in additives)
+    legacy=[p for p in offers if p not in additives]
+    for chosen,name in (([p for p in legacy if p['field']=='density'],'density'),(legacy,'both'),(additives[:1],'powder'),(additives,'additives')):
+        out=path.with_name(name+'.docx')
         result=c10.apply(path,op,{'schema':c10.SCHEMA,'bindings':preview['bindings'],'selected':chosen},out)
         assert result['transaction_status']=='COPY_CREATED' and result['dependency_group_complete'] is False
         assert all(f['result']=='MATCH' for f in result['comparison_after']['findings'] if c10.key(f) in [c10.key(p) for p in chosen])
@@ -396,3 +397,53 @@ def test_r3_material_quantity_physical_and_zero_boundaries(r3_source_control,cha
     else:assert not any(x['action']=='SELECTABLE' for x in targets)
     assert any(x['field']=='density' and x['action']=='SELECTABLE' for x in preview['proposals'])
     assert altered.read_bytes()==raw
+
+
+def test_r3b_original_additives_grid_refuses_structural_mutations(r3_source_control):
+    """Use actual source geometry and its independently mapped physical finding."""
+    path,op,_,_=r3_source_control;preview=c10.propose(path,op)
+    finding=next(f for f in preview['comparison_before']['findings'] if f.get('field')=='field_additive' and f['raw_reported_text']=='99999')
+    loc=finding['locator'];original=path.read_bytes()
+    changes=('missing','wrong','duplicate-marker','leading','explicit-zero-leading','width','header-span','data-span','vmerge','hmerge','shifted-header','mixed','title-span','title-text','nested','misplaced-marker')
+    for change in changes:
+        d=Document(path);t=d.element.body[loc['body_block']];rows=t.findall(qn('w:tr'));row=rows[loc['row']];props=row.find(qn('w:trPr'));marker=props.find(qn('w:gridAfter'))
+        if change=='missing':props.remove(marker)
+        elif change=='wrong':marker.set(qn('w:val'),'2')
+        elif change=='duplicate-marker':props.append(deepcopy(marker))
+        elif change in ('leading','explicit-zero-leading'):
+            n=OxmlElement('w:gridBefore');n.set(qn('w:val'),'1' if change=='leading' else '0');props.append(n)
+        elif change=='width':t.find(qn('w:tblGrid')).remove(t.find(qn('w:tblGrid'))[-1])
+        elif change in ('header-span','data-span','vmerge','hmerge'):
+            cell=(rows[1] if change=='header-span' else row).findall(qn('w:tc'))[3];pr=cell.find(qn('w:tcPr'))
+            n=OxmlElement('w:'+{'header-span':'gridSpan','data-span':'gridSpan','vmerge':'vMerge','hmerge':'hMerge'}[change]);n.set(qn('w:val'),'2' if 'span' in change else 'restart');pr.append(n)
+        elif change=='shifted-header':next(rows[1].findall(qn('w:tc'))[3].iter(qn('w:t'))).text='sks or lbs'
+        elif change=='mixed':rows[-1].find(qn('w:trPr')).remove(rows[-1].find(qn('w:trPr')).find(qn('w:gridAfter')))
+        elif change=='title-span':rows[0].find('.//'+qn('w:gridSpan')).set(qn('w:val'),'7')
+        elif change=='title-text':next(rows[0].iter(qn('w:t'))).text='Scavenger Cement Slurry Additives Data'
+        elif change=='nested':row.findall(qn('w:tc'))[1].append(OxmlElement('w:tbl'))
+        else:props.remove(marker);row.findall(qn('w:tc'))[3].find(qn('w:tcPr')).append(marker)
+        with pytest.raises(c10.Refusal):c10.target(d,finding)
+    # A real source-comparison negative: wrong exact header cannot borrow the route.
+    d=Document(path);t=d.element.body[loc['body_block']];next(t.findall(qn('w:tr'))[1].findall(qn('w:tc'))[3].iter(qn('w:t'))).text='sks or lbs'
+    wrong=path.with_name('r3b-wrong-header.docx');d.save(wrong);bad=c10.propose(wrong,op)
+    assert not any(p['action']=='SELECTABLE' and p['locator']['body_block']==loc['body_block'] for p in bad['proposals'])
+    assert any(p['field']=='density' and p['action']=='SELECTABLE' for p in bad['proposals'])
+    forged=deepcopy(finding);forged['slurry']='Scavenger'
+    with pytest.raises(c10.Refusal):c10.target(Document(path),forged)
+    assert path.read_bytes()==original
+
+
+def test_r3b_original_additives_material_unit_and_role_boundaries(r3_source_control):
+    path,op,_,_=r3_source_control;raw=path.read_bytes()
+    for change in ('wrong-unit','missing','zero','duplicate-material','duplicate-table','wrong-material'):
+        d=Document(path);t=next(t for t in d.element.body if t.tag==qn('w:tbl') and c10.text_of(t.findall(qn('w:tr'))[0])=='Main Cement Slurry Additives Data');rows=t.findall(qn('w:tr'));row=rows[2];cell=row.findall(qn('w:tc'))[3]
+        if change in ('wrong-unit','missing','zero'):next(cell.iter(qn('w:t'))).text={'wrong-unit':'99999 lb','missing':'','zero':'0'}[change]
+        elif change=='duplicate-material':row.addnext(deepcopy(row))
+        elif change=='duplicate-table':t.addnext(deepcopy(t))
+        else:next(row.findall(qn('w:tc'))[1].iter(qn('w:t'))).text='Foreign material'
+        changed=path.with_name('r3b-'+change+'.docx');d.save(changed);preview=c10.propose(changed,op)
+        candidates=[p for p in preview['proposals'] if p['field']=='field_additive' and p['replacement']=='165.9' and p['action']=='SELECTABLE']
+        if change=='zero':assert len(candidates)==1 and candidates[0]['original_raw_text']=='0'
+        else:assert not candidates
+        assert any(p['field']=='density' and p['action']=='SELECTABLE' for p in preview['proposals'])
+    assert path.read_bytes()==raw

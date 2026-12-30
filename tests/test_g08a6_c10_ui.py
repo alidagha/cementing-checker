@@ -274,3 +274,24 @@ def test_r3_new_source_cells_use_current_session_receipts_and_explicit_consent()
         with pytest.raises(ValueError):other.current_created_copy(ids,True)
         with pytest.raises(ValueError):s.current_created_copy([],True)
         assert s.copy_output is None and source.read_bytes()==original
+
+
+from test_c10 import r3_source_control
+
+
+def test_r3b_original_additives_current_session_copy(r3_source_control):
+    path,op,source,original=r3_source_control
+    s=g.PrivateSession();upload=s.store('original-grid.docx',path.read_bytes());before=deepcopy(s.check(upload,submitted(op)))
+    inspection=s.inspect_copy_proposals();offers=[p for p in inspection['proposal']['proposals'] if p['action']=='SELECTABLE' and p['replacement'] in ('165.9','15.08 gal')]
+    assert len(offers)==2
+    chosen=[offers[0]['finding_id']]
+    with pytest.raises(ValueError):s.create_selected_copy(chosen,False)
+    result=s.create_selected_copy(chosen,True);assert result['transaction']['transaction_status']=='COPY_CREATED' and result['transaction']['dependency_group_complete'] is False
+    after=result['transaction']['comparison_after']['findings'];key=g.digest(offers[0]['locator'])
+    assert any(f['result']=='MATCH' and f['raw_reported_text']==offers[0]['replacement'] and g.digest(f['locator'])==key for f in after)
+    assert any(f['result']=='DISCREPANCY' and f['raw_reported_text']==offers[1]['original_raw_text'] and f['locator']==offers[1]['locator'] for f in after)
+    assert s.current()==before
+    other=g.PrivateSession();other.copy_output=deepcopy(result)
+    with pytest.raises(ValueError):other.current_created_copy(chosen,True)
+    with pytest.raises(ValueError):s.current_created_copy([],True)
+    assert s.copy_output is None and source.read_bytes()==original

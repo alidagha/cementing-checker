@@ -92,6 +92,35 @@ def literal(element, document):
         if base is not None: pending.append(base.get(qn('w:val')))
 
 
+def original_additives_grid(table, finding):
+    """Only the pinned ordinary Additives table's omitted trailing grid column."""
+    if (finding.get('field')!='field_additive' or finding.get('slurry') not in ORDINARY
+            or finding['locator']['column']!=3 or finding['locator']['row']<2):
+        raise Refusal('ORIGINAL_ADDITIVES_GRID_NOT_PROVED')
+    rows=table.findall(qn('w:tr'));grid=table.findall(qn('w:tblGrid'))
+    if (len(grid)!=1 or len(grid[0])!=8 or any(n.tag!=qn('w:gridCol') for n in grid[0])
+            or len(rows)<3 or len(list(table.iter(qn('w:tbl'))))!=1):
+        raise Refusal('ORIGINAL_ADDITIVES_GRID_NOT_PROVED')
+    title=rows[0].findall(qn('w:tc'))
+    spans=rows[0].findall('.//'+qn('w:gridSpan'))
+    if (len(title)!=1 or text_of(title[0])!=finding['slurry']+' Cement Slurry Additives Data'
+            or len(spans)!=1 or spans[0].getparent().tag!=qn('w:tcPr')
+            or spans[0].get(qn('w:val'))!='8'
+            or any(n.tag in {qn('w:'+x) for x in ('gridBefore','gridAfter','vMerge','hMerge')} for n in rows[0].iter())):
+        raise Refusal('ORIGINAL_ADDITIVES_TITLE_NOT_PROVED')
+    for row in rows[1:]:
+        cells=row.findall(qn('w:tc'));props=row.findall(qn('w:trPr'))
+        after=row.findall('.//'+qn('w:gridAfter'))
+        if (len(cells)!=7 or len(props)!=1 or len(after)!=1 or after[0].getparent() is not props[0]
+                or set(after[0].attrib)!={qn('w:val')} or after[0].get(qn('w:val'))!='1'
+                or any(n.tag in {qn('w:'+x) for x in ('gridSpan','vMerge','hMerge','gridBefore')} for n in row.iter())):
+            raise Refusal('ORIGINAL_ADDITIVES_ROW_NOT_PROVED')
+    if [text_of(c) for c in rows[1].findall(qn('w:tc'))]!=[
+            'Item','Name','Material Type','lbs or gal','(lbs or gal)/sk',
+            '(lbs or gal)/bbl','lbs or gal\n(with dead Vol.)']:
+        raise Refusal('ORIGINAL_ADDITIVES_HEADER_NOT_PROVED')
+
+
 def target(document, finding):
     loc = finding['locator']
     if loc['table_path'] or loc['column_span'] != 1:
@@ -107,10 +136,14 @@ def target(document, finding):
     literal(boundaries[-1], document)
     row = table.findall(qn('w:tr'))[loc['row']]
     cells = row.findall(qn('w:tc'))
-    if any(n.tag in {qn('w:'+x) for x in ('gridSpan','vMerge','hMerge','gridBefore','gridAfter')} for n in row.iter()):
-        raise Refusal('MERGED_OR_IRREGULAR_TARGET_ROW')
     grid = table.find(qn('w:tblGrid'))
-    if grid is None or len(grid) != len(cells): raise Refusal('IRREGULAR_PHYSICAL_GRID')
+    if (grid is not None and len(grid)==8 and finding.get('field')=='field_additive'
+            and text_of(table.findall(qn('w:tr'))[0])==finding.get('slurry','')+' Cement Slurry Additives Data'):
+        original_additives_grid(table, finding)
+    else:
+        if any(n.tag in {qn('w:'+x) for x in ('gridSpan','vMerge','hMerge','gridBefore','gridAfter')} for n in row.iter()):
+            raise Refusal('MERGED_OR_IRREGULAR_TARGET_ROW')
+        if grid is None or len(grid) != len(cells): raise Refusal('IRREGULAR_PHYSICAL_GRID')
     title = table.findall(qn('w:tr'))[0].findall(qn('w:tc'))
     suffix = 'Data' if finding.get('field') in ('yield','density') else 'Blend Data'
     if finding.get('field')=='field_additive':
