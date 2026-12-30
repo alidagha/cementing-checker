@@ -504,6 +504,7 @@ class PrivateSession:
             folder.rmdir()  # Unexpected leftovers/cleanup faults must prevent download.
 
     def _copy_proof(self, proposal, baseline, request):
+        from c10_corrections import EDITABLE_FIELDS
         if (proposal['schema'] != 'c10.1' or proposal['status'] != 'PARTIAL_FINDINGS_ONLY'
                 or proposal['transaction_status'] != 'PREVIEW_ONLY'
                 or proposal['bindings'] != dict(request['source_pins'],
@@ -516,7 +517,7 @@ class PrivateSession:
         for item in proposal['proposals']:
             if (item['finding_id'] != digest({'bindings': proposal['bindings'],
                     'finding': {k:v for k,v in item.items() if k != 'finding_id'}})
-                    or item['action'] == 'SELECTABLE' and (item['field'] not in ('yield','sacks')
+                    or item['action'] == 'SELECTABLE' and (item['field'] not in EDITABLE_FIELDS
                         or item['slurry'] not in request['ordinary_slurries'])):
                 raise Refusal('C10_PROPOSAL_DRIFT')
 

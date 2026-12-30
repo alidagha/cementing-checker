@@ -1,4 +1,4 @@
-"""Explicit, source-proved Yield/Sacks edits to a new private DOCX; never approval."""
+"""Explicit, source-proved ordinary cement edits to a new private DOCX; never approval."""
 import argparse
 from copy import copy
 from hashlib import sha256
@@ -24,6 +24,7 @@ from tools.provision import verify_candidate
 TEMPLATE_SHA = 'e0f45b26f4dcb416b8e32c3c4d49bcb6b0c85f7449c4110ca47ebd09c269fd71'
 SCHEMA = 'c10.1'
 ORDINARY = {'Main', 'Lead', 'Lead #1', 'Lead #2', 'Tail'}
+EDITABLE_FIELDS = frozenset(('yield','sacks','density','field_additive'))
 
 
 class Refusal(ValueError):
@@ -111,7 +112,9 @@ def target(document, finding):
     grid = table.find(qn('w:tblGrid'))
     if grid is None or len(grid) != len(cells): raise Refusal('IRREGULAR_PHYSICAL_GRID')
     title = table.findall(qn('w:tr'))[0].findall(qn('w:tc'))
-    suffix = 'Data' if finding.get('field')=='yield' else 'Blend Data'
+    suffix = 'Data' if finding.get('field') in ('yield','density') else 'Blend Data'
+    if finding.get('field')=='field_additive':
+        suffix = 'Additives Data' if text_of(title[0]).endswith(' Slurry Additives Data') else 'Blend Data'
     # The source title is one physical cell, never duplicate title cells deduplicated by text.
     if (len(title)!=1 or text_of(title[0])!=finding.get('slurry','')+' Cement Slurry '+suffix):
         raise Refusal('AMBIGUOUS_PHYSICAL_TABLE_TITLE')
@@ -138,6 +141,47 @@ def target(document, finding):
     while node.getparent() is not None:
         parent = node.getparent(); path.append(list(parent).index(node)); node = parent
     return tuple(reversed(path))
+
+
+
+def source_edit(document, finding, source):
+    """One strict physical/source witness shared by preview and apply."""
+    field = finding['field']
+    if field not in EDITABLE_FIELDS:raise Refusal('UNSUPPORTED_CORRECTION_FIELD')
+    path = target(document, finding)
+    if field in ('density','field_additive'):
+        loc=finding['locator'];table=document.element.body[loc['body_block']]
+        title=text_of(table.findall(qn('w:tr'))[0])
+        titles=[text_of(t.findall(qn('w:tr'))[0]) for t in document.element.body.iter(qn('w:tbl')) if t.findall(qn('w:tr'))]
+        if titles.count(title)!=1:raise Refusal('UNIQUE_PHYSICAL_TABLE_REQUIRED')
+        cells=table.findall(qn('w:tr'))[loc['row']].findall(qn('w:tc'))
+        if field=='density' and (loc['column']<1 or text_of(cells[loc['column']-1])!='Slurry Weight'):
+            raise Refusal('SLURRY_WEIGHT_LABEL_NOT_PROVED')
+    if field=='yield': replacement=source['display']['yield_cuft_sk']+' cuft/sk'
+    elif field=='sacks': replacement=source['blend'][0]['sks or lbs']
+    elif field=='density': replacement=source['density']+' pcf'
+    else:
+        loc=finding['locator'];table=document.element.body[loc['body_block']]
+        rr=table.findall(qn('w:tr'));cells=rr[loc['row']].findall(qn('w:tc'))
+        title=text_of(rr[0]);blend=title==finding['slurry']+' Cement Slurry Blend Data'
+        column='sks or lbs' if blend else 'lbs or gal'
+        header=rr[1].findall(qn('w:tc'))
+        if (loc['row']<2 or loc['column']!=3 or len(cells)!=(5 if blend else 7)
+                or len(header)!=len(cells) or [text_of(c) for c in header[:4]]!=['Item','Name','Material Type',column]):
+            raise Refusal('EXACT_MATERIAL_QUANTITY_COLUMN_NOT_PROVED')
+        name,kind=text_of(cells[1]),text_of(cells[2])
+        rows=source['blend'][1:] if blend else source['additives']
+        matches=[row for row in rows if row['Name']==name and row['Material Type']==kind]
+        if len(matches)!=1 or str(matches[0]['Item'])!=text_of(cells[0]):
+            raise Refusal('UNIQUE_SOURCE_MATERIAL_ROW_NOT_PROVED')
+        replacement=matches[0][column]
+        expected=replacement.removesuffix(' lb') if blend else replacement.removesuffix(' gal')
+        if expected!=finding['source_rounded_expected']:
+            raise Refusal('SOURCE_MATERIAL_DISPLAY_NOT_PROVED')
+        return path,replacement
+    if replacement!=finding['source_rounded_expected']+' '+finding['unit']:
+        raise Refusal('SOURCE_DISPLAY_NOT_PROVED')
+    return path,replacement
 
 
 def spans(raw):
@@ -175,18 +219,13 @@ def proposals(path, operator):
         item = dict(key(f), original_raw_text=f['raw_reported_text'], replacement=None,
             action='MANUAL_CORRECTION_REQUIRED', reason='Unsupported field/role; no automatic dependency selection',
             dependency_group=str(f['slurry'])+':automatic-cement', source_function=f['source_function'])
-        if (f['field'] in ('yield','sacks') and f['mapping_state']=='IDENTIFIED' and f['section']=='cement'
+        if (f['field'] in EDITABLE_FIELDS and f['mapping_state']=='IDENTIFIED' and f['section']=='cement'
                 and f['slurry'] in ORDINARY and operator['job_type'] not in ('CMT PLUG WITH CT','CMT SQUEEZE')):
             try:
-                path_key = target(document, f)
+                path_key,replacement = source_edit(document, f, comparison['reference']['slurries'][f['slurry']])
                 with zipfile.ZipFile(BytesIO(original)) as z: xml = z.read('word/document.xml')
                 start, end = spans(xml)[path_key]
                 if xml[start:end] != f['raw_reported_text'].encode(): raise Refusal('NONLITERAL_TEXT_ENCODING')
-                source = comparison['reference']['slurries'][f['slurry']]
-                replacement = (source['display']['yield_cuft_sk']+' cuft/sk' if f['field']=='yield'
-                    else source['blend'][0]['sks or lbs'])
-                if replacement != f['source_rounded_expected']+' '+f['unit']:
-                    raise Refusal('SOURCE_DISPLAY_NOT_PROVED')
                 item.update(action='SELECTABLE', replacement=replacement, reason='Fresh original engine + unique literal cell')
             except (ValueError, KeyError, IndexError) as error:
                 item['reason'] = str(error)
@@ -198,8 +237,9 @@ def proposals(path, operator):
             'C03_C09':'NOT_VERIFIABLE: independent adapter-specific references/rechecks not supplied'},
         'manual_correction_classes':['C04 dependency locations and gross quantities','NOTE/procedure/narrative',
             'Laboratory/observed measurements','CT/special fluids/solver changes','Split/merged/dynamic text'],
-        'limitations':['Only ordinary cement Yield/Sacks literal cells are editable; no whole-program PASS',
+        'limitations':['Only source-proved ordinary cement Yield/Sacks, Slurry Weight and field-additive quantity literal cells are editable; no whole-program PASS',
             'C04 gross/NOTE/procedure, measured Lab, special fluids, CT and full cascades require manual correction or later scope',
+            'Density/recipe/volume/water/DV/gross/preparation/sequence/placement/Lab/NOTE/Procedure/Summary dependencies are not automatically corrected or reverified; dependency_group_complete remains false',
             'Every original C02 finding is retained; other adapters/coverage remain unverified, not repaired']}
 
 
@@ -286,8 +326,13 @@ def execute(docx, operator, selection=None, output=None, json_inputs=None):
     original = safe_input(path)
     if sha256(original).hexdigest()!=before['bindings']['original_document_sha256']: raise Refusal('ORIGINAL_DRIFT')
     document = Document(BytesIO(original))
-    changes = [(target(document,dict(locator=x['locator'],raw_reported_text=x['original_raw_text'],field=x['field'],slurry=x['slurry'])),
-        x['original_raw_text'],x['replacement']) for x in selected]
+    changes=[]
+    for item in selected:
+        matches=[f for f in before['comparison_before']['findings'] if key(f)==key(item)]
+        if len(matches)!=1:raise Refusal('UNIQUE_CURRENT_FINDING_REQUIRED')
+        path_key,replacement=source_edit(document,matches[0],before['comparison_before']['reference']['slurries'][item['slurry']])
+        if replacement!=item['replacement']:raise Refusal('SOURCE_REPLACEMENT_DRIFT')
+        changes.append((path_key,item['original_raw_text'],replacement))
     candidate = package_copy(original, changes)
     if os.name=='nt':
         # Single-user Windows: ordinary staged bytes, source recheck and an

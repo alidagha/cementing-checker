@@ -144,3 +144,10 @@ NOT RUN: authentic J01–J15 Golden parity, full-program formula/narrative/Lab p
 native Word/browser, full dependency cascade/corrected-copy A–H, UI/one-page report,
 original App full regression, release/deployment. Owner/architect review and explicit
 merge authorization remain required; no next Batch starts automatically.
+
+
+## R3-A authorized selective ordinary-cement delta — 2026-12-29
+
+The existing C10 transaction additionally admits source-proved C02 density (Slurry Weight, pcf) and field_additive quantities in unique ordinary Cement Slurry Data/Blend Data/Additives Data literal cells. Source recipe/material/type/role, exact quantity column and exact original source display remain mandatory. Powder quantities with implicit units retain that original display; no suffix, rounding or gross-with-DV is invented. Original source layouts that fail regular-grid/single-literal-target proof remain manual, including the currently witnessed seven-cell/eight-column Additives layout. No physical guard is relaxed.
+
+Only explicit individual selections plus consent create a new copy. Existing Yield/Sacks behavior, C10 byte-offset edits, source recompare, G07 receipts and authenticated native POST delivery remain. Density/recipe/volume/water/DV/gross/preparation/sequence/placement/Lab/NOTE/Procedure/Summary dependencies are not automatically corrected or reverified; dependency_group_complete stays false. Independent approved inputs, original Word and all unselected content/findings stay unchanged. CT/Squeeze/Scavenger/special fluids, excluded Hardware/charts and all unproved claims remain read-only/manual. PARTIAL_FINDINGS_ONLY, W2 HOLD and authentic Golden/native Word limitations remain. Historical G05 evidence above is retained; no full-program correction, cascade, release or Golden acceptance is claimed.

@@ -290,3 +290,109 @@ def test_w2_standard_windows_copy_no_clobber_and_error_cleanup(case,monkeypatch,
         if failure=='collision':assert out.read_bytes()==b'keep existing output'
         else:assert not out.exists()
     assert path.read_bytes()==original and not list(out.parent.glob('.c10-*'))
+
+
+@pytest.fixture(scope='module')
+def r3_source_control():
+    """Original pinned render, with only literal quantity text deliberately wrong."""
+    from c03.c03_source import request, HERE
+    op=operator(additives=[
+        {'Name':'R3 Dry','Material Type':'Custom Powder','Physical State':'Powder','Mix Method':'Dry Blend','User Input':2,'Density':2.5},
+        {'Name':'R3 Powder','Material Type':'Custom Powder','Physical State':'Powder','Mix Method':'In Mix Water','User Input':1,'Density':1.4},
+        {'Name':'R3 Liquid','Material Type':'Custom Liquid','Physical State':'Liquid','Mix Method':'In Mix Water','User Input':0.1,'Density':1.2}])
+    with tempfile.TemporaryDirectory(dir=HERE/'tmp',prefix='r3-source-') as src, tempfile.TemporaryDirectory(dir=c10.ROOT/'tmp',prefix='r3-copy-') as dst:
+        source=Path(src)/'original.docx';request({'action':'render_fixture','operator':op,'docx':str(source),'fixture':{'Main':{'dead':5,'tank':'Mud Reserve Tanks'}}})
+        original=source.read_bytes();doc=Document(source)
+        for table in doc.tables:
+            title=table.cell(0,0).text
+            for row in table.rows:
+                targets=[]
+                if title=='Main Cement Slurry Data':
+                    for i,cell in enumerate(row.cells[:-1]):
+                        if cell.text=='Slurry Weight':targets.append((row.cells[i+1],'999.0 pcf'))
+                elif title in ('Main Cement Slurry Blend Data','Main Cement Slurry Additives Data') and row.cells[1].text in ('R3 Dry','R3 Powder','R3 Liquid'):
+                    targets.append((row.cells[3],'99999 lb' if row.cells[1].text=='R3 Dry' else '99999 gal' if row.cells[1].text=='R3 Liquid' else '99999'))
+                for cell,text in targets:
+                    nodes=list(cell._tc.iter(qn('w:t')));assert len(nodes)==1
+                    before=cell._tc.xml;old=nodes[0].text;nodes[0].text=text
+                    assert cell._tc.xml==before.replace(old,text)  # original runs/styles retained
+        path=Path(dst)/'mutated.docx';doc.save(path)
+        yield path,op,source,original
+
+
+def test_r3_source_density_blend_selective_and_atomic_preservation(r3_source_control):
+    path,op,source,original=r3_source_control;raw=path.read_bytes();operator_sha=c10.digest(op)
+    preview=c10.propose(path,op);offers=[p for p in preview['proposals'] if p['action']=='SELECTABLE']
+    assert {(p['field'],p['replacement']) for p in offers}=={('density','104.0 pcf'),('field_additive','331.8 lb')}
+    # The unchanged source Additives grid has eight columns/seven row cells: manual.
+    manual=[p for p in preview['proposals'] if p['field']=='field_additive' and p['action']=='MANUAL_CORRECTION_REQUIRED']
+    assert len(manual)==2 and all(p['reason']=='MERGED_OR_IRREGULAR_TARGET_ROW' for p in manual)
+    for fields,name in (({'density'},'density'),({'density','field_additive'},'both')):
+        chosen=[p for p in offers if p['field'] in fields];out=path.with_name(name+'.docx')
+        result=c10.apply(path,op,{'schema':c10.SCHEMA,'bindings':preview['bindings'],'selected':chosen},out)
+        assert result['transaction_status']=='COPY_CREATED' and result['dependency_group_complete'] is False
+        assert all(f['result']=='MATCH' for f in result['comparison_after']['findings'] if c10.key(f) in [c10.key(p) for p in chosen])
+        if name=='density':assert any(f['field']=='field_additive' and f['raw_reported_text']=='99999 lb' and f['result']=='DISCREPANCY' for f in result['comparison_after']['findings'])
+        with zipfile.ZipFile(path) as old,zipfile.ZipFile(out) as new:
+            assert old.namelist()==new.namelist();xml=old.read('word/document.xml');doc=Document(path)
+            edits=[]
+            for p in chosen:
+                finding=next(f for f in preview['comparison_before']['findings'] if c10.key(f)==c10.key(p))
+                begin,end=c10.spans(xml)[c10.target(doc,finding)];edits.append((begin,end,p['replacement'].encode()))
+            for begin,end,text in sorted(edits,reverse=True):xml=xml[:begin]+text+xml[end:]
+            assert new.read('word/document.xml')==xml
+            assert all(old.read(n)==new.read(n) for n in old.namelist() if n!='word/document.xml')
+        assert any('dependencies are not automatically corrected or reverified' in x for x in result['limitations'])
+    assert source.read_bytes()==original and path.read_bytes()==raw and c10.digest(op)==operator_sha
+
+
+def test_r3_literal_additive_exact_implicit_and_liquid_units_and_forgeries(r3_source_control):
+    path,op,_,_=r3_source_control;ref=c10.propose(path,op)['comparison_before']['reference']['slurries']['Main']
+    rows=[[str(r[k]) for k in ('Item','Name','Material Type','lbs or gal','(lbs or gal)/sk','(lbs or gal)/bbl','lbs or gal (with dead Vol.)')] for r in ref['additives']]
+    for row in rows:row[3]='99999 gal' if row[1]=='R3 Liquid' else '99999'
+    literal=fixture(path.with_name('literal.docx'),addrows=rows);raw=literal.read_bytes();p=c10.propose(literal,op);chosen=[x for x in p['proposals'] if x['field']=='field_additive' and x['action']=='SELECTABLE'];assert {x['replacement'] for x in chosen}=={'165.9','15.08 gal'}
+    result=c10.apply(literal,op,{'schema':c10.SCHEMA,'bindings':p['bindings'],'selected':chosen},path.with_name('literal-copy.docx'));assert result['transaction_status']=='COPY_CREATED'
+    assert all(f['result']=='MATCH' for f in result['comparison_after']['findings'] if f['field']=='field_additive')
+    assert any(f['field']=='yield' and f['result']=='DISCREPANCY' for f in result['comparison_after']['findings'])
+    for field,value in (('slurry','Tail'),('replacement','165.9 lb'),('locator',{**chosen[0]['locator'],'column':6})):
+        bad=deepcopy(chosen[0]);bad[field]=value;out=path.with_name('forged-'+field+'.docx')
+        refusal=c10.apply(literal,op,{'schema':c10.SCHEMA,'bindings':p['bindings'],'selected':[bad]},out)
+        assert refusal['transaction_status']=='NO_COPY_CREATED' and not out.exists()
+    assert literal.read_bytes()==raw
+
+
+def test_r3_two_ordinary_roles_bind_distinct_density_and_material_cells(r3_source_control):
+    from c03.c03_source import request,HERE
+    _,base,_,_=r3_source_control;op=deepcopy(base);recipe=op['slurries'].pop('Main');op['job_type']='CSG 9 5/8"';op['active_fluids']=['Lead','Tail'];op['slurries']={name:deepcopy(recipe) for name in op['active_fluids']}
+    op['slurries']['Lead'].update(client_volume_bbl=40,density_pcf=104);op['slurries']['Tail'].update(client_volume_bbl=10,density_pcf=118)
+    with tempfile.TemporaryDirectory(dir=HERE/'tmp',prefix='r3-two-source-') as src,tempfile.TemporaryDirectory(dir=c10.ROOT/'tmp',prefix='r3-two-copy-') as dst:
+        source=Path(src)/'original.docx';request({'action':'render_fixture','operator':op,'docx':str(source),'fixture':{'Lead':{'dead':5,'tank':'Mud Reserve Tanks'},'Tail':{'dead':2,'tank':'Cement Unit Tanks'}}});original=source.read_bytes();doc=Document(source)
+        for table in doc.tables:
+            title=table.cell(0,0).text
+            for row in table.rows:
+                for i,cell in enumerate(row.cells[:-1]):
+                    if title in (n+' Cement Slurry Data' for n in ('Lead','Tail')) and cell.text=='Slurry Weight':next(row.cells[i+1]._tc.iter(qn('w:t'))).text='999.0 pcf'
+                if title in (n+' Cement Slurry Blend Data' for n in ('Lead','Tail')) and row.cells[1].text=='R3 Dry':next(row.cells[3]._tc.iter(qn('w:t'))).text='99999 lb'
+        path=Path(dst)/'input.docx';doc.save(path);raw=path.read_bytes();preview=c10.propose(path,op);offers=[x for x in preview['proposals'] if x['action']=='SELECTABLE'];assert len(offers)==4
+        assert {x['replacement'] for x in offers if x['field']=='density'}=={'104.0 pcf','118.0 pcf'}
+        assert len({x['replacement'] for x in offers if x['field']=='field_additive'})==2
+        chosen=[x for x in offers if x['slurry']=='Lead'];result=c10.apply(path,op,{'schema':c10.SCHEMA,'bindings':preview['bindings'],'selected':chosen},Path(dst)/'copy.docx');assert result['transaction_status']=='COPY_CREATED'
+        for role,state in (('Lead','MATCH'),('Tail','DISCREPANCY')):
+            found=[f for f in result['comparison_after']['findings'] if f['slurry']==role and f['field'] in ('density','field_additive') and c10.key(f) in [c10.key(x) for x in offers]]
+            assert len(found)==2 and all(f['result']==state for f in found)
+        assert source.read_bytes()==original and path.read_bytes()==raw
+
+
+@pytest.mark.parametrize('change',['material','type','quantity-header','duplicate','wrong-unit','missing','zero'])
+def test_r3_material_quantity_physical_and_zero_boundaries(r3_source_control,change):
+    path,op,_,_=r3_source_control;d=Document(path);table=next(t for t in d.tables if t.cell(0,0).text=='Main Cement Slurry Blend Data');row=next(r for r in table.rows if r.cells[1].text=='R3 Dry')
+    if change=='material':row.cells[1].paragraphs[0].runs[0].text='R3 Powder'
+    elif change=='type':row.cells[2].paragraphs[0].runs[0].text='Cement'
+    elif change=='quantity-header':table.rows[1].cells[3].paragraphs[0].runs[0].text='lbs or gal'
+    elif change=='duplicate':row._tr.addnext(deepcopy(row._tr))
+    else:next(row.cells[3]._tc.iter(qn('w:t'))).text={'wrong-unit':'99999 gal','missing':'','zero':'0 lb'}[change]
+    altered=path.with_name(change+'.docx');d.save(altered);raw=altered.read_bytes();preview=c10.propose(altered,op);assert preview['status']=='PARTIAL_FINDINGS_ONLY';targets=[x for x in preview['proposals'] if x['field']=='field_additive' and x['locator']['body_block']==next(f['locator']['body_block'] for f in preview['comparison_before']['findings'] if f['raw_reported_text']=='Main Cement Slurry Blend Data')]
+    if change=='zero':assert len(targets)==1 and targets[0]['action']=='SELECTABLE' and targets[0]['original_raw_text']=='0 lb' and targets[0]['replacement']=='331.8 lb'
+    else:assert not any(x['action']=='SELECTABLE' for x in targets)
+    assert any(x['field']=='density' and x['action']=='SELECTABLE' for x in preview['proposals'])
+    assert altered.read_bytes()==raw

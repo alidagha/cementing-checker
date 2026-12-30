@@ -110,7 +110,8 @@ def progress_controls(tmp_path):
     try:
         deadline = time.monotonic()+15
         while time.monotonic() < deadline:
-            if interrupted.exists():
+            # O_EXCL creates the file before Journal writes its first binding.
+            if interrupted.exists() and interrupted.stat().st_size:
                 seen = read_journal(interrupted, binding)
                 if any(r['kind']=='phase' and r['phase']=='call' and r['edge']=='start' for r in seen): break
             time.sleep(.02)

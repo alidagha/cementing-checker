@@ -246,3 +246,31 @@ def test_resealed_copy_metadata_still_requires_current_source_and_run(checked, p
         value['copy_id']=g.digest({k:v for k,v in value.items() if k not in ('bytes','copy_id')})
         with pytest.raises(ValueError):s.current_created_copy(ids(proof,'yield'),True)
         assert s.copy_output is None and s.current()==before
+
+
+def test_r3_new_source_cells_use_current_session_receipts_and_explicit_consent():
+    from test_c10 import operator
+    from c03.c03_source import request,HERE
+    import tempfile
+    from pathlib import Path
+    from docx.oxml.ns import qn
+    op=operator(additives=[{'Name':'R3 Dry','Material Type':'Custom Powder','Physical State':'Powder','Mix Method':'Dry Blend','User Input':2,'Density':2.5}])
+    with tempfile.TemporaryDirectory(dir=HERE/'tmp',prefix='r3-g07-') as folder:
+        source=Path(folder)/'source.docx';request({'action':'render_fixture','operator':op,'docx':str(source),'fixture':{'Main':{'dead':5,'tank':'Mud Reserve Tanks'}}});original=source.read_bytes();d=Document(source)
+        for t in d.tables:
+            for row in t.rows:
+                cells=row.cells
+                if t.cell(0,0).text=='Main Cement Slurry Data':
+                    for i,c in enumerate(cells[:-1]):
+                        if c.text=='Slurry Weight':next(cells[i+1]._tc.iter(qn('w:t'))).text='999.0 pcf'
+                elif t.cell(0,0).text=='Main Cement Slurry Blend Data' and cells[1].text=='R3 Dry':next(cells[3]._tc.iter(qn('w:t'))).text='99999 lb'
+        stream=BytesIO();d.save(stream);s=g.PrivateSession();path=s.store('source.docx',stream.getvalue());baseline=deepcopy(s.check(path,submitted(op)));inspection=s.inspect_copy_proposals();offers=[p for p in inspection['proposal']['proposals'] if p['action']=='SELECTABLE'];assert {p['field'] for p in offers}=={'density','field_additive'};ids=[p['finding_id'] for p in offers]
+        for selection,consent in (([],True),(ids,False)):
+            with pytest.raises(ValueError):s.create_selected_copy(selection,consent)
+            assert s.copy_output is None
+        result=s.create_selected_copy(ids,True);assert result['transaction']['dependency_group_complete'] is False and s.current()==baseline
+        assert all(f['result']=='MATCH' for f in result['transaction']['comparison_after']['findings'] if f['field'] in ('density','field_additive'))
+        other=g.PrivateSession();other.copy_output=deepcopy(result)
+        with pytest.raises(ValueError):other.current_created_copy(ids,True)
+        with pytest.raises(ValueError):s.current_created_copy([],True)
+        assert s.copy_output is None and source.read_bytes()==original

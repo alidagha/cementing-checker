@@ -454,7 +454,7 @@ def main():
                 with st.expander('G06-B source invariants, original C03 and complete provenance'):
                     st.json(dv_preview)
         with st.expander('Optional C10 selective safe-copy DOCX'):
-            st.caption('PARTIAL_FINDINGS_ONLY; selectable Yield/Sacks only; original Word unchanged; unselected and dependent items unverified/manual; no overall PASS.')
+            st.caption('PARTIAL_FINDINGS_ONLY; selectable source-proved ordinary Yield/Sacks, Slurry Weight and field-additive quantities only; original Word unchanged; unselected and dependent items unverified/manual; no overall PASS.')
             inspection = None; copy_ready = False
             try:
                 inspection = session.current_copy_proposals(); copy_ready = True

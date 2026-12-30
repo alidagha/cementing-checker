@@ -72,7 +72,7 @@ After a current admitted C02/C03 run, the optional [G06-A client-volume preview]
 
 The separate optional [G06-B explicit-DV preview](docs/specifications/g06b-dead-volume.md) requires fresh physical NOTE/gross eligibility and an independently entered finite nonnegative DV (zero is valid). It displays the original claims/locators, nonunique historical interval, unchanged pure Mix Water, proposed source preparation water and gross displays, and unresolved dependencies. It never measures historical DV, changes client volume, corrects Word or supplies an exact historical delta. Gross full precision remains null where the source API exposes only display values. Changing DV controls invalidates only DV evidence; baseline/input changes invalidate all previews. C09 and G06-A proposals remain independent. All outcomes remain `PARTIAL_FINDINGS_ONLY`, without Golden or whole-program certification.
 
-The optional [C10 selective safe-copy](docs/specifications/C10-safe-copy.md) requires fresh source/physical proposal inspection, individual Yield/Sacks selections (none by default), explicit confirmation and creation. Only unchanged C10 applies/rechecks the exact source replacements in a new private DOCX. After transient files are removed, its verified bytes are delivered through an authorized native browser POST attachment, without registering a Streamlit media download. Changing selection/confirmation invalidates the copy; changing inputs/upload/run invalidates all C10 evidence. The uploaded original, baseline message and G06/C09 state stay unchanged. Unselected and dependent items remain manual/unverified; this is not full-program correction, review or certification.
+The optional [C10 selective safe-copy](docs/specifications/C10-safe-copy.md) requires fresh source/physical proposal inspection, individual ordinary Yield/Sacks, Slurry Weight and source-proved field-additive quantity selections (none by default), explicit confirmation and creation. Only C10 applies/rechecks the exact source replacements in a new private DOCX. After transient files are removed, its verified bytes are delivered through an authorized native browser POST attachment, without registering a Streamlit media download. Changing selection/confirmation invalidates the copy; changing inputs/upload/run invalidates all C10 evidence. The uploaded original, baseline message and G06/C09 state stay unchanged. Unselected and dependent items remain manual/unverified; this is not full-program correction, review or certification.
 
 ### C10 delivery boundary and historical privacy incident
 
@@ -120,7 +120,7 @@ production Goldens; no G03 path grants `GOLDEN_PASS` or performs Word correction
 # Selective safe-copy correction (C10)
 
 The bounded C10 library/CLI can propose and explicitly apply source-proved ordinary
-cement Yield/Sacks cell replacements to a new private DOCX, then re-parse/recompare.
+cement Yield/Sacks, Slurry Weight and source-proved field-additive quantity cell replacements to a new private DOCX, then re-parse/recompare.
 Original bytes and unselected discrepancies remain intact; unsupported dependencies
 remain manual/unverified. See [C10 contract](docs/specifications/C10-safe-copy.md).
 This is partial functional checking, not authentic Golden UAT or whole-program PASS.
