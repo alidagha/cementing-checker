@@ -312,3 +312,83 @@ def test_r3c_current_group_receipt_and_forged_program_refused(r3c_group_control)
     value['receipt']['transaction_sha256']=g.digest(value['transaction']);value['copy_id']=g.digest({k:v for k,v in value.items() if k not in ('bytes','copy_id')});s.copy_output=value
     with pytest.raises(ValueError):s.current_created_copy(ids,True)
     assert s.copy_output is None and source.read_bytes()==original and s.current()==baseline
+
+
+def audit_text(raw):
+    doc=Document(BytesIO(raw))
+    return '\n'.join([p.text for p in doc.paragraphs]+[c.text for t in doc.tables for row in t.rows for c in row.cells])
+
+
+def test_r4_baseline_copy_projection_immutable_and_no_source_calls(checked,proof,monkeypatch,tmp_path):
+    import audit_report as a
+    import c10_corrections as c
+    import engineering_source as source
+    s,path,before=checked;original=path.read_bytes();snapshot=g.digest(before)
+    def forbidden(*args,**kwargs):pytest.fail('Audit invoked engineering/source execution')
+    monkeypatch.setattr(c,'propose',forbidden);monkeypatch.setattr(c,'apply',forbidden);monkeypatch.setattr(source,'request',forbidden)
+    baseline=s.generate_audit();text=audit_text(baseline['bytes']);assert 'BASELINE AUDIT' in text and 'No corrected copy created/current' in text
+    assert before['document_sha256'] in text and before['report_id'] in text and 'PARTIAL_FINDINGS_ONLY' in text
+    assert 'Tubular and Casing Hardware' not in text
+    with pytest.raises(ValueError):s.current_created_copy([],False)
+    assert s.current_audit()==baseline  # ordinary no-selection rerun does not revoke baseline
+    retain_copy(s,proof['copies']['yield']);copy=deepcopy(s.copy_output);artifact=s.generate_audit();text=audit_text(artifact['bytes'])
+    assert 'BEFORE / AFTER AUDIT' in text and 'DISCREPANCY -> MATCH' in text and copy['receipt']['output_sha256'] in text
+    assert 'Not reverified on corrected copy' in text and '999.9 sks' in text and 'dependency_group_complete: false' in text
+    assert g.digest(s.current())==snapshot and s.copy_output==copy and path.read_bytes()==original
+    assert all(value not in text for value in (s.session_id,str(s.folder)))
+    for value,name in ((baseline,'baseline-audit.docx'),(artifact,'copy-audit.docx')):(tmp_path/name).write_bytes(value['bytes'])
+    a.validate(artifact['bytes'],a.projection(before,s.copy_proposal,copy,artifact['receipt']['generated_utc']))
+
+
+def test_r4_invalidation_failure_and_literal_bounds(checked,proof,monkeypatch):
+    import audit_report as a
+    s,_,before=checked
+    with pytest.raises(ValueError):g.PrivateSession().generate_audit()
+    initial=s.generate_audit();forged=deepcopy(initial);forged['bytes']+=b'bad';s.audit_output=forged
+    with pytest.raises(ValueError):s.current_audit()
+    assert s.audit_output is None
+    sealed=s.generate_audit();bad=deepcopy(sealed);bad['receipt']['generated_utc']='2000-01-01T00:00:00+00:00';bad['audit_id']=g.digest(bad['receipt']);s.audit_output=bad
+    with pytest.raises(ValueError):s.current_audit()
+    retained=s.generate_audit();retain_copy(s,proof['copies']['yield'])
+    with pytest.raises(ValueError):s.current_audit()
+    current=s.generate_audit()
+    with pytest.raises(ValueError):s.current_created_copy(ids(proof,'yield'),False)
+    assert s.current_audit() is None
+    assert a.literal(0)=='0' and a.literal(None)!='0' and a.literal('-')=='-' and a.literal('N/A')=='N/A'
+    assert '\\u0001' in a.literal('literal\x01<cmd> & text')
+    with pytest.raises(ValueError):a.literal('/workspace/private-file')
+    raw=a.render({'schema':a.SCHEMA,'blocks':[{'paragraph':'Literal <script> & https://example.invalid text'}]})
+    with pytest.raises(ValueError):a.validate(raw,{'blocks':[{'paragraph':'forged'}]})
+    monkeypatch.setattr(a,'LIMIT',10)
+    with pytest.raises(ValueError):s.generate_audit()
+    assert s.audit_output is None and s.current()==before
+
+
+def test_r4_group_audit_keeps_B4_authority_and_no_edit_member(r3c_group_control,tmp_path):
+    s,path,op,prep,source,original,_,baseline=r3c_group_control;inspection=s.inspect_copy_proposals();group=inspection['proposal']['row_groups'][0]
+    created=s.create_selected_copy(group['required_ids'],True);artifact=s.generate_audit();text=audit_text(artifact['bytes'])
+    assert 'Cementing Program' in text and 'Reverified MATCH; not selected or edited' in text
+    assert 'C02 raw-only B4 locations remain UNIMPLEMENTED' in text and created['receipt']['output_sha256'] in text
+    assert 'Group Liquid' in text and 'Not reverified on corrected copy' in text
+    assert s.current()==baseline and source.read_bytes()==original
+    (tmp_path/'group-audit.docx').write_bytes(artifact['bytes'])
+
+
+def test_r4_actual_incomplete_run_and_complete_literal_projection(tmp_path):
+    import audit_report as a
+    from test_c02 import fixture,operator
+    from test_g07 import submitted
+    s=g.PrivateSession();source=fixture(s.folder/'incomplete-control.docx');op=operator();op['slurries']['Main']['density_pcf']=None
+    path=s.store('incomplete.docx',source.read_bytes());before=deepcopy(s.check(path,submitted(op)))
+    assert before['run_outcome']=='INPUT_INCOMPLETE'
+    artifact=s.generate_audit();text=audit_text(artifact['bytes']);assert 'BASELINE AUDIT' in text and 'INPUT_INCOMPLETE' in text and 'No corrected copy created/current' in text
+    assert 'Not applicable / not run' in text and 'no engineering pass percentage' in text.lower()
+    model=a.projection(before,None,None,artifact['receipt']['generated_utc'])
+    findings=next(b['table'] for b in model['blocks'] if 'table' in b and b['table'][0][0]=='Adapter / section / role')
+    assert len(findings)-1==sum(len(r['Judgments']) for r in before['rows'])
+    assert s.current()==before and s.current_audit()==artifact
+    with pytest.raises(ValueError):s.current_created_copy([],False)
+    assert s.current_audit()==artifact
+    s.invalidate('new-independent-input')
+    assert s.current_audit() is None
+    (tmp_path/'incomplete-audit.docx').write_bytes(artifact['bytes'])
