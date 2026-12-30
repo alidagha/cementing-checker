@@ -108,3 +108,104 @@ def test_real_default_export_gate_blocks_without_lab_data_and_review():
     assert 'Phase VII' in r['private_gate_details'] and r['source_files_verified']==176
     assert 'well_report.py:postprocess_well_report' not in r['pipeline_calls']
     assert public_metadata(r)['hosted_golden_uat']=='NOT_RUN_HOSTED'
+
+
+def _native_date_shapes(paragraph, date="2001/03/04", fallback=None, extra=""):
+    from docx.oxml import parse_xml
+
+    xml = f"""<mc:AlternateContent
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+      xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+      xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+      xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+      xmlns:v="urn:schemas-microsoft-com:vml">
+      <mc:Choice Requires="wps"><w:drawing><wp:anchor><a:graphic><a:graphicData>
+      <wps:wsp><wps:txbx><w:txbxContent><w:p><w:r><w:t>{date}</w:t></w:r>
+      </w:p></w:txbxContent></wps:txbx></wps:wsp>{extra}
+      </a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>
+      <mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent><w:p><w:r>
+      <w:t>{date if fallback is None else fallback}</w:t></w:r></w:p></w:txbxContent>
+      </v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent>"""
+    paragraph.add_run()._r.append(parse_xml(xml))
+
+
+def _paired_body_marker(doc, paragraph, marker_id="42"):
+    start, end = OxmlElement("w:bookmarkStart"), OxmlElement("w:bookmarkEnd")
+    start.set(qn("w:name"), "SyntheticBoundary")
+    for marker in (start, end):
+        marker.set(qn("w:id"), marker_id)
+    paragraph._p.append(start)
+    doc.element.body.insert(doc.element.body.index(paragraph._p) + 1, end)
+    return start, end
+
+
+def test_operational_structures_preserve_original_locators_and_literal_labels(case):
+    from checker_parser import parse_docx
+
+    doc = Document()
+    doc.add_heading("I. Document Control", 1)
+    _native_date_shapes(doc.add_paragraph())
+    _native_date_shapes(doc.add_table(rows=1, cols=1).cell(0, 0).paragraphs[0], " 2001/03/05")
+    heading = doc.add_heading("V. Cement Program", 1)
+    _paired_body_marker(doc, heading)
+    table = doc.add_table(rows=2, cols=1)
+    table.cell(0, 0).text = "Lead#1 Cement Slurry Data"
+    table.cell(1, 0).text = "0"
+    position = doc.element.body.index(table._tbl)
+    doc.add_heading("VIII. Vertical Well Survey Data", 1)
+    doc.add_paragraph("Synthetic excluded survey value")
+    doc.add_heading("VI. Pre Flash & Spacer Program", 1)
+    doc.add_paragraph("Synthetic spacer text")
+    doc.add_heading("Unknown section", 1)
+    doc.add_paragraph("Cement Slurry")
+    doc.save(case)
+    before = case.read_bytes()
+    report = parse_docx(case)
+
+    assert report["status"] == "EXTRACTED_UNVERIFIED"
+    assert len(report["excluded_wrappers"]) == 4
+    records = {r["raw_text"]: r for r in report["records"]}
+    row = records["0"]
+    assert row["locator"]["body_block"] == position
+    assert row["association"] == "Lead #1" and row["value_state"] == "ZERO"
+    assert row["table_anchor"] == "Lead#1 Cement Slurry Data"
+    assert "Synthetic excluded survey value" not in records
+    assert records["Synthetic spacer text"]["section"] == "preflush"
+    assert records["Cement Slurry"]["section"] == "unknown"
+    assert records["Cement Slurry"]["association"] is None
+    assert case.read_bytes() == before
+
+
+def test_operational_wrapper_and_marker_near_misses_fail_closed(case):
+    from checker_parser import parse_docx
+
+    for variant in ("outside", "engineering", "mismatched", "active", "unknown-shape", "opaque-malformed",
+                    "unpaired", "duplicate", "payload", "wrong-id", "unknown-body"):
+        doc = Document()
+        doc.add_heading("IV. Fluids Sequence" if variant == "outside" else "I. Document Control", 1)
+        p = doc.add_paragraph()
+        if variant in ("outside", "engineering", "mismatched", "active", "unknown-shape", "opaque-malformed"):
+            _native_date_shapes(
+                p, date="Pressure 100" if variant == "engineering" else "2001/03/04",
+                fallback="2001/03/05" if variant == "mismatched" else None,
+                extra={"active": "<a:blip/>", "unknown-shape": "<a:unknown/>"}.get(variant, ""),
+            )
+            if variant == "opaque-malformed":
+                shape = next(p._p.iter("{urn:schemas-microsoft-com:vml}shape"))
+                shape.set("{urn:schemas-microsoft-com:office:office}gfxdata", "bm90IGEgemlw")
+        elif variant == "unknown-body":
+            doc.element.body.insert(1, OxmlElement("w:proofErr"))
+        else:
+            start, end = _paired_body_marker(doc, p, "-1" if variant == "wrong-id" else "42")
+            if variant == "unpaired":
+                p._p.remove(start)
+            elif variant == "duplicate":
+                duplicate = OxmlElement("w:bookmarkEnd")
+                duplicate.set(qn("w:id"), "42")
+                end.addnext(duplicate)
+            elif variant == "payload":
+                end.append(OxmlElement("w:t"))
+        doc.save(case)
+        out = parse_docx(case)
+        assert out["status"] == "REJECTED" and not out["records"], variant

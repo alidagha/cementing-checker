@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "checker_parser.py",
-      "bytes": 15086,
-      "sha256": "d1265e61d7b62164942e47e04d24b6ce82ef7218ea0d724e92de1d08f30ebcb7"
+      "bytes": 24846,
+      "sha256": "7dd666b128ddd4ae7a893bb34f48b431d3217527c94f7109ad9b24b18c5e6dda"
     },
     {
       "path": "test_checker_parser.py",
@@ -29,7 +29,7 @@
     {
       "path": "c03/c03_source.py",
       "bytes": 7438,
-      "sha256": "70c1376bb74c4659ae2a9617c8619f508eaba688a7e1d622dbc4c2aa9e2bc693"
+      "sha256": "2957f07113b4e9ed388b074af0e90cfaa05704d47d847ac8e1b80ad912dcdc91"
     },
     {
       "path": "c03/c03_water.py",
@@ -44,7 +44,7 @@
     {
       "path": "c04/c04_runtime.py",
       "bytes": 2918,
-      "sha256": "73ebad5b29b65fc0287a2ce2d96bf61edbce1abcf6356c03a05857aa8f9f33dd"
+      "sha256": "ac7c3ce76cabac10adde3a04e9762f15996f47d9c6eb475fd7aa2b298b77f213"
     },
     {
       "path": "c04/c04_preview.py",

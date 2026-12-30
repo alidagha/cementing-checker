@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 PIN = '52f94bebaf1e37571db075784e53ffc8845a8f93'
 PINS = {
-    'checker_parser.py':'d1265e61d7b62164942e47e04d24b6ce82ef7218ea0d724e92de1d08f30ebcb7',
+    'checker_parser.py':'7dd666b128ddd4ae7a893bb34f48b431d3217527c94f7109ad9b24b18c5e6dda',
     'c02/c02_engine.py':'cab961b86b16d86376c9465122d260a17fada986a7f836f43a8f97eca967631b',
     'c02/c02_compare.py':'2365e54e418d57f057f933c4b035b13e1ca576b08dcf0053b31f06cfad8294a6',
 }
