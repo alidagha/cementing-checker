@@ -446,3 +446,58 @@ def test_r4_engineering_projection_conflicts_and_template_boundary(checked,proof
     assert 'Yield' in str(mapped['blocks']) and 'unknown_internal_label' not in str(mapped['blocks'])
     assert a._shown(0)=='0' and a._shown('')=='Blank' and a._shown('-')=='-' and a._shown('N/A')=='N/A'
     assert s.current()==before
+
+
+def test_r4_same_name_rows_use_printed_material_identity(tmp_path):
+    """Original source admission; distinct physical rows, no new correction scope."""
+    import audit_report as a
+    import c10_corrections as c
+    from engineering_source import request
+    from test_c02 import operator
+    from docx.oxml.ns import qn
+    op=operator(additives=[
+        {'Name':'Shared Material','Material Type':'Custom Powder','Physical State':'Powder','Mix Method':'In Mix Water','User Input':1,'Density':1.4},
+        {'Name':'Shared Material','Material Type':'Custom Liquid','Physical State':'Liquid','Mix Method':'In Mix Water','User Input':0.1,'Density':1.2}])
+    s=g.PrivateSession();source=c.ROOT/'tmp'/('r4-same-name-'+s.session_id+'.docx')
+    request('render_cement',{'cement_operator':op,'preparation':{'Main':{'tank_name':'Mud Reserve Tanks','dead_volume_bbl':5}}},docx=str(source))
+    original=source.read_bytes();doc=Document(source)
+    table=next(t for t in doc.element.body if t.tag==qn('w:tbl') and c.text_of(t.findall(qn('w:tr'))[0])=='Main Cement Slurry Additives Data')
+    rows=table.findall(qn('w:tr'))[2:];assert len(rows)==2
+    identities=[[c.text_of(cell) for cell in row.findall(qn('w:tc'))[:3]] for row in rows]
+    assert identities==[['1','Shared Material','Custom Powder'],['2','Shared Material','Custom Liquid']]
+    for row,text in zip(rows,['9999','9999 gal']):
+        texts=list(row.findall(qn('w:tc'))[3].iter(qn('w:t')));assert len(texts)==1;texts[0].text=text
+    stream=BytesIO();doc.save(stream);path=s.store('same-name.docx',stream.getvalue());raw=path.read_bytes();input_sha=g.digest(op)
+    baseline=deepcopy(s.check(path,submitted(op)));inspection=s.inspect_copy_proposals()
+    offers=[p for p in inspection['proposal']['proposals'] if p['field']=='field_additive' and p['action']=='SELECTABLE']
+    # The source admits both rows; existing C02 intentionally withholds same-name
+    # correction authority. Distinct physical review items still need labels.
+    assert offers==[]
+    reference=baseline['results']['C03']['c02']['reference'];source_rows=reference['slurries']['Main']['additives']
+    assert [[str(row['Item']),row['Name'],row['Material Type']] for row in source_rows]==identities
+    findings=[f for f in baseline['results']['C03']['c02']['findings'] if f.get('field')=='field_additive']
+    assert len(findings)==2 and all(f['result']=='NOT_VERIFIABLE' and f['mapping_state']=='AMBIGUOUS' for f in findings)
+    assert len({g.digest(f['locator']) for f in findings})==2
+    wrong=Document(path);row=wrong.element.body[findings[0]['locator']['body_block']].findall(qn('w:tr'))[findings[0]['locator']['row']]
+    next(row.findall(qn('w:tc'))[2].iter(qn('w:t'))).text='Custom Liquid'
+    with pytest.raises(ValueError):c.source_edit(wrong,findings[0],reference['slurries']['Main'])
+    artifact=s.generate_audit();text=audit_text(artifact['bytes'])
+    assert 'Shared Material (Material Type: Custom Powder)' in text
+    assert 'Shared Material (Material Type: Custom Liquid)' in text
+    assert '9999' in text and '9999 gal' in text and 'Corrections made' not in text
+    model=a.projection(baseline,inspection,None,artifact['receipt']['generated_utc'])
+    assert len(model['private']['judgments'])==sum(len(r['Judgments']) for r in baseline['rows'])
+    # Match/review context retains the same printed identity, not only edited rows.
+    contexts=[a._context(e['original'],next((r for r in baseline['original_records'] if r['locator']==e['locator']),None),a._vocabulary(),baseline['original_records'],['Main']) for e in model['private']['judgments'] if e['locator'] in [f['locator'] for f in findings]]
+    assert {ctx['material_label'] for ctx in contexts if ctx}=={'Shared Material (Material Type: Custom Powder)','Shared Material (Material Type: Custom Liquid)'}
+    # Projection-only untrusted printed-shape control: when Type cannot
+    # distinguish rows, the actual printed Item can. No admission is claimed.
+    same_type=deepcopy(baseline['original_records'])
+    for record in same_type:
+        if record['locator'].get('body_block')==findings[0]['locator']['body_block'] and record['locator'].get('column')==2 and record['locator'].get('row',0)>1:record['raw_text']='Custom Powder'
+    assert a._material_label('Shared Material',['1','Shared Material','Custom Powder'],findings[0]['locator'],same_type)=='Shared Material (Item 1)'
+    assert a._material_label('Shared Material',['2','Shared Material','Custom Powder'],findings[1]['locator'],same_type)=='Shared Material (Item 2)'
+    assert a._material_label('Unique Material',['1','Unique Material','Custom Powder'],findings[0]['locator'],baseline['original_records'])=='Unique Material'
+
+    assert s.current()==baseline and source.read_bytes()==original and path.read_bytes()==raw and g.digest(op)==input_sha
+    (tmp_path/'same-name-review.docx').write_bytes(artifact['bytes'])

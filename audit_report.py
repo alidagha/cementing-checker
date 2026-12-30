@@ -102,6 +102,30 @@ def _expected(f,context,adapter,report,copy):
     return text
 
 
+def _material_label(material,identity,locator,records,header=1):
+    """Use printed identity only when another row shares this display Name."""
+    peers=[r for r in records if r['locator'].get('table')==locator.get('table')
+        and r['locator'].get('body_block')==locator.get('body_block')
+        and r['locator'].get('table_path')==locator.get('table_path')
+        and r['locator'].get('column')==1 and r['locator'].get('row',0)>header
+        and r['raw_text']==material]
+    if identity is None or len({r['locator']['row'] for r in peers})<2:return material
+    identities=[]
+    for peer in peers:
+        cells=sorted([r for r in records if r['locator'].get('table')==locator.get('table')
+            and r['locator'].get('body_block')==locator.get('body_block')
+            and r['locator'].get('table_path')==locator.get('table_path')
+            and r['locator'].get('row')==peer['locator']['row']
+            and r['locator'].get('column') in (0,1,2)],key=lambda r:r['locator']['column'])
+        if [r['locator']['column'] for r in cells]!=[0,1,2]:return material
+        identities.append([str(r['raw_text']) for r in cells])
+    if identity[2] and sum(row[2]==identity[2] for row in identities)==1:
+        return material+' (Material Type: '+identity[2]+')'
+    if identity[0] and sum(row[0]==identity[0] for row in identities)==1:
+        return material+' (Item '+identity[0]+')'
+    return material+' (Item '+identity[0]+'; Material Type: '+identity[2]+')'
+
+
 def _context(f,record,vocabulary,records,active):
     field=f.get('field') or '';role=f.get('slurry') or f.get('fluid') or f.get('association') or (record or {}).get('association') or ''
     section=f.get('section') or (record or {}).get('section');title=_words((record or {}).get('table_anchor'))
@@ -126,7 +150,7 @@ def _context(f,record,vocabulary,records,active):
             row_cells=sorted(row_cells,key=lambda r:r['locator']['column'])
             if [r['locator']['column'] for r in row_cells]==[0,1,2]:identity=[str(r['raw_text']) for r in row_cells]
         return {'section':contract['section'],'table':title,'parameter':parameter,'role':role,'material':material or '',
-            'pattern':pattern,'material_identity':identity,'structural':not parameter or row==0 or row==contract['header']}
+            'pattern':pattern,'material_identity':identity,'material_label':_material_label(material or '',identity,loc,records,contract['header'] or 1),'structural':not parameter or row==0 or row==contract['header']}
     if record and record.get('locator',{}).get('table') is None and section in SECTIONS:
         note=record.get('note');step=record.get('step')
         if note is not None:return {'section':section,'table':str(role),'parameter':'NOTE '+str(note),'role':role,'material':'','structural':False}
@@ -240,7 +264,7 @@ def projection(report, inspection, copy, generated):
         hidden='UI: NOT_VERIFIABLE' in row['Status']
         if state=='MATCH' and not hidden and not conflict:e['disposition']='matching';matched.add(c['section']);continue
         origin=' Original finding — not rechecked after correction.' if copy and token not in after else ''
-        parameter=' — '.join(v for v in [_table_name(c),c['material'],c['parameter']] if v)
+        parameter=' — '.join(v for v in [_table_name(c),c.get('material_label',c['material']),c['parameter']] if v)
         raw=_shown(f.get('raw_reported_text'));expected=_expected(f,c,e['adapter'],report,copy);reason=_reason(f,hidden)+origin
         if field in ('ordered_notes.sequence','procedure.sequence') and 'expected_count' in f:
             label='NOTES' if field=='ordered_notes.sequence' else 'steps'
@@ -259,7 +283,7 @@ def projection(report, inspection, copy, generated):
             # not by low-level parser record or header count.
             key=(c['section'],c['table'],c['role'],reason)
             description=c['parameter']
-            if c['material']:description=c['material']+' — '+description
+            if c['material']:description=c.get('material_label',c['material'])+' — '+description
             if state!='UNIMPLEMENTED' and f.get('raw_reported_text') is not None:description+='; reported: '+raw
             review.setdefault(key,[])
             if description not in review[key]:review[key].append(description)
@@ -304,7 +328,7 @@ def projection(report, inspection, copy, generated):
         p(title)
         if changes:
             p('Corrections made');table(['Table / material / parameter','Original Word value','Verified corrected value','Status'],[
-                [' — '.join(v for v in [_table_name(c),c['material'],c['parameter']] if v),_shown(c['old']),_shown(c['new']),'Corrected'] for c in changes])
+                [' — '.join(v for v in [_table_name(c),c.get('material_label',c['material']),c['parameter']] if v),_shown(c['old']),_shown(c['new']),'Corrected'] for c in changes])
             if unchanged_members:p('Other values in the selected material row were rechecked; no additional change is credited.')
         if issues:p('Outstanding discrepancies');table(['Parameter','Reported value','Expected value','Review required'],issues)
         if pending:p('Items requiring review / not verified');table(['Printed item','Review required'],pending)
