@@ -340,6 +340,8 @@ def catalog(ct_main_volume=None):
 class PrivateSession:
     def __init__(self):
         self._delivery_lock = RLock()
+        self.audit_output=None
+        self._audit_seal=None
         identities()
         self.folder = Path(tempfile.mkdtemp(prefix='g07-', dir=ROOT/'c04/tmp'))
         self.session_id=uuid.uuid4().hex
@@ -356,6 +358,8 @@ class PrivateSession:
 
     @locked
     def _clear_copy(self):
+        audit=getattr(self,'audit_output',None)
+        if audit is not None and (audit['receipt']['context']['copy_id'] is not None or audit['receipt']['context']['proposal_id'] is not None):self._clear_audit()
         revoke(self)
         self.copy_proposal = None
         self.copy_output = None
@@ -406,6 +410,7 @@ class PrivateSession:
     def invalidate(self, revision):
         changed = revision != self.revision
         if changed:
+            self._clear_audit()
             self.result = None
             self.volume_preview = None
             self.volume_request_sha = None
@@ -465,6 +470,72 @@ class PrivateSession:
             'revision': self.revision, 'original_document_sha256': baseline['document_sha256'],
             'original_operator_sha256': receipt['cement_operator_sha256'], 'source_pins': baseline['pins'],
             'slurry': slurry}
+
+    @locked
+    def _clear_audit(self):
+        from c10_delivery import revoke_audit
+        revoke_audit(self)
+        self.audit_output=None
+        self._audit_seal=None
+
+    def _audit_context(self, include_proposal=True):
+        baseline=self.current()
+        if baseline is None:raise Refusal('CURRENT_CHECKED_RUN_REQUIRED')
+        inspection=self.current_copy_proposals() if self.copy_proposal is not None and (include_proposal or self.copy_output is not None) else None
+        copy=None
+        if self.copy_output is not None:
+            choice=self.copy_output['receipt']['choice']
+            if digest(choice)!=self.copy_choice_sha:raise Refusal('CURRENT_COPY_CHOICE_REQUIRED')
+            copy=self.current_created_copy(choice['selected_ids'],choice['confirmed'])
+            if copy is None:raise Refusal('CURRENT_VERIFIED_COPY_REQUIRED')
+        context={'session_id':self.session_id,'revision':self.revision,'report_id':baseline['report_id'],
+            'run_id':baseline['receipt']['run_id'],'original_sha256':baseline['document_sha256'],
+            'input_sha256':baseline['operator_sha256'],'pins':baseline['pins'],
+            'proposal_id':inspection['proposal_id'] if inspection else None,
+            'copy_id':copy['copy_id'] if copy else None,'copy_receipt_sha256':digest(copy['receipt']) if copy else None,
+            'mode':'BEFORE_AFTER' if copy else 'BASELINE'}
+        return context,baseline,inspection,copy
+
+    @locked
+    def generate_audit(self):
+        from datetime import datetime,timezone
+        from audit_report import projection,render,SCHEMA
+        self._clear_audit()
+        try:
+            context,baseline,inspection,copy=self._audit_context()
+            unchanged=digest([baseline,self.volume_preview,self.dv_preview,inspection,{k:v for k,v in copy.items() if k!='bytes'} if copy else None])
+            generated=datetime.now(timezone.utc).isoformat()
+            model=projection(baseline,inspection,copy,generated);raw=render(model)
+            following=self._audit_context()
+            if following[0]!=context or digest([following[1],self.volume_preview,self.dv_preview,following[2],{k:v for k,v in following[3].items() if k!='bytes'} if following[3] else None])!=unchanged:
+                raise Refusal('AUDIT_SOURCE_OR_SIBLING_DRIFT')
+            receipt={'schema':SCHEMA,'context':context,'generated_utc':generated,'projection_sha256':digest(model),
+                'output_sha256':sha256(raw).hexdigest(),'size':len(raw)}
+            self._audit_seal=digest(receipt)
+            self.audit_output={'schema':SCHEMA,'receipt':receipt,'audit_id':self._audit_seal,'bytes':raw}
+            return self.current_audit()
+        except Exception:
+            self._clear_audit();raise
+
+    @locked
+    def current_audit(self):
+        from audit_report import projection,validate,SCHEMA
+        value=self.audit_output
+        if value is None:return None
+        try:
+            receipt=value['receipt']
+            context,baseline,inspection,copy=self._audit_context(include_proposal=receipt['context']['proposal_id'] is not None)
+            if (set(value)!={'schema','receipt','audit_id','bytes'} or value['schema']!=SCHEMA
+                    or set(receipt)!={'schema','context','generated_utc','projection_sha256','output_sha256','size'}
+                    or receipt['schema']!=SCHEMA or receipt['context']!=context or value['audit_id']!=digest(receipt) or value['audit_id']!=self._audit_seal
+                    or receipt['output_sha256']!=sha256(value['bytes']).hexdigest() or receipt['size']!=len(value['bytes'])):
+                raise Refusal('AUDIT_RECEIPT_OR_CURRENT_STATE_DRIFT')
+            model=projection(baseline,inspection,copy,receipt['generated_utc'])
+            if digest(model)!=receipt['projection_sha256']:raise Refusal('AUDIT_PROJECTION_DRIFT')
+            validate(value['bytes'],model)
+            return value
+        except Exception:
+            self._clear_audit();raise
 
     def _volume_context(self, slurry, volume):
         baseline, request = self._preview_context(slurry)
@@ -601,6 +672,7 @@ class PrivateSession:
             inspection, selected, choice = self._copy_choice(selected_ids, confirmed)
             choice_sha = digest(choice)
             if choice_sha != self.copy_choice_sha:
+                if self.copy_output is not None:self._clear_audit()
                 revoke(self)
                 self.copy_output = None
             self.copy_choice_sha = choice_sha
@@ -627,12 +699,14 @@ class PrivateSession:
                 if value['transaction']['completed_additives_rows']!=verified:raise Refusal('C10_CURRENT_ROW_PROOF_DRIFT')
             return value
         except (BadZipFile, ValueError, RuntimeError, OSError, KeyError, TypeError, ArithmeticError):
+            if self.copy_output is not None:self._clear_audit()
             revoke(self)
             self.copy_output = None; self.copy_choice_sha = None
             raise Refusal('C10_COPY_NOT_VERIFIABLE') from None
 
     @locked
     def create_selected_copy(self, selected_ids, confirmed):
+        self._clear_audit()
         revoke(self)
         self.copy_output = None
         try:
@@ -705,10 +779,12 @@ class PrivateSession:
             self.copy_output = dict(value, bytes=data)
             return self.current_created_copy(selected_ids, confirmed)
         except subprocess.TimeoutExpired:
+            if self.copy_output is not None:self._clear_audit()
             revoke(self)
             self.copy_output = None; self.copy_choice_sha = None
             raise Refusal('C10_SOURCE_UNAVAILABLE') from None
         except (BadZipFile, ValueError, RuntimeError, OSError, KeyError, TypeError, ArithmeticError):
+            if self.copy_output is not None:self._clear_audit()
             revoke(self)
             self.copy_output = None; self.copy_choice_sha = None
             raise Refusal('C10_COPY_NOT_VERIFIABLE') from None
@@ -928,6 +1004,7 @@ class PrivateSession:
         self.folder_check(); path = Path(path)
         if path.parent != self.folder or path.resolve(strict=True) != path or path.is_symlink():
             raise Refusal('Input belongs to another session or escapes private storage')
+        self._clear_audit()
         self.result=None
         self.volume_preview=None
         self.dv_preview=None

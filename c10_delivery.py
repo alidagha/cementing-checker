@@ -42,53 +42,70 @@ def revoke(session):
         session._download_grant = None
 
 
+def revoke_audit(session):
+    with _registry_lock:
+        _registry.pop(getattr(session,'_audit_grant',None),None)
+        session._audit_grant=None
+
+
 def _cookie(value):
     return type(value) is str and re.fullmatch('[a-f0-9]{64}', value) is not None
 
 
 def issue(session, cookie, selected, confirmed):
+    return _issue(session,cookie,selected,confirmed,'c10')
+
+
+def issue_audit(session,cookie):
+    return _issue(session,cookie,(),None,'audit')
+
+
+def _issue(session, cookie, selected, confirmed, kind):
     """Called only by the owning Streamlit session, using public context cookies."""
     with session._delivery_lock:
+        clear=revoke_audit if kind=='audit' else revoke
+        slot='_audit_grant' if kind=='audit' else '_download_grant'
         if not _ready or not _cookie(cookie):
-            revoke(session)
+            clear(session)
             raise ValueError('Use the documented delivery entrypoint')
-        copy = session.current_created_copy(selected, confirmed)
+        copy = session.current_audit() if kind=='audit' else session.current_created_copy(selected, confirmed)
         if copy is None or not 0 < len(copy['bytes']) <= LIMIT:
-            revoke(session)
+            clear(session)
             raise ValueError('Current selected copy required')
+        identity=copy['audit_id'] if kind=='audit' else copy['copy_id']
         now = time.monotonic()
         with _registry_lock:
             for key, item in list(_registry.items()):
                 if item['expires'] <= now or item['owner']() is None:
                     del _registry[key]
-            key = getattr(session, '_download_grant', None)
+            key = getattr(session, slot, None)
             item = _registry.get(key)
             if (item is None or item['owner']() is not session or item['selected'] != tuple(selected)
-                    or item['copy_id'] != copy['copy_id'] or item['cookie'] != sha256(cookie.encode()).digest()):
-                revoke(session)
+                    or item.get('kind','c10')!=kind or item['copy_id'] != identity or item['cookie'] != sha256(cookie.encode()).digest()):
+                clear(session)
                 if len(_registry) >= 128:  # ponytail: one process, bounded grants; no cross-worker registry.
                     raise ValueError('Delivery capacity unavailable')
                 key = secrets.token_urlsafe(32)
                 item = {'owner':weakref.ref(session), 'cookie':sha256(cookie.encode()).digest(),
                     'secret':secrets.token_urlsafe(32), 'selected':tuple(selected),
-                    'copy_id':copy['copy_id'], 'sha':copy['receipt']['output_sha256'], 'expires':now + TTL}
+                    'kind':kind, 'copy_id':identity, 'sha':copy['receipt']['output_sha256'], 'expires':now + TTL}
                 _registry[key] = item
-                session._download_grant = key
+                setattr(session,slot,key)
             # Only generated ASCII credentials enter this static native form. No JS or untrusted HTML.
-            return ('<form method="post" action="/c10-copy/' + escape(key, quote=True) + '">'
+            return ('<form method="post" action="'+('/audit-report/' if kind=='audit' else '/c10-copy/') + escape(key, quote=True) + '">'
                 '<input type="hidden" name="proof" value="' + escape(item['secret'], quote=True) + '">'
-                '<button type="submit">Download selected-copy DOCX</button></form>')
+                '<button type="submit">'+('Download Audit Report DOCX' if kind=='audit' else 'Download selected-copy DOCX')+'</button></form>')
 
 
 def _denied():
     return Response('Copy unavailable', status_code=403, headers=HEADERS)
 
 
-def _authorized_bytes(key, proof, cookie):
+def _authorized_bytes(key, proof, cookie, kind='c10'):
     if not _cookie(cookie): return None
     with _registry_lock:
         item = _registry.get(key)
-    if item is None or not secrets.compare_digest(item['secret'], proof): return None
+    if item is None or item.get('kind','c10')!=kind or not secrets.compare_digest(item['secret'], proof): return None
     owner = item['owner']()
     if owner is None: return None
     with owner._delivery_lock:
@@ -98,17 +115,18 @@ def _authorized_bytes(key, proof, cookie):
                 or not secrets.compare_digest(item['cookie'], sha256(cookie.encode()).digest())):
             return None
         try:
-            copy = owner.current_created_copy(list(item['selected']), True)
-            if (copy is None or copy['copy_id'] != item['copy_id']
+            copy = owner.current_audit() if kind=='audit' else owner.current_created_copy(list(item['selected']), True)
+            identity=copy['audit_id'] if copy is not None and kind=='audit' else copy['copy_id'] if copy is not None else None
+            if (copy is None or identity != item['copy_id']
                     or copy['receipt']['output_sha256'] != item['sha']
                     or sha256(copy['bytes']).hexdigest() != item['sha']
                     or not 0 < len(copy['bytes']) <= LIMIT):
-                revoke(owner)
+                (revoke_audit if kind=='audit' else revoke)(owner)
                 return None
             # Authorization linearizes here. A previously authorized in-flight response cannot be recalled.
             return copy['bytes']
         except (ValueError, RuntimeError, OSError, KeyError, TypeError, ArithmeticError):
-            revoke(owner)
+            (revoke_audit if kind=='audit' else revoke)(owner)
             return None
 
 
@@ -129,10 +147,11 @@ async def deliver(request):
         return _denied()
     # Receipt verification is filesystem/CPU work; keep it off the ASGI event loop.
     from starlette.concurrency import run_in_threadpool
-    data = await run_in_threadpool(_authorized_bytes, request.path_params['grant'], fields['proof'][0], request.cookies.get(COOKIE))
+    kind='audit' if request.url.path.startswith('/audit-report/') else 'c10'
+    data = await run_in_threadpool(_authorized_bytes, request.path_params['grant'], fields['proof'][0], request.cookies.get(COOKIE),kind)
     if data is None: return _denied()
     return Response(data, media_type=MIME, headers=dict(HEADERS,
-        **{'Content-Disposition':'attachment; filename="checker-selected-copy.docx"'}))
+        **{'Content-Disposition':'attachment; filename="'+('checker-audit-report.docx' if kind=='audit' else 'checker-selected-copy.docx')+'"'}))
 
 
 class DeliveryMiddleware(BaseHTTPMiddleware):
@@ -147,7 +166,7 @@ class DeliveryMiddleware(BaseHTTPMiddleware):
             return _denied()
         _ready = True
         response = await call_next(request)
-        if request.url.path.startswith('/c10-copy/'):
+        if request.url.path.startswith(('/c10-copy/','/audit-report/')):
             response.headers.update(HEADERS)
         # Defense against an old native-media registration in a warm process, independent of file suffix.
         if request.url.path.startswith('/media/') and response.headers.get('content-type','').split(';')[0] == MIME:
@@ -159,5 +178,5 @@ class DeliveryMiddleware(BaseHTTPMiddleware):
 
 
 # Public supported startup: streamlit run c10_delivery.py. One process, no additional server.
-app = st.App('checker_ui.py', routes=[Route('/c10-copy/{grant}', deliver, methods=['POST'])],
+app = st.App('checker_ui.py', routes=[Route('/c10-copy/{grant}', deliver, methods=['POST']),Route('/audit-report/{grant}',deliver,methods=['POST'])],
     middleware=[Middleware(DeliveryMiddleware)])

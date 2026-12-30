@@ -516,11 +516,20 @@ def main():
                         st.json({k:v for k,v in created.items() if k != 'bytes'})
                 with st.expander('C10 complete proposal and source provenance'):
                     st.json(inspection)
+        if st.button('Generate Audit Report (DOCX)'):
+            try:session.generate_audit()
+            except (ValueError,RuntimeError,OSError,KeyError,TypeError):st.error('Audit unavailable: current evidence or safe rendering could not be verified.')
+        try:
+            audit=session.current_audit()
+            if audit is not None:
+                st.caption('Audit ID: '+audit['audit_id']+'; DOCX SHA256: '+audit['receipt']['output_sha256'])
+                st.html(delivery.issue_audit(session,st.context.cookies.get(delivery.COOKIE)))
+        except (ValueError,RuntimeError,OSError,KeyError,TypeError):st.error('Audit revoked or unavailable for this current run.')
     else:
         st.info('NOT_RUN — enter independent inputs and select Run Check. Previous results and messages are cleared when document or inputs change.')
     with st.expander('Coverage and blocked dependencies'):
         for name, status in report.BLOCKED.items(): st.text(name+': '+status)
-        st.text('Tubular and Casing Hardware Word claims, cover/document control, survey, centralizer, pore/frac, IOD, images, schematic and charts are excluded. Equipment inputs support source calculations only. Only the explicit C10 selected-cell copy can offer a new DOCX; no automatic sending is available.')
+        st.text('Tubular and Casing Hardware Word claims, cover/document control, survey, centralizer, pore/frac, IOD, images, schematic and charts are excluded. Equipment inputs support source calculations only. The selected C10 copy and separate evidence-only Audit DOCX use owner-only downloads; no automatic sending is available.')
 
 
 if __name__ == '__main__': main()

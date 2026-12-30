@@ -23,6 +23,7 @@ README.md
 Run_Checker_Windows.cmd
 Setup_Checker_Windows.cmd
 accepted.lock.json
+audit_report.py
 c02/c02_compare.py
 c02/c02_engine.py
 c02/test_c02.py
@@ -65,6 +66,7 @@ docs/coverage/claim-coverage-ledger.v1.json
 docs/governance/authority.md
 docs/handoffs/M00.md
 docs/specifications/C10-safe-copy.md
+docs/specifications/R4-audit-report.md
 docs/specifications/CI01-event-policy.md
 docs/specifications/bounded-contract.md
 docs/specifications/c05.md

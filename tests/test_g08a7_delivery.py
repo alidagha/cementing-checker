@@ -138,3 +138,42 @@ def test_middleware_blocks_warm_DOCX_media_and_unsafe_transport_and_sets_cookie(
     assert asyncio.run(run(host='external.invalid',client='192.0.2.1')).status_code==403
     assert asyncio.run(run(host='localhost',client='192.0.2.1')).status_code==403
     assert asyncio.run(run(path='/media/old-file',mime=d.MIME)).status_code==403
+
+
+def audit_response(key,secret,cookie='a'*64,**kwargs):
+    raw=urlencode({'proof':secret}).encode();h={'origin':'http://localhost','host':'localhost','content-type':'application/x-www-form-urlencoded','cookie':d.COOKIE+'='+cookie};h.update(kwargs.get('headers',{}))
+    scope={'type':'http','method':'POST','scheme':'http','path':'/audit-report/'+key,'root_path':'','query_string':b'','server':('localhost',80),'headers':[(k.encode(),v.encode()) for k,v in h.items()],'path_params':{'grant':key}}
+    async def receive():return {'type':'http.request','body':kwargs.get('body',raw),'more_body':False}
+    return asyncio.run(d.deliver(Request(scope,receive)))
+
+
+def test_r4_audit_owner_kind_revocation_and_C10_sibling(checked,proof,monkeypatch):
+    s,path,before=checked;monkeypatch.setattr(d,'_ready',True);c_key,c_secret=grant(s,proof,monkeypatch)
+    artifact=s.generate_audit();form=d.issue_audit(s,'a'*64);key=re.search('/audit-report/([^\"]+)',form)[1];secret=re.search('name="proof" value="([^\"]+)',form)[1]
+    received=audit_response(key,secret);assert received.status_code==200 and received.body==artifact['bytes']
+    assert received.headers['content-type']==d.MIME and 'checker-audit-report.docx' in received.headers['content-disposition'] and received.headers['cache-control']=='no-store, private'
+    assert response(c_key,c_secret).status_code==200 and s.current()==before
+    for cookie,token in (('b'*64,secret),('a'*64,'b'*43),('',secret)):assert audit_response(key,token,cookie).status_code==403
+    assert response(key,secret).status_code==403 and audit_response(c_key,c_secret).status_code==403
+    assert audit_response(key,secret,headers={'origin':'http://foreign'}).status_code==403
+    s.generate_audit();assert audit_response(key,secret).status_code==403 and response(c_key,c_secret).status_code==200
+    form=d.issue_audit(s,'a'*64);key=re.search('/audit-report/([^\"]+)',form)[1];secret=re.search('name="proof" value="([^\"]+)',form)[1]
+    with s._delivery_lock:
+        d.revoke_audit(s)
+        with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(lambda _:d._authorized_bytes(key,secret,'a'*64,'audit'),range(2)))
+    assert results==[None,None]
+    form=d.issue_audit(s,'a'*64);key=re.search('/audit-report/([^\"]+)',form)[1];secret=re.search('name="proof" value="([^\"]+)',form)[1]
+    d._registry[key]['expires']=0;assert audit_response(key,secret).status_code==403
+    assert response(c_key,c_secret).status_code==200
+    form=d.issue_audit(s,'a'*64);key=re.search('/audit-report/([^\"]+)',form)[1];secret=re.search('name="proof" value="([^\"]+)',form)[1]
+    # A failed new audit generation revokes its old grant, while the actual
+    # selected-copy sibling remains current and downloadable.
+    import audit_report as audit
+    with monkeypatch.context() as broken:
+        def fail(*args):raise ValueError('render refused')
+        broken.setattr(audit,'render',fail)
+        with pytest.raises(ValueError):s.generate_audit()
+    assert audit_response(key,secret).status_code==403 and response(c_key,c_secret).status_code==200
+    s.generate_audit();form=d.issue_audit(s,'a'*64);key=re.search('/audit-report/([^\"]+)',form)[1];secret=re.search('name=\"proof\" value=\"([^\"]+)',form)[1]
+    assert audit_response(key,secret).status_code==200
+    s.invalidate('new-independent-input');assert audit_response(key,secret).status_code==403 and response(c_key,c_secret).status_code==403
