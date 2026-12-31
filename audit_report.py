@@ -131,10 +131,10 @@ def _context(f,record,vocabulary,records,active):
     section=f.get('section') or (record or {}).get('section');title=_words((record or {}).get('table_anchor'))
     if f.get('result') in ('MATCH', 'DISCREPANCY'):
         if section == 'cement' and (field in ('yield','density','sacks','field_additive')
-                                    or field.startswith('cement_program.')):
+                                    or field.startswith(('cement_program.','placement.'))):
             from c02_compare import program_title
             title=program_title(title)
-        elif section == 'preflush' and field.startswith('preflush.') and title == 'Preflush Data':
+        elif section == 'preflush' and field.startswith('preflush.') and title in ('Preflush Data', 'preflush Data'):
             title='Pre Flush Data'
 
     for source,contract in vocabulary.items():

@@ -60,28 +60,48 @@ def finding(record, field, expected, raw_expected, unit, function, tolerance=0, 
     return result
 
 
-def mud_system_spacer_document(parsed):
-    return any(r.get('raw_text')=='Spacer Data' for r in parsed['records'])
-
-
 def spacer_claim_route(parsed, operator, document):
     """Word is an untrusted claim; independent selection alone chooses a system."""
     from c05_fluids import visible_table, SPACER_HEADERS, MUD_SPACER_HEADERS
     op=operator if isinstance(operator,dict) else {};fluids=op.get('fluids',{})
     mud='spacer_system_config' in op
-    alternative=mud_system_spacer_document(parsed)
+    # A title is grounds to withhold an ambiguous claim, not evidence of its system.
+    alternative=any(r.get('raw_text')=='Spacer Data' for r in parsed['records'])
     conventional=any(r.get('raw_text')=='Spacer Additives Data' for r in parsed['records'])
     if 'Spacer' not in fluids:
         return 'Independent Spacer inactive' if alternative or conventional else None
     if mud and 'standalone_spacer' in op:return 'Conflicting independent Spacer systems'
-    if alternative and not mud:return 'Mud System Word claim conflicts with independent conventional selection'
-    if mud and conventional:return 'Conventional or mixed Word claim conflicts with independent Mud System'
+
+    def proves(title, headers):
+        table=visible_table(parsed,title,'preflush',document)
+        if table is None:
+            return False
+        from docx.oxml.ns import qn
+        element=document.element.body[table[0]['locator']['body_block']]
+        grid=element.find(qn('w:tblGrid'))
+        physical=element.findall(qn('w:tr'))
+        width=len(headers); rr=rows(table)
+        if (grid is None or len(grid)!=width or any(c.tag!=qn('w:gridCol') for c in grid)
+                or not rr or len(rr[0])!=1 or rr[0][0]['locator']['column_span']!=width
+                or rr[0][0]['raw_text']!=title):
+            return False
+        matches=[row for row in rr if regular_columns(row)
+                 and [norm(c['raw_text']) for c in row]==[norm(h) for h in headers]]
+        forbidden={qn('w:'+n) for n in ('gridBefore','gridAfter','vMerge','hMerge','gridSpan')}
+        return len(matches)==1 and not any(
+            n.tag in forbidden for n in physical[matches[0][0]['locator']['row']].iter())
+
+    if alternative and not mud:
+        if proves('Spacer Data',MUD_SPACER_HEADERS):
+            return 'Mud System Word claim conflicts with independent conventional selection'
+        return 'Spacer Word layout or system unproved; dependent claims withheld'
+    if mud and conventional:
+        if proves('Spacer Additives Data',SPACER_HEADERS):
+            return 'Conventional or mixed Word claim conflicts with independent Mud System'
+        return 'Spacer Word layout or system unproved; dependent claims withheld'
     if not mud and 'standalone_spacer' not in op:return None
     anchor='Spacer Data' if mud else 'Spacer Additives Data'
-    table=visible_table(parsed,anchor,'preflush',document)
-    headers=MUD_SPACER_HEADERS if mud else SPACER_HEADERS
-    rr=rows(table) if table else []
-    if sum(regular_columns(row) and [norm(c['raw_text']) for c in row]==[norm(h) for h in headers] for row in rr)!=1:
+    if not proves(anchor,MUD_SPACER_HEADERS if mud else SPACER_HEADERS):
         return 'Missing, duplicate, hidden or ambiguous physical Spacer title/header/grid'
     return None
 

@@ -99,7 +99,7 @@ def test_b6_fluid_identity_membership_order_and_visibility(case,monkeypatch):
         if mode=='reorder':table.rows[2]._tr.addprevious(table.rows[3]._tr)
         elif mode=='missing':row=table.rows[2]._tr;row.getparent().remove(row)
         elif mode=='extra':
-            table._tbl.append(deepcopy(table.rows[2]._tr));table.rows[-1].cells[0].text='Unknown independent fluid'
+            table._tbl.append(deepcopy(table.rows[2]._tr));table.rows[-1].cells[0].text='Diesel'
         elif mode=='duplicate':table._tbl.append(deepcopy(table.rows[2]._tr))
         else:
             from docx.oxml import OxmlElement
@@ -511,4 +511,59 @@ def test_operational_fluid_titles_preserve_source_membership_order_and_values():
                 assert volume['result']=='NOT_VERIFIABLE' and order['result']=='NOT_VERIFIABLE'
                 assert any(f['field']=='fluid.row_membership' and f.get('material')=='Main' and
                            f['reported_count']==2 for f in findings)
+        assert source.read_bytes()==before
+
+
+def test_operational_lowercase_preflush_and_unproved_fluid_roles(monkeypatch):
+    from docx.oxml.ns import qn
+    from comparison_records import spacer_claim_route
+    from checker_parser import parse_docx
+
+    op=operator()
+    op['fluids']['Pre Flush']={'volume':10,'density':70,'pump_rate':2}
+    op['preflush_config']={'type':'Fresh Water Only'}
+    with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='operational-fluid-residual-') as name:
+        folder=Path(name);source=folder/'source.docx'
+        projected=request('render_fluids',op,docx=str(source))
+        before=source.read_bytes()
+        monkeypatch.setattr('c05_fluids.request',lambda action,inputs:projected)
+        for mode in ('alias','wrong-unit','duplicate','generic','old-spacer'):
+            document=Document(source)
+            preflush=next(t for t in document.tables if t.rows[0].cells[0].text=='Pre Flush Data')
+            preflush.rows[0].cells[0].text='preflush Data'
+            if mode=='wrong-unit':
+                preflush.rows[2].cells[3].text='lbs or gal or bbl'
+            elif mode=='duplicate':
+                twin=deepcopy(preflush._tbl)
+                preflush._tbl.addnext(twin)
+                next(twin.iter(qn('w:t'))).text='Pre Flush Data'
+            elif mode=='generic':
+                table=next(t for t in document.tables if t.rows[0].cells[0].text=='Fluids')
+                for row in table.rows:
+                    if row.cells[0].text in ('Main','Pre Flush'):
+                        row.cells[0].text={'Main':'Cement Slurry','Pre Flush':'Mud'}[row.cells[0].text]
+            elif mode=='old-spacer':
+                table=next(t for t in document.tables if t.rows[0].cells[0].text=='Spacer Additives Data')
+                table.rows[0].cells[0].text='Spacer Data'
+            path=folder/(mode+'.docx');document.save(path)
+            if mode=='old-spacer':
+                reason=spacer_claim_route(parse_docx(path),op,Document(path))
+                assert reason=='Spacer Word layout or system unproved; dependent claims withheld'
+                continue
+            result=compare_document(path,op)
+            found=[f for f in result['findings'] if f['field'].startswith('preflush.')]
+            assert found
+            if mode in ('wrong-unit','duplicate'):
+                assert all(f['result']=='NOT_VERIFIABLE' for f in found)
+            else:
+                assert all(f['result']=='MATCH' for f in found)
+            if mode=='generic':
+                roles=[f for f in result['findings'] if f['field']=='fluid.row_membership']
+                assert len(roles)==2 and all(f['result']=='NOT_VERIFIABLE' for f in roles)
+                assert {f['raw_reported_text'] for f in roles}=={'Cement Slurry','Mud'}
+                assert not select(result,'fluid.active_selection')
+                assert select(result,'fluid.execution_order')[0]['result']=='NOT_VERIFIABLE'
+                assert select(result,'fluid.volume',fluid='Spacer')[0]['result']=='MATCH'
+                assert select(result,'fluid.duration_str',fluid='Spacer')[0]['result']=='MATCH'
+                assert select(result,'fluid.cumul_time_str',fluid='Spacer')[0]['result']=='NOT_VERIFIABLE'
         assert source.read_bytes()==before

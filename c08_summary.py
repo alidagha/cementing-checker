@@ -114,14 +114,22 @@ def source_paragraph_findings(parent, source, operator, module, template_sha):
     return findings
 
 
-def placement_findings(parsed,source,document):
+def placement_findings(parsed,source,document,*,path=None):
     """Four original report fields in visible, uniquely attributed Data slots."""
     from c05_fluids import visible_table
-    from comparison_records import rows,regular_columns,finding
+    from comparison_records import rows,regular_columns,finding,tables
+    from c02_compare import program_bindings
+    try:
+        bindings=program_bindings(path,parsed) if path is not None else {}
+    except (ValueError,OSError):
+        return []
     fields=(('Top','top'),('Bottom','bottom'),('OH-CSG Excess','excess_oh'),('CSG-CSG Excess','excess_csg'))
     result=[]
     for role,expected in source['reference'].get('printed_placement',{}).items():
-        table=visible_table(parsed,role+' Cement Slurry Data','cement',document)
+        title=role+' Cement Slurry Data'
+        matching=[t for t in tables(parsed) if t[0]['section']=='cement'
+                  and bindings.get(t[0]['locator']['table'],t[0]['table_anchor'])==title]
+        table=visible_table(parsed,matching[0][0]['table_anchor'],'cement',document) if len(matching)==1 else None
         table=table if table and all(r['association']==role and r['association_state']=='EXPLICIT' for r in table) else None
         rr=rows(table) if table else []
         for label,key in fields:
@@ -208,7 +216,7 @@ def compare_document(path, operator, *, _current_reference=None):
         finding.update(result='NOT_VERIFIABLE',reason='C08 independent reference or physical Summary proof unavailable; manual review required.',reference_refusal=str(error))
     if admitted:
         from docx import Document
-        extra+=placement_findings(parsed,source,Document(path))
+        extra+=placement_findings(parsed,source,Document(path),path=path)
     result=finish(parsed,source,[finding,*extra],[
         'PARTIAL_FINDINGS_ONLY; C01R claims remain indexed. No overall program PASS.',
         'Only the pinned single-paragraph summary presentation is supported; unknown structure fails closed.',

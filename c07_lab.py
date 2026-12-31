@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import re
 
-from checker_parser import parse_docx, norm, heading, text_of
+from checker_parser import parse_docx, norm, heading, text_of, identity
 from comparison_records import ROOT, tables, rows, regular_columns, finding, finish, assess, number
 from engineering_source import request, SNAPSHOT
 from docx import Document
@@ -30,7 +30,20 @@ def fluid_table(parsed, anchor, fluid, document):
         if len(sections)!=1 or not boundaries or heading(text_of(boundaries[-1]))!='lab':return None
         literal(sections[0],document);literal(body[loc['body_block']],document)
         if fluid!='Spacer':
-            if not roles or text_of(roles[-1]).strip()!=fluid+' Cement Slurry Results':return None
+            caption=fluid+' Cement Slurry Results'
+            supported={caption}
+            if fluid in ('Lead #1','Lead #2'):
+                supported.add(caption.replace(' #',' # '))
+            # The last printed role heading must belong to this Lab section.
+            if not roles or body.index(roles[-1])<=body.index(sections[0]):return None
+            actual=text_of(roles[-1]).strip()
+            if actual not in supported or identity(actual)!=[fluid]:return None
+            role_headings=[b for b in list(body)[body.index(sections[0])+1:]
+                           if b.tag==qn('w:p') and text_of(b).strip().endswith(' Cement Slurry Results')]
+            following_section=next((body.index(b) for b in list(body)[body.index(sections[0])+1:]
+                                    if b.tag==qn('w:p') and heading(text_of(b)) is not None),len(body))
+            if sum(body.index(b)<following_section and identity(text_of(b))==[fluid] for b in role_headings)!=1:
+                return None
             literal(roles[-1],document)
     except ValueError:return None
     return table

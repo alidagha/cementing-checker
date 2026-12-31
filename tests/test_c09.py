@@ -1064,3 +1064,61 @@ def test_b9_j16_current_source_physical_negative_controls():
         proof['mutations'][change]={'physical_text':actual_text,'affected_findings':current,'sequence':changed_sequence,'independent_notes':len(independent)}
     assert path.read_bytes()==raw
     (ROOT/'evidence'/('r2-final-j16-'+proof['original_sha256']+'.json')).write_text(json.dumps(proof,indent=2))
+
+
+def test_operational_lead_title_preserves_read_only_placement_and_note_boundaries():
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    op=operator();program=op['program'];roles=('Lead #1','Lead #2','Tail');job='CSG 9 5/8"'
+    program['job_type']=job
+    program['placement_config']['job_type']=program['executive_summary_config']['job_type']=job
+    recipe=program['cement_operator']['slurries']['Main']
+    volumes=(20,15,10);densities=(110,115,118)
+    program['fluids']={role:{'volume':vol,'density':rho,'pump_rate':2}
+                       for role,vol,rho in zip(roles,volumes,densities)}
+    program['cement_operator'].update(job_type=job,active_fluids=list(roles),slurries={
+        role:dict(deepcopy(recipe),client_volume_bbl=vol,density_pcf=rho)
+        for role,vol,rho in zip(roles,volumes,densities)})
+    program['tops']={role:{'top_job_type':job,'top_mode':'Depth (m MD)','top_depth':850+40*i}
+                     for i,role in enumerate(roles)}
+    program['executive_summary_config']['per_slurry']={role:{'volume_basis':'client_request'} for role in roles}
+    op['preparation']={role:{'tank_name':'Mud Reserve Tanks','dead_volume_bbl':i+1,'surface_hardened_hours':8}
+                       for i,role in enumerate(roles)}
+    with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='operational-narrative-') as name:
+        root=Path(name);path=root/'source.docx'
+        source=request(op,'render_procedure',str(path));before=path.read_bytes()
+        baseline=compare_document(path,op,_current_reference=source)
+        key=lambda f:(f['field'],f.get('slurry'),f['result'])
+        scoped=lambda x:[f for f in x['findings'] if f['field']=='ordered_notes' or f['field'].startswith('placement.')]
+        canonical=scoped(baseline)
+        assert len([f for f in canonical if f['field']=='placement.top'])==3
+        assert all(f['result']=='MATCH' for f in canonical)
+        for mode in ('alias','wrong-value','duplicate','hidden'):
+            d=Document(path)
+            for node in d.element.body.iter(qn('w:t')):
+                if (node.text or '').startswith(('Lead #1 Cement Slurry ','Lead #2 Cement Slurry ')):
+                    node.text=node.text.replace(' #','#')
+            table=next(t for t in d.tables if t.rows[0].cells[0].text=='Lead#1 Cement Slurry Data')
+            if mode=='wrong-value':
+                next(row for row in table.rows if row.cells[0].text=='Bottom').cells[1].text='99999.0 m MD'
+            elif mode=='duplicate':
+                twin=deepcopy(table._tbl)
+                table._tbl.addnext(twin)
+                next(twin.iter(qn('w:t'))).text='Lead #1 Cement Slurry Data'
+            elif mode=='hidden':
+                note=next(p for p in d.paragraphs if 'Mix above Additives in' in p.text)
+                note.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+            dest=root/(mode+'.docx');d.save(dest)
+            changed=scoped(compare_document(dest,op,_current_reference=source))
+            if mode=='alias':
+                assert list(map(key,changed))==list(map(key,canonical))
+            elif mode=='wrong-value':
+                assert ('placement.bottom','Lead #1','DISCREPANCY') in list(map(key,changed))
+                assert ('placement.bottom','Tail','MATCH') in list(map(key,changed))
+            elif mode=='duplicate':
+                assert ('placement.bottom','Lead #1','NOT_VERIFIABLE') in list(map(key,changed))
+                assert ('placement.bottom','Tail','MATCH') in list(map(key,changed))
+            else:
+                assert any(f['field']=='ordered_notes' and f['result']=='NOT_VERIFIABLE' for f in changed)
+        assert path.read_bytes()==before
