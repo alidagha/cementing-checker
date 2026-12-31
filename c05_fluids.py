@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import re
 
-from checker_parser import parse_docx, norm, FLUIDS
+from checker_parser import parse_docx, norm, FLUIDS, identity
 from comparison_records import ROOT, unique_table, rows, regular_columns, finding, finish
 from engineering_source import request
 from c02_engine import read_json
@@ -24,27 +24,44 @@ PREFLUSH_HEADERS = ['Item','Name','Material Type','lbs or gal','(lbs or gal) / b
 def visible_table(parsed,anchor,section,document):
     """Existing unique-table binding plus the B4 literal section/grid proof."""
     table=unique_table(parsed,anchor,section)
-    source_title=False
-    if not table and anchor in ('Spacer Data','Spacer Additives Data') and section=='preflush':
+    if anchor == 'Pre Flush Data' and section == 'preflush':
+        from comparison_records import tables
+        matches = [t for t in tables(parsed) if t[0]['section'] == section
+                   and t[0]['table_anchor'] in ('Pre Flush Data', 'Preflush Data', 'preflush Data')]
+        table = matches[0] if len(matches) == 1 else None
+    spacer_section=anchor in ('Spacer Data','Spacer Additives Data') and section=='preflush'
+    if not table and spacer_section:
         from comparison_records import tables
         candidates=[t for t in tables(parsed) if t[0]['table_anchor']==anchor
             and t[0]['section']=='unknown' and norm(t[0].get('heading') or '')==norm('VI. Spacer Program')]
         if len(candidates)!=1:return None
-        table=candidates[0];source_title=True
+        table=candidates[0]
     if not table:return None
     loc=table[0]['locator'];body=document.element.body
     if loc['table_path'] or len({(r['locator']['row'],r['locator']['column']) for r in table})!=len(table):return None
-    def boundary(element):
+    def boundary(element, *, strict=False):
         text=text_of(element)
-        if source_title and norm(text)==norm('VI. Spacer Program'):return 'preflush'
-        return heading(text) or ('unknown' if source_title and re.match(r'^\s*[IVX]+\.',text,re.I) else None)
-    boundaries=[b for b in list(body)[:loc['body_block']] if b.tag==qn('w:p') and boundary(b) is not None]
+        if spacer_section and norm(text)==norm('VI. Spacer Program'):return 'preflush'
+        return heading(text) or ('unknown' if strict and re.match(r'^\s*[IVX]+\.',text,re.I) else None)
+    preceding=[b for b in list(body)[:loc['body_block']] if b.tag==qn('w:p')]
+    boundaries=[b for b in preceding if boundary(b) is not None]
+    source_title=spacer_section and bool(boundaries) and norm(text_of(boundaries[-1]))==norm('VI. Spacer Program')
+    if table[0]['section']!=section and not source_title:return None
+    if source_title:
+        boundaries=[b for b in preceding if boundary(b,strict=True) is not None]
     try:
         if not boundaries or boundary(boundaries[-1])!=section:return None
         if sum(b.tag==qn('w:p') and boundary(b)==section for b in body)!=1:return None
-        literal(boundaries[-1],document);literal(body[loc['body_block']],document)
+        element=body[loc['body_block']]
+        literal(boundaries[-1],document);literal(element,document)
+        if anchor=='Pre Flush Data' and table[0]['table_anchor']!='Pre Flush Data':
+            grid=element.find(qn('w:tblGrid')); rr=rows(table)
+            if (grid is None or len(grid)!=5 or not rr or len(rr[0])!=1 or rr[0][0]['locator']['column_span']!=5
+                    or sum(regular_columns(row) and [norm(c['raw_text']) for c in row]==[norm(v) for v in PREFLUSH_HEADERS]
+                           for row in rr)!=1):
+                return None
         if source_title:
-            ends=[b for b in list(body)[loc['body_block']+1:] if b.tag==qn('w:p') and boundary(b) is not None]
+            ends=[b for b in list(body)[loc['body_block']+1:] if b.tag==qn('w:p') and boundary(b,strict=True) is not None]
             if not ends or norm(text_of(ends[0]))!=norm('VII. Laboratory Report'):return None
             if sum(b.tag==qn('w:p') and heading(text_of(b))=='lab' for b in body)!=1:return None
             literal(ends[0],document)
@@ -52,13 +69,14 @@ def visible_table(parsed,anchor,section,document):
     return table
 
 
-def material_membership(findings,actual,expected,field,identity_column,role,proved):
+def material_membership(findings,actual,expected,field,identity_column,role,proved, row_identity=None, *, complete=True):
     """Membership is proved separately; ambiguous rows never supply values."""
     if not proved:return
-    counts=Counter(r[identity_column]['raw_text'] for r in actual);wanted=Counter(expected)
+    label = row_identity or (lambda row: row[identity_column]['raw_text'])
+    counts=Counter(label(r) for r in actual);wanted=Counter(expected)
     for name in sorted(set(counts)|set(wanted)):
-        if counts[name]==wanted[name]==1:continue
-        matches=[r[identity_column] for r in actual if r[identity_column]['raw_text']==name]
+        if counts[name]==wanted[name]==1 or (not complete and counts[name]==0):continue
+        matches=[r[identity_column] for r in actual if label(r)==name]
         f=finding(matches[0] if matches else None,field,wanted[name],wanted[name],'',
             'Original source active/material row identities',numeric=False)
         f.update(fluid=role,material=name,result='DISCREPANCY',expected_count=wanted[name],reported_count=counts[name],
@@ -82,38 +100,83 @@ def compare_document(docx, operator):
     candidates = [r for r in rows(table) if regular_columns(r)] if table else []
     headers = [r for r in candidates if [norm(c['raw_text']) for c in r] == [norm(x) for x in FLUID_HEADERS]]
     valid = candidates if len(headers) == 1 else []
-    seen = []
+    def fluid_identity(row):
+        raw = row[0]['raw_text']
+        if raw == 'Preflush' and all(c['association'] is None
+                and c['association_state']=='NOT_VERIFIABLE' for c in row):
+            return 'Pre Flush'
+        names = [raw] if raw in FLUIDS else identity(raw, fluid_row=True) if raw.endswith(' Slurry') else []
+        if len(names)==1 and all(c['association']==names[0] and c['association_state']=='EXPLICIT' for c in row):
+            return names[0]
+        return None
+
+    physical_rows = [r for r in valid if len(r) == 7
+                     and r[0]['locator']['row'] > headers[0][0]['locator']['row']]
+    table_element=document.element.body[table[0]['locator']['body_block']] if valid else None
+    xml_rows=table_element.findall(qn('w:tr')) if valid else []
+    grid=table_element.find(qn('w:tblGrid')) if valid else None
+    unsupported={qn('w:'+k) for k in ('gridBefore','gridAfter','vMerge','hMerge','gridSpan')}
+    by_row={}
+    for row in physical_rows:
+        index=row[0]['locator']['row']
+        by_row[index]=(fluid_identity(row) if grid is not None and len(grid)==7
+                       and not any(n.tag in unsupported for n in xml_rows[index].iter()) else None)
+
+    def proved_type(row):
+        return by_row[row[0]['locator']['row']]
+
+    # The XML row count catches malformed rows omitted by structural grouping.
+    complete=bool(valid) and all(by_row.get(n) is not None
+                                for n in range(headers[0][0]['locator']['row']+1,len(xml_rows)))
     for name, values in ref['word_fluids'].items():
-        matches = [r for r in valid if len(r) == 7 and r[0]['raw_text'] == name]
-        row = matches[0] if len(matches) == 1 and all(c['association'] == name and c['association_state'] == 'EXPLICIT' for c in matches[0]) else None
-        if row:
-            seen.append((row[0]['locator']['row'], name))
+        matches = [r for r in physical_rows if proved_type(r) == name]
+        row = matches[0] if len(matches) == 1 else None
         for col, key in ((1, 'material_name'), (2, 'density'), (3, 'volume'), (4, 'pump_rate'), (5, 'duration_str'), (6, 'cumul_time_str')):
             if blocked and key in ('duration_str','cumul_time_str'):continue
             numeric = key == 'volume' and not (name=='Displacement Fluid' and str(values[key]).endswith('*'))
             record = row[col] if row and norm(row[col]['column_label'] or '') == norm(FLUID_HEADERS[col]) else None
-            f = finding(record, 'fluid.' + key, values[key], ref['fluids'][name][key], '',
+            train_unproved = key == 'cumul_time_str' and not complete
+            f = finding(None if train_unproved else record, 'fluid.' + key,
+                None if train_unproved else values[key], None if train_unproved else ref['fluids'][name][key], '',
                 'project_state.refresh_fluids / phase_10_procedure._word_quantity_context', numeric=numeric)
+            if train_unproved:
+                f.update(reason='Cumulative time requires a proved printed fluid train',
+                         source_rounded_expected=None)
+                if record:
+                    f.update(locator=record['locator'],section=record['section'],
+                             raw_reported_text=record['raw_text'],reported_state=record['value_state'])
             f.update(fluid=name, unit={'density': 'lb/ft3', 'volume': 'bbl', 'pump_rate': 'bbl/min', 'duration_str': 'hr:mn', 'cumul_time_str': 'hr:mn'}.get(key, 'text'))
             findings.append(f)
-    actual=[r for r in valid if len(r)==7 and r[0]['locator']['row']>headers[0][0]['locator']['row'] and not (blocked and r[0]['raw_text']=='Spacer')] if valid else []
-    material_membership(findings,actual,ref['order'],'fluid.row_membership',0,None,bool(valid))
+    resolved = [r for r in physical_rows if proved_type(r) is not None]
+    actual = [r for r in resolved if not (blocked and proved_type(r) == 'Spacer')]
+    material_membership(findings,actual,ref['order'],'fluid.row_membership',0,None,bool(valid),
+        proved_type,complete=complete)
+    for row in physical_rows:
+        if proved_type(row) is None:
+            f=finding(row[0],'fluid.row_membership','',None,'identity',
+                'Original source active fluid identities',numeric=False)
+            f.update(result='NOT_VERIFIABLE',reason='Printed fluid role is unknown or not physically proved',
+                     read_only=True,correction_eligible=False)
+            findings.append(f)
     for name in ref['order']:
-        matches=[r for r in actual if r[0]['raw_text']==name]
+        matches=[r for r in actual if proved_type(r)==name]
         f=finding(matches[0][0] if len(matches)==1 else None,'fluid.type',name,name,'',
-            'project_state.refresh_fluids',numeric=False);f.update(fluid=name,read_only=True,correction_eligible=False);findings.append(f)
-    printed = [r[0]['raw_text'] for r in actual]
-    for name in {r[0]['raw_text'] for r in valid if len(r)==7 and r[0]['locator']['row']>headers[0][0]['locator']['row']} - set(operator['fluids']):
-        record = next(r[0] for r in valid if r[0]['raw_text'] == name)
+            'project_state.refresh_fluids',numeric=False)
+        if len(matches)==1 and matches[0][0]['raw_text']!=name:
+            f.update(result='MATCH', reason='Exact supported printed fluid type; partial finding only')
+        f.update(fluid=name,read_only=True,correction_eligible=False);findings.append(f)
+    printed = [r[0]['raw_text'] for r in physical_rows if not (blocked and proved_type(r)=='Spacer')]
+    semantic_order = [proved_type(r) for r in actual]
+    for name in {proved_type(r) for r in resolved} - set(operator['fluids']):
+        record = next(r[0] for r in resolved if proved_type(r) == name)
         f = finding(record, 'fluid.active_selection', 'inactive', 'inactive', 'identity', 'project_state.refresh_fluids', numeric=False)
-        f.update(fluid=name, result='DISCREPANCY', reason='Printed canonical fluid is independently inactive')
+        f.update(fluid=name, result='DISCREPANCY', reason='Proved printed fluid is independently inactive')
         findings.append(f)
-    order = [name for _, name in sorted(seen)]
     findings.append({'field': 'fluid.execution_order', 'locator': table[0]['locator'] if table else None,
         'section': 'fluids', 'slurry': None, 'raw_reported_text': printed,
         'source_rounded_expected': ref['order'], 'full_precision_expected': ref['order'], 'unit': 'ordered identities',
         'source_function': 'materials_db.HYDRAULIC_EXECUTION_ORDER / project_state.refresh_fluids',
-        'result': ('MATCH' if printed==ref['order'] else 'DISCREPANCY') if valid and len(printed)==len(set(printed)) and set(printed)==set(ref['order']) else 'NOT_VERIFIABLE',
+        'result': ('MATCH' if semantic_order==ref['order'] else 'DISCREPANCY') if complete and len(semantic_order)==len(set(semantic_order)) and set(semantic_order)==set(ref['order']) else 'NOT_VERIFIABLE',
         'reason': 'Complete unique active-fluid rows required; not a program PASS', 'association_proof': 'One labeled Fluids table', 'delta': None, 'tolerance': None})
     if blocked:
         findings[-1].update(result='NOT_VERIFIABLE',source_rounded_expected=None,full_precision_expected=None,reason='Complete train order withheld at Spacer system boundary')

@@ -99,7 +99,7 @@ def test_b6_fluid_identity_membership_order_and_visibility(case,monkeypatch):
         if mode=='reorder':table.rows[2]._tr.addprevious(table.rows[3]._tr)
         elif mode=='missing':row=table.rows[2]._tr;row.getparent().remove(row)
         elif mode=='extra':
-            table._tbl.append(deepcopy(table.rows[2]._tr));table.rows[-1].cells[0].text='Unknown independent fluid'
+            table._tbl.append(deepcopy(table.rows[2]._tr));table.rows[-1].cells[0].text='Diesel'
         elif mode=='duplicate':table._tbl.append(deepcopy(table.rows[2]._tr))
         else:
             from docx.oxml import OxmlElement
@@ -422,12 +422,16 @@ def test_b8_original_terminal_title_has_local_binding_without_parser_promotion()
     request('render_fluids',op,docx=str(path));doc=Document(path)
     title=next(p for p in doc.paragraphs if p.text=='VI. Pre-flush Program');title.text='VI. Spacer Program';doc.save(path)
     from checker_parser import parse_docx
-    parsed=parse_docx(path);assert next(r for r in parsed['records'] if r['raw_text']=='Spacer Data')['section']=='unknown'
+    parsed=parse_docx(path);record=next(r for r in parsed['records'] if r['raw_text']=='Spacer Data')
+    assert (record['section'],record['heading'],record['table_anchor'])==('preflush','VI. Spacer Program','Spacer Data')
+    table=next(t for t in doc.tables if t.cell(0,0).text=='Spacer Data')
+    assert doc.element.body[record['locator']['body_block']]==table._tbl
+    before=hashlib.sha256(path.read_bytes()).hexdigest()
     result=compare_document(path,op)
     assert result['reference']['reference']['mud_system_spacer']['recipe']['volume_bbl']==10.125
     found=[f for f in result['findings'] if f['field']=='mud_system_spacer.volume'];assert len(found)==1 and found[0]['result']=='MATCH'
     assert found[0]['source_rounded_expected']=='10.1' and found[0]['full_precision_expected']==10.125
-    for mode in ('duplicate-title','wrong-title','hidden-title','unknown-boundary','missing-lab-end'):
+    for mode in ('duplicate-title','wrong-title','hidden-title','unknown-boundary','missing-lab-end','unknown-before-lab'):
         altered=Document(path);title=next(p for p in altered.paragraphs if p.text=='VI. Spacer Program')
         if mode=='duplicate-title':title._p.addnext(deepcopy(title._p))
         elif mode=='wrong-title':title.text='VI. Unproved Spacer Program'
@@ -436,10 +440,14 @@ def test_b8_original_terminal_title_has_local_binding_without_parser_promotion()
             title.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
         elif mode=='unknown-boundary':
             extra=altered.add_paragraph('VI. Unproved Boundary');title._p.addnext(extra._p)
+        elif mode=='unknown-before-lab':
+            lab=next(p for p in altered.paragraphs if p.text=='VII. Laboratory Report')
+            extra=altered.add_paragraph('VI. Unproved Boundary');lab._p.addprevious(extra._p)
         else:next(p for p in altered.paragraphs if p.text=='VII. Laboratory Report').text='Unproved end'
         destination=path.with_name(mode+'.docx');altered.save(destination);blocked=compare_document(destination,op)
         assert blocked['reference']['reference'].get('spacer_scope')=='WITHHELD_BEFORE_CHEMISTRY'
         assert not blocked['reference']['reference'].get('mud_system_spacer')
+    assert hashlib.sha256(path.read_bytes()).hexdigest()==before
 
 
 
@@ -459,6 +467,13 @@ doc.save(path)
     result=compare_document(path,op)
     assert result['reference']['reference']['spacer'] and 'standalone_spacer.py:calculate_spacer' in result['reference']['source_calls']
     assert any(f['field']=='spacer.dose' and f['result']=='MATCH' for f in result['findings'])
+    doc=Document(path)
+    lab=next(p for p in doc.paragraphs if p.text=='VII. Laboratory Report')
+    extra=doc.add_paragraph('VI. Unproved Boundary');lab._p.addprevious(extra._p)
+    altered=path.with_name('unproved-boundary.docx');doc.save(altered)
+    blocked=compare_document(altered,op)
+    assert blocked['reference']['reference']['spacer'] is None
+    assert 'standalone_spacer.py:calculate_spacer' not in blocked['reference']['source_calls']
 
 
 
@@ -468,3 +483,102 @@ def test_b8_CT_witnessed_exclusive_field_reference():
     assert 'standalone_spacer.py:calculate_spacer' not in ref['source_calls']
     op['mud_system_review']['confirmed']=False
     with pytest.raises(ValueError):request('fluids',op)
+
+
+def test_operational_fluid_titles_preserve_source_membership_order_and_values():
+    from docx.oxml.ns import qn
+
+    op=operator()
+    op['fluids']['Pre Flush']={'volume':10,'density':70,'pump_rate':2}
+    op['preflush_config']={'type':'Fresh Water Only'}
+    with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='operational-c05-') as folder:
+        source=Path(folder)/'source.docx'
+        request('render_fluids',op,docx=str(source))
+        before=source.read_bytes()
+        original=compare_document(source,op)
+        assert all(f['result']=='MATCH' for f in original['findings'])
+        for mode in ('alias', 'wrong-volume', 'duplicate'):
+            doc=Document(source)
+            words={'Main':'Main Slurry','Pre Flush':'Preflush','Pre Flush Data':'Preflush Data'}
+            for node in doc.element.body.iter(qn('w:t')):
+                if node.text in words:
+                    node.text=words[node.text]
+            table=next(t for t in doc.tables if t.rows[0].cells[0].text=='Fluids')
+            main=next(r for r in table.rows if r.cells[0].text=='Main Slurry')
+            if mode=='wrong-volume':
+                main.cells[3].text='999'
+            if mode=='duplicate':
+                duplicate=deepcopy(main._tr)
+                main._tr.addnext(duplicate)
+                next(duplicate.iter(qn('w:t'))).text='Main'
+            path=Path(folder)/(mode+'.docx')
+            doc.save(path)
+            findings=compare_document(path,op)['findings']
+            volume=next(f for f in findings if f['field']=='fluid.volume' and f['fluid']=='Main')
+            order=next(f for f in findings if f['field']=='fluid.execution_order')
+            if mode=='alias':
+                key=lambda f:(f['field'],f.get('fluid'),f.get('material'),f['result'])
+                assert [key(f) for f in findings]==[key(f) for f in original['findings']]
+                assert 'Main Slurry' in order['raw_reported_text']
+            elif mode=='wrong-volume':
+                assert volume['result']=='DISCREPANCY' and order['result']=='MATCH'
+            else:
+                assert volume['result']=='NOT_VERIFIABLE' and order['result']=='NOT_VERIFIABLE'
+                assert any(f['field']=='fluid.row_membership' and f.get('material')=='Main' and
+                           f['reported_count']==2 for f in findings)
+        assert source.read_bytes()==before
+
+
+def test_operational_lowercase_preflush_and_unproved_fluid_roles(monkeypatch):
+    from docx.oxml.ns import qn
+    from comparison_records import spacer_claim_route
+    from checker_parser import parse_docx
+
+    op=operator()
+    op['fluids']['Pre Flush']={'volume':10,'density':70,'pump_rate':2}
+    op['preflush_config']={'type':'Fresh Water Only'}
+    with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='operational-fluid-residual-') as name:
+        folder=Path(name);source=folder/'source.docx'
+        projected=request('render_fluids',op,docx=str(source))
+        before=source.read_bytes()
+        monkeypatch.setattr('c05_fluids.request',lambda action,inputs:projected)
+        for mode in ('alias','wrong-unit','duplicate','generic','old-spacer'):
+            document=Document(source)
+            preflush=next(t for t in document.tables if t.rows[0].cells[0].text=='Pre Flush Data')
+            preflush.rows[0].cells[0].text='preflush Data'
+            if mode=='wrong-unit':
+                preflush.rows[2].cells[3].text='lbs or gal or bbl'
+            elif mode=='duplicate':
+                twin=deepcopy(preflush._tbl)
+                preflush._tbl.addnext(twin)
+                next(twin.iter(qn('w:t'))).text='Pre Flush Data'
+            elif mode=='generic':
+                table=next(t for t in document.tables if t.rows[0].cells[0].text=='Fluids')
+                for row in table.rows:
+                    if row.cells[0].text in ('Main','Pre Flush'):
+                        row.cells[0].text={'Main':'Cement Slurry','Pre Flush':'Mud'}[row.cells[0].text]
+            elif mode=='old-spacer':
+                table=next(t for t in document.tables if t.rows[0].cells[0].text=='Spacer Additives Data')
+                table.rows[0].cells[0].text='Spacer Data'
+            path=folder/(mode+'.docx');document.save(path)
+            if mode=='old-spacer':
+                reason=spacer_claim_route(parse_docx(path),op,Document(path))
+                assert reason=='Spacer Word layout or system unproved; dependent claims withheld'
+                continue
+            result=compare_document(path,op)
+            found=[f for f in result['findings'] if f['field'].startswith('preflush.')]
+            assert found
+            if mode in ('wrong-unit','duplicate'):
+                assert all(f['result']=='NOT_VERIFIABLE' for f in found)
+            else:
+                assert all(f['result']=='MATCH' for f in found)
+            if mode=='generic':
+                roles=[f for f in result['findings'] if f['field']=='fluid.row_membership']
+                assert len(roles)==2 and all(f['result']=='NOT_VERIFIABLE' for f in roles)
+                assert {f['raw_reported_text'] for f in roles}=={'Cement Slurry','Mud'}
+                assert not select(result,'fluid.active_selection')
+                assert select(result,'fluid.execution_order')[0]['result']=='NOT_VERIFIABLE'
+                assert select(result,'fluid.volume',fluid='Spacer')[0]['result']=='MATCH'
+                assert select(result,'fluid.duration_str',fluid='Spacer')[0]['result']=='MATCH'
+                assert select(result,'fluid.cumul_time_str',fluid='Spacer')[0]['result']=='NOT_VERIFIABLE'
+        assert source.read_bytes()==before

@@ -53,7 +53,8 @@ def plain_paragraph(element, document, raw):
 
 def claim_proof(original, baseline, slurry):
     water = [w for w in baseline['water_findings'] if w['slurry'] == slurry]
-    if len(water) != 1 or water[0]['status'] != 'INFERRED_AT_DISPLAY_PRECISION':
+    if (len(water) != 1 or water[0]['status'] != 'INFERRED_AT_DISPLAY_PRECISION'
+            or water[0].get('literal_preview_eligible', True) is not True):
         raise Refusal('UNIQUE_C03_NOTE_TANK_ASSOCIATION_REQUIRED')
     water = water[0]
     document = Document(BytesIO(original)); body = document.element.body

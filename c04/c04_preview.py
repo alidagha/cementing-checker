@@ -56,7 +56,8 @@ def compose(baseline,operator,edit,document_sha):
     if fluid not in operator['active_fluids'] or fluid not in baseline['c02']['reference']['slurries']:
         result.update(status='NOT_VERIFIABLE',reason='Selected slurry is not a uniquely active referenced formulation');return result
     matches=[w for w in baseline['water_findings'] if w['slurry']==fluid]
-    if len(matches)!=1 or matches[0]['status']!='INFERRED_AT_DISPLAY_PRECISION':
+    if (len(matches)!=1 or matches[0]['status']!='INFERRED_AT_DISPLAY_PRECISION'
+            or matches[0].get('literal_preview_eligible', True) is not True):
         result.update(status='NOT_VERIFIABLE',reason='Selected C03 water/tank/NOTE proof is missing or ambiguous');return result
     water=matches[0];before=baseline['source_projections']['projections'][fluid]
     s=baseline['c02']['reference']['slurries'][fluid]

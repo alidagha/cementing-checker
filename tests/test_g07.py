@@ -2192,3 +2192,63 @@ def test_b9_j16_current_source_receipt_foreign_reference_and_session(monkeypatch
     forged=deepcopy(current);forged['source_sha']='a7f356118ac3e633cf2c891c5423f32e42308ab4';monkeypatch.setattr('c09_procedure.request',lambda *a,**k:forged)
     refused=session.check(path,inputs,draft={'procedure':context});assert 'C09' not in refused['completed_adapters']
     changed=deepcopy(context);changed['roles']['Main']['top_depth']=601;session.invalidate(g.digest(changed));assert session.result is None
+
+
+def test_operational_lead_title_read_only_binding_keeps_legacy_preview_closed(monkeypatch):
+    from docx.oxml.ns import qn
+    import c02_compare
+    from c10_corrections import Refusal, target
+    from engineering_source import request
+
+    op=json.loads((g.ROOT/'c04/fixtures/operator-main.json').read_text())
+    main=op['slurries']['Main']
+    roles=('Lead #1','Lead #2','Tail')
+    op.update(job_type='CSG 9 5/8"',active_fluids=list(roles),
+              slurries={role:dict(deepcopy(main),density_pcf=density)
+                        for role,density in zip(roles,(110,115,118))})
+    prep={role:{'tank_name':'Mud Reserve Tanks','dead_volume_bbl':dv} for role,dv in zip(roles,(2,4,6))}
+    with (tempfile.TemporaryDirectory(dir=g.ROOT/'tmp',prefix='operational-render-') as render_dir,
+          tempfile.TemporaryDirectory(dir=g.ROOT/'c04/tmp',prefix='operational-binding-') as folder):
+        root=Path(folder)
+        source=Path(render_dir)/'source.docx'
+        request('render_cement',{'cement_operator':op,'preparation':prep},docx=str(source))
+        before=source.read_bytes()
+        doc=Document(source)
+        for t in doc.tables:
+            first=t.rows[0].cells[0]
+            text=first.text
+            if text.startswith(('Lead #1 Cement Slurry ','Lead #2 Cement Slurry ')):
+                node=next(first._tc.iter(qn('w:t')))
+                assert node.text==text
+                node.text=text.replace(' #','#')
+        alias=root/'alias.docx'
+        doc.save(alias)
+        program,base=b4_compare(alias,op,prep)
+        assert [x['slurry'] for x in base['water_findings']]==list(roles)
+        assert all(w['status']=='INFERRED_AT_DISPLAY_PRECISION' and not w['literal_preview_eligible']
+                   for w in base['water_findings'])
+        assert all(f['result']=='MATCH' for f in program['findings'])
+        density=[f for f in base['c02']['findings'] if f['field']=='density']
+        assert [(f['slurry'],f['result']) for f in density]==[(role,'MATCH') for role in roles]
+        original=base['c02']['reference']
+        monkeypatch.setattr(c02_compare,'engine',lambda independent: original if independent==op else None)
+        with pytest.raises(Refusal,match='TABLE_TITLE'):
+            target(Document(alias),density[0])
+        for mode in ('wrong-value','duplicate','wrong-grid'):
+            variant=Document(alias)
+            table=next(t for t in variant.tables if t.rows[0].cells[0].text=='Lead#1 Cement Slurry Data')
+            if mode=='wrong-value':
+                table.rows[1].cells[3].text='999.0 pcf'
+            elif mode=='duplicate':
+                twin=deepcopy(table._tbl)
+                table._tbl.addnext(twin)
+                next(twin.iter(qn('w:t'))).text='Lead #1 Cement Slurry Data'
+            else:
+                table._tbl.tblGrid.append(OxmlElement('w:gridCol'))
+            changed=root/(mode+'.docx')
+            variant.save(changed)
+            findings=c02_compare.compare_document(changed,op)['findings']
+            result=[f['result'] for f in findings if f['slurry']=='Lead #1' and f['field']=='density']
+            assert result==(['DISCREPANCY'] if mode=='wrong-value' else [])
+            assert any(f['slurry']=='Tail' and f['field']=='density' and f['result']=='MATCH' for f in findings)
+        assert source.read_bytes()==before

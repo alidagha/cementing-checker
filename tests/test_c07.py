@@ -438,3 +438,40 @@ def test_b8_operational_review_requires_current_shared_assembly(cross):
     elif cross=='assembly':sop['fluids'].pop('Displacement Fluid');sop['mud_density']=147
     else:op['conditions']['bhct']=101
     with pytest.raises(ValueError):request('lab',op)
+
+
+def test_operational_lead_lab_heading_preserves_role_and_measurement(monkeypatch):
+    base=operator();roles=('Lead #1','Lead #2','Tail');job='CSG 9 5/8"'
+    recipe=base['cement_operator']['slurries']['Main'];observation=base['measurements']['Main']
+    base.update(job_type=job,active_fluids=list(roles),measurements={role:deepcopy(observation) for role in roles})
+    base['measurements']['Lead #2']['api_fl']=8
+    base['cement_operator'].update(job_type=job,active_fluids=list(roles),
+        slurries={role:dict(deepcopy(recipe),density_pcf=rho) for role,rho in zip(roles,(110,115,118))})
+    with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='operational-lab-') as name:
+        root=Path(name);path=root/'source.docx'
+        projection=request('render_lab',base,docx=str(path))
+        before=path.read_bytes()
+        monkeypatch.setattr('c07_lab.request',lambda action,op:projection)
+        canonical=compare_document(path,base)
+        for mode in ('alias','wrong-value','duplicate','hidden'):
+            d=Document(path)
+            for paragraph in d.paragraphs:
+                if paragraph.text in ('Lead #1 Cement Slurry Results','Lead #2 Cement Slurry Results'):
+                    paragraph.text=paragraph.text.replace('#','# ')
+            first=next(p for p in d.paragraphs if p.text=='Lead # 1 Cement Slurry Results')
+            if mode=='wrong-value':
+                cell_for(d,field(canonical,'lab.api_fluid_loss',fluid='Lead #1')).text='99.0'
+            elif mode=='duplicate':
+                first._p.addprevious(deepcopy(first._p))
+            elif mode=='hidden':
+                first.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
+            dest=root/(mode+'.docx');d.save(dest)
+            changed=compare_document(dest,base)
+            expected={'alias':'MATCH','wrong-value':'DISCREPANCY','duplicate':'NOT_VERIFIABLE','hidden':'NOT_VERIFIABLE'}
+            assert field(changed,'lab.api_fluid_loss',fluid='Lead #1')['result']==expected[mode]
+            for role in ('Lead #2','Tail'):
+                assert field(changed,'lab.api_fluid_loss',fluid=role)['result']=='MATCH'
+            if mode=='alias':
+                key=lambda f:(f['field'],f['slurry'],f.get('material'),f['result'])
+                assert [key(f) for f in changed['findings']]==[key(f) for f in canonical['findings']]
+        assert path.read_bytes()==before

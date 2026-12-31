@@ -8,6 +8,7 @@ import re
 from docx import Document
 from docx.oxml.ns import qn
 from checker_parser import parse_docx, norm, heading, text_of
+from c02_compare import program_bindings, program_title
 from comparison_records import tables, rows, regular_columns, finding, finish, SOURCE_SHA
 from c10_corrections import literal
 from c09_procedure import attributed_notes
@@ -47,6 +48,7 @@ def compare_document(path, operator, baseline, preparation=None):
             or not {'phase_5_cement.py:build_cement_tables','phase_10_procedure.py:_word_program_quantities'}<=set(source['source_calls'])):
         raise ValueError('Phase V producer trace/identity unproved')
     document=Document(path);findings=[]
+    bindings=program_bindings(path,parsed)
     qualified={identity(f['locator']) for f in accepted['findings']
         if f.get('locator') is not None and f['result'] in ('MATCH','DISCREPANCY')}
     def add(record,field,expected,raw=None,unit='',numeric=True,tolerance=0,role=None,reason=None):
@@ -58,7 +60,7 @@ def compare_document(path, operator, baseline, preparation=None):
         findings.append(f);return f
     def table_for(role,suffix,section):
         matches=[t for t in tables(parsed) if t[0]['section']==section
-            and t[0]['table_anchor']==role+' Cement Slurry '+suffix]
+            and bindings.get(t[0]['locator']['table'],t[0]['table_anchor'])==role+' Cement Slurry '+suffix]
         if len(matches)!=1:return None
         t=matches[0]
         if not all(r['association']==role and r['association_state']=='EXPLICIT' for r in t):return None
@@ -78,7 +80,7 @@ def compare_document(path, operator, baseline, preparation=None):
         except ValueError:return None
         rr=rows(t)
         if not rr or len(rr[0])!=1 or rr[0][0]['locator']['column_span'] not in ({4} if suffix=='Data' else {5} if suffix=='Blend Data' else {7,8}):return None
-        if rr[0][0]['raw_text']!=role+' Cement Slurry '+suffix:return None
+        if program_title(rr[0][0]['raw_text'])!=role+' Cement Slurry '+suffix:return None
         return rr
     for role,base_role in base['slurries'].items():
         projected=ref['slurries'][role];word=projected['word'];section=base_role['program_section']
@@ -147,6 +149,15 @@ def compare_document(path, operator, baseline, preparation=None):
             notes=[r for r in notes if r.get('narrative_identity_proved')
                 and r.get('narrative_slurry_identity')==role and 'Mix above Additives in' in r['raw_text']]
             record=notes[0] if len(notes)==1 else None
+            if record is None and bindings:
+                candidates=[w for w in baseline['water_findings'] if w['slurry']==role
+                    and w.get('literal_preview_eligible') is False and w.get('locator')]
+                if len(candidates)==1:
+                    candidate=candidates[0]
+                    matches=[r for r in parsed['records'] if r['locator']==candidate['locator']
+                        and r['section']==section and r['raw_text']==candidate['raw_text']]
+                    if len(matches)==1:
+                        record=matches[0]
             pattern=r'^NOTE \d+: Mix above Additives in (.*?) bbl Fresh Water at (.+)\.$'
             expected_match=re.fullmatch(r'Mix above Additives in (.*?) bbl Fresh Water at (.+)\.',projected['note_body'])
             if expected_match is None:raise ValueError('Unproved source preparation NOTE pattern')

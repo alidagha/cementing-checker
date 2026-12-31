@@ -49,13 +49,13 @@ def procedure_roles(records, reference):
     return result
 
 
-def attributed_notes(parsed, active, document=None, special_roles=()):
+def attributed_notes(parsed, active, document=None, special_roles=(), *, bindings=None):
     # Reuse C03's proved Data -> Blend -> Additives -> adjacent NOTE boundary.
     # Original records stay unchanged; this layer adds only an association proof.
     import sys
     sys.path.insert(0,str(ROOT/'c03'))
     from c03_water import attributed_groups
-    groups,unassigned=attributed_groups(parsed['records'],set(active))
+    groups,unassigned=attributed_groups(parsed['records'],set(active),bindings=bindings)
     proved={}
     for name in active:
         candidates=groups.get(name,[])
@@ -394,7 +394,9 @@ def compare_document(path, operator, *, _current_reference=None):
         except ValueError:
             procedures=[dict(r,physical_binding_proved=False,narrative_identity_proved=False) for r in parsed['records'] if r['section']=='procedure']
             procedure_visible=False
-        notes=attributed_notes(parsed,reference['preparation'],document,reference.get('special_roles',[]))
+        from c02_compare import program_bindings
+        bindings=program_bindings(path,parsed)
+        notes=attributed_notes(parsed,reference['preparation'],document,reference.get('special_roles',[]),bindings=bindings)
         findings=sequence_findings(procedures,reference['expected_procedure_records'],'procedure',reference)
         if not procedure_visible:
             for f in findings:f.update(result='NOT_VERIFIABLE',reason='Procedure physical envelope is unproved; independent NOTE and placement findings remain available')
@@ -424,7 +426,7 @@ def compare_document(path, operator, *, _current_reference=None):
     if source:
         findings.append(density_condition_atom(parsed,source,findings,document,operator))
         from c08_summary import placement_findings
-        if document is not None:findings+=placement_findings(parsed,source,document)
+        if document is not None:findings+=placement_findings(parsed,source,document,path=path)
         if document is not None:findings+=note_scalar_findings(source,findings,document)
         if document is not None and procedure_visible:findings+=ct_stage_clause(procedures,source)
     result=finish(parsed,source,findings,[
