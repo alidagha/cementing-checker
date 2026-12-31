@@ -29,21 +29,26 @@ def visible_table(parsed,anchor,section,document):
         matches = [t for t in tables(parsed) if t[0]['section'] == section
                    and t[0]['table_anchor'] in ('Pre Flush Data', 'Preflush Data', 'preflush Data')]
         table = matches[0] if len(matches) == 1 else None
-    source_title=False
-    if not table and anchor in ('Spacer Data','Spacer Additives Data') and section=='preflush':
+    spacer_section=anchor in ('Spacer Data','Spacer Additives Data') and section=='preflush'
+    if not table and spacer_section:
         from comparison_records import tables
         candidates=[t for t in tables(parsed) if t[0]['table_anchor']==anchor
             and t[0]['section']=='unknown' and norm(t[0].get('heading') or '')==norm('VI. Spacer Program')]
         if len(candidates)!=1:return None
-        table=candidates[0];source_title=True
+        table=candidates[0]
     if not table:return None
     loc=table[0]['locator'];body=document.element.body
     if loc['table_path'] or len({(r['locator']['row'],r['locator']['column']) for r in table})!=len(table):return None
-    def boundary(element):
+    def boundary(element, *, strict=False):
         text=text_of(element)
-        if source_title and norm(text)==norm('VI. Spacer Program'):return 'preflush'
-        return heading(text) or ('unknown' if source_title and re.match(r'^\s*[IVX]+\.',text,re.I) else None)
-    boundaries=[b for b in list(body)[:loc['body_block']] if b.tag==qn('w:p') and boundary(b) is not None]
+        if spacer_section and norm(text)==norm('VI. Spacer Program'):return 'preflush'
+        return heading(text) or ('unknown' if strict and re.match(r'^\s*[IVX]+\.',text,re.I) else None)
+    preceding=[b for b in list(body)[:loc['body_block']] if b.tag==qn('w:p')]
+    boundaries=[b for b in preceding if boundary(b) is not None]
+    source_title=spacer_section and bool(boundaries) and norm(text_of(boundaries[-1]))==norm('VI. Spacer Program')
+    if table[0]['section']!=section and not source_title:return None
+    if source_title:
+        boundaries=[b for b in preceding if boundary(b,strict=True) is not None]
     try:
         if not boundaries or boundary(boundaries[-1])!=section:return None
         if sum(b.tag==qn('w:p') and boundary(b)==section for b in body)!=1:return None
@@ -56,7 +61,7 @@ def visible_table(parsed,anchor,section,document):
                            for row in rr)!=1):
                 return None
         if source_title:
-            ends=[b for b in list(body)[loc['body_block']+1:] if b.tag==qn('w:p') and boundary(b) is not None]
+            ends=[b for b in list(body)[loc['body_block']+1:] if b.tag==qn('w:p') and boundary(b,strict=True) is not None]
             if not ends or norm(text_of(ends[0]))!=norm('VII. Laboratory Report'):return None
             if sum(b.tag==qn('w:p') and heading(text_of(b))=='lab' for b in body)!=1:return None
             literal(ends[0],document)

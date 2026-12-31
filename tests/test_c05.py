@@ -422,12 +422,16 @@ def test_b8_original_terminal_title_has_local_binding_without_parser_promotion()
     request('render_fluids',op,docx=str(path));doc=Document(path)
     title=next(p for p in doc.paragraphs if p.text=='VI. Pre-flush Program');title.text='VI. Spacer Program';doc.save(path)
     from checker_parser import parse_docx
-    parsed=parse_docx(path);assert next(r for r in parsed['records'] if r['raw_text']=='Spacer Data')['section']=='unknown'
+    parsed=parse_docx(path);record=next(r for r in parsed['records'] if r['raw_text']=='Spacer Data')
+    assert (record['section'],record['heading'],record['table_anchor'])==('preflush','VI. Spacer Program','Spacer Data')
+    table=next(t for t in doc.tables if t.cell(0,0).text=='Spacer Data')
+    assert doc.element.body[record['locator']['body_block']]==table._tbl
+    before=hashlib.sha256(path.read_bytes()).hexdigest()
     result=compare_document(path,op)
     assert result['reference']['reference']['mud_system_spacer']['recipe']['volume_bbl']==10.125
     found=[f for f in result['findings'] if f['field']=='mud_system_spacer.volume'];assert len(found)==1 and found[0]['result']=='MATCH'
     assert found[0]['source_rounded_expected']=='10.1' and found[0]['full_precision_expected']==10.125
-    for mode in ('duplicate-title','wrong-title','hidden-title','unknown-boundary','missing-lab-end'):
+    for mode in ('duplicate-title','wrong-title','hidden-title','unknown-boundary','missing-lab-end','unknown-before-lab'):
         altered=Document(path);title=next(p for p in altered.paragraphs if p.text=='VI. Spacer Program')
         if mode=='duplicate-title':title._p.addnext(deepcopy(title._p))
         elif mode=='wrong-title':title.text='VI. Unproved Spacer Program'
@@ -436,10 +440,14 @@ def test_b8_original_terminal_title_has_local_binding_without_parser_promotion()
             title.runs[0]._r.get_or_add_rPr().append(OxmlElement('w:vanish'))
         elif mode=='unknown-boundary':
             extra=altered.add_paragraph('VI. Unproved Boundary');title._p.addnext(extra._p)
+        elif mode=='unknown-before-lab':
+            lab=next(p for p in altered.paragraphs if p.text=='VII. Laboratory Report')
+            extra=altered.add_paragraph('VI. Unproved Boundary');lab._p.addprevious(extra._p)
         else:next(p for p in altered.paragraphs if p.text=='VII. Laboratory Report').text='Unproved end'
         destination=path.with_name(mode+'.docx');altered.save(destination);blocked=compare_document(destination,op)
         assert blocked['reference']['reference'].get('spacer_scope')=='WITHHELD_BEFORE_CHEMISTRY'
         assert not blocked['reference']['reference'].get('mud_system_spacer')
+    assert hashlib.sha256(path.read_bytes()).hexdigest()==before
 
 
 
@@ -459,6 +467,13 @@ doc.save(path)
     result=compare_document(path,op)
     assert result['reference']['reference']['spacer'] and 'standalone_spacer.py:calculate_spacer' in result['reference']['source_calls']
     assert any(f['field']=='spacer.dose' and f['result']=='MATCH' for f in result['findings'])
+    doc=Document(path)
+    lab=next(p for p in doc.paragraphs if p.text=='VII. Laboratory Report')
+    extra=doc.add_paragraph('VI. Unproved Boundary');lab._p.addprevious(extra._p)
+    altered=path.with_name('unproved-boundary.docx');doc.save(altered)
+    blocked=compare_document(altered,op)
+    assert blocked['reference']['reference']['spacer'] is None
+    assert 'standalone_spacer.py:calculate_spacer' not in blocked['reference']['source_calls']
 
 
 

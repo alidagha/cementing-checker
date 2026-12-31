@@ -32951,8 +32951,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "fluid.material_name"
       },
       "reference": {
@@ -33060,8 +33060,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "fluid.density"
       },
       "reference": {
@@ -33169,8 +33169,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "fluid.volume"
       },
       "reference": {
@@ -33278,8 +33278,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "fluid.pump_rate"
       },
       "reference": {
@@ -33387,8 +33387,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "fluid.duration_str"
       },
       "reference": {
@@ -33496,8 +33496,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "fluid.cumul_time_str"
       },
       "reference": {
@@ -33605,8 +33605,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "fluid.active_selection"
       },
       "reference": {
@@ -33714,8 +33714,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "fluid.execution_order"
       },
       "reference": {
@@ -33822,8 +33822,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "spacer.base"
       },
       "reference": {
@@ -33930,8 +33930,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "spacer.gross"
       },
       "reference": {
@@ -34038,8 +34038,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "spacer.preparation_water"
       },
       "reference": {
@@ -34146,8 +34146,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "spacer.tank"
       },
       "reference": {
@@ -34256,8 +34256,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "operational_spacer"
       },
       "reference": {
@@ -34356,8 +34356,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "preflush_chemistry"
       },
       "reference": {
@@ -34456,8 +34456,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "scavenger_complete"
       },
       "reference": {
@@ -34556,8 +34556,8 @@
         "origin": "checker",
         "path": "c05_fluids.py",
         "symbol": "compare_document",
-        "line": 82,
-        "sha256": "65e013b35fb2ad85b7e20ddc8c2255a3bc0aea626ed6577eb0b9440faabc3020",
+        "line": 87,
+        "sha256": "895d9c5226c1dfd58ade06238048a8eac51133ea88ffa0fcf51616f8c7dfc2c0",
         "field": "diesel_static_context"
       },
       "reference": {
