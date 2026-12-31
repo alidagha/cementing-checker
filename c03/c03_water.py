@@ -55,7 +55,8 @@ def infer(raw,pure):
     return result
 
 
-def attributed_groups(records,active):
+def attributed_groups(records,active,*,bindings=None):
+    bindings = bindings or {}
     blocks=defaultdict(list)
     for r in records:blocks[r['locator']['body_block']].append(r)
     groups=defaultdict(list);unassigned=[];current=None;phase=0
@@ -63,7 +64,7 @@ def attributed_groups(records,active):
         first=rows[0]
         if first['section']!='cement':current=None;phase=0;continue
         if first['locator'].get('table') is not None:
-            fluid=first['association'];anchor=first['table_anchor']
+            fluid=first['association'];anchor=bindings.get(first['locator']['table'],first['table_anchor'])
             proof=fluid in active and all(r['association']==fluid and r['association_state']=='EXPLICIT' for r in rows)
             if proof and anchor==fluid+' '+SUFFIXES[0]:
                 current={'fluid':fluid,'table_locators':[first['locator']],'notes':[],'complete':False}
@@ -101,10 +102,10 @@ def procedure_crosschecks(records,active):
 
 def analyze(path,operator):
     inspected=request({'action':'inspect','operator':operator,'docx':str(Path(path).resolve())})
-    return extend(inspected,operator)
+    return extend(inspected,operator,path=path)
 
 
-def extend(inspected,operator):
+def extend(inspected,operator,*,path=None):
     if inspected.get('source_sha')!=PIN:raise ValueError('Source SHA drift')
     baseline=inspected['c02'];parsed=inspected['parsed'];ref=baseline['reference']
     if ref['source_sha']!=PIN or parsed['source_document_sha256']!=baseline['source_document_sha256']:
@@ -112,7 +113,19 @@ def extend(inspected,operator):
     if ref['operator_input_sha256']!=hashlib.sha256(json.dumps(operator,sort_keys=True,allow_nan=False).encode()).hexdigest():
         raise ValueError('Independent operator/reference identity mismatch')
     active={f for f,s in ref['slurries'].items() if s['program_section']=='cement'}
-    groups,unassigned=attributed_groups(parsed['records'],active)
+    records=parsed['records']
+    from c02_compare import program_bindings
+    bindings=program_bindings(path,parsed) if path is not None else {}
+    groups,unassigned=attributed_groups(records,active,bindings=bindings)
+    literal_groups,literal_unassigned=attributed_groups(records,active) if bindings else (groups,unassigned)
+    if bindings:
+        from docx import Document
+        from checker_parser import safe_input
+        from io import BytesIO
+        original=safe_input(path)
+        if hashlib.sha256(original).hexdigest()!=parsed['source_document_sha256']:
+            raise ValueError('Document changed during preparation NOTE binding')
+        document=Document(BytesIO(original))
     procedures=procedure_crosschecks(parsed['records'],active)
     note_counts=Counter(r['note'] for r in parsed['records'] if 'Mix above Additives in' in r['raw_text'] and r['section']=='cement')
     water=[];allowances={}
@@ -131,6 +144,17 @@ def extend(inspected,operator):
         if unassigned or len(candidates)!=1 or not candidates[0]['complete'] or len(candidates[0]['notes'])!=1:
             f['reason']='Missing/duplicate group or NOTE, or unassigned cement preparation statement';continue
         group=candidates[0];r=group['notes'][0]
+        if bindings:
+            prior=literal_groups.get(fluid,[])
+            legacy_eligible=not literal_unassigned and len(prior)==1 and prior[0]==group
+            if not legacy_eligible:
+                # The read-only findings may recover; scenario eligibility keeps the literal baseline.
+                f['literal_preview_eligible']=False
+                from c10_corrections import literal
+                try:
+                    literal(document.element.body[r['locator']['body_block']],document)
+                except ValueError:
+                    f['reason']='Unproved physical preparation NOTE visibility';continue
         f.update(locator=r['locator'],raw_text=r['raw_text'],note=r['note'],step=r['step'],section=r['section'],source_order=r['source_order'],
                  proof_table_locators=group['table_locators'])
         if note_counts[r['note']]!=1:f['reason']='Duplicate preparation NOTE identity';continue
@@ -157,7 +181,7 @@ def extend(inspected,operator):
     candidates=[]
     for rows in grouped.values():
         rows=sorted(rows,key=lambda r:r['locator']['column']);fluid=rows[0]['association']
-        if fluid not in active or rows[0]['table_anchor']!=fluid+' '+SUFFIXES[2]:continue
+        if fluid not in active or bindings.get(rows[0]['locator']['table'],rows[0]['table_anchor'])!=fluid+' '+SUFFIXES[2]:continue
         cells=defaultdict(list)
         for r in rows:cells[r['locator']['column']].append(r)
         if set(cells)!=set(range(7)) or any(len(x)!=1 for x in cells.values()):continue
@@ -173,7 +197,7 @@ def extend(inspected,operator):
     for g,rows in candidates:
         fluid=g['slurry']
         if fluid not in allowances or counts[(fluid,g['material'],g['material_type'])]!=1:continue
-        if any(r['association_state']!='EXPLICIT' for r in rows):continue
+        if any(r['association']!=fluid or r['association_state']!='EXPLICIT' for r in rows):continue
         source_headers=('Item','Name','Material Type','lbs or gal','(lbs or gal)/sk','(lbs or gal)/bbl','lbs or gal (with dead Vol.)')
         if [''.join((r['column_label'] or '').split()) for r in rows]!=[''.join(x.split()) for x in source_headers]:
             g['reason']='Unproved source material/quantity column labels';continue

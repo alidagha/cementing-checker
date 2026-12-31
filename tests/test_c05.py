@@ -468,3 +468,47 @@ def test_b8_CT_witnessed_exclusive_field_reference():
     assert 'standalone_spacer.py:calculate_spacer' not in ref['source_calls']
     op['mud_system_review']['confirmed']=False
     with pytest.raises(ValueError):request('fluids',op)
+
+
+def test_operational_fluid_titles_preserve_source_membership_order_and_values():
+    from docx.oxml.ns import qn
+
+    op=operator()
+    op['fluids']['Pre Flush']={'volume':10,'density':70,'pump_rate':2}
+    op['preflush_config']={'type':'Fresh Water Only'}
+    with tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='operational-c05-') as folder:
+        source=Path(folder)/'source.docx'
+        request('render_fluids',op,docx=str(source))
+        before=source.read_bytes()
+        original=compare_document(source,op)
+        assert all(f['result']=='MATCH' for f in original['findings'])
+        for mode in ('alias', 'wrong-volume', 'duplicate'):
+            doc=Document(source)
+            words={'Main':'Main Slurry','Pre Flush':'Preflush','Pre Flush Data':'Preflush Data'}
+            for node in doc.element.body.iter(qn('w:t')):
+                if node.text in words:
+                    node.text=words[node.text]
+            table=next(t for t in doc.tables if t.rows[0].cells[0].text=='Fluids')
+            main=next(r for r in table.rows if r.cells[0].text=='Main Slurry')
+            if mode=='wrong-volume':
+                main.cells[3].text='999'
+            if mode=='duplicate':
+                duplicate=deepcopy(main._tr)
+                main._tr.addnext(duplicate)
+                next(duplicate.iter(qn('w:t'))).text='Main'
+            path=Path(folder)/(mode+'.docx')
+            doc.save(path)
+            findings=compare_document(path,op)['findings']
+            volume=next(f for f in findings if f['field']=='fluid.volume' and f['fluid']=='Main')
+            order=next(f for f in findings if f['field']=='fluid.execution_order')
+            if mode=='alias':
+                key=lambda f:(f['field'],f.get('fluid'),f.get('material'),f['result'])
+                assert [key(f) for f in findings]==[key(f) for f in original['findings']]
+                assert 'Main Slurry' in order['raw_reported_text']
+            elif mode=='wrong-volume':
+                assert volume['result']=='DISCREPANCY' and order['result']=='MATCH'
+            else:
+                assert volume['result']=='NOT_VERIFIABLE' and order['result']=='NOT_VERIFIABLE'
+                assert any(f['field']=='fluid.row_membership' and f.get('material')=='Main' and
+                           f['reported_count']==2 for f in findings)
+        assert source.read_bytes()==before

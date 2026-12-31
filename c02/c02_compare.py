@@ -2,6 +2,11 @@
 import argparse
 from collections import Counter, defaultdict
 from decimal import Decimal
+from hashlib import sha256
+from io import BytesIO
+
+from docx import Document
+from docx.oxml.ns import qn
 import json
 import os
 from pathlib import Path
@@ -12,7 +17,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
-from checker_parser import parse_docx
+from checker_parser import parse_docx, safe_input, text_of, heading, norm
 from c02_engine import read_json, SOURCE_SHA
 
 
@@ -51,6 +56,88 @@ def assess(raw, unit, expected, tolerance):
             'reported_state': state, 'delta': str(delta), 'reason': 'Partial comparison against automatic source reference only'}
 
 
+def program_title(anchor):
+    match = re.fullmatch(r"Lead(?:#| # )([12]) Cement Slurry (Data|Blend Data|Additives Data)", anchor or "")
+    return f"Lead #{match[1]} Cement Slurry {match[2]}" if match else anchor
+
+
+def _legacy_table_proved(document, record, title):
+    loc = record['locator']
+    if record['section'] != 'cement' or loc['table_path']:
+        return False
+    suffix = title.split(' Cement Slurry ', 1)[1]
+    columns = {'Data': 4, 'Blend Data': 5, 'Additives Data': 7}[suffix]
+    width = columns + (suffix == 'Additives Data')
+    body = document.element.body
+    table = body[loc['body_block']]
+    boundaries = [p for p in list(body)[:loc['body_block']] if p.tag == qn('w:p') and heading(text_of(p))]
+    if (not boundaries or heading(text_of(boundaries[-1])) != 'cement'
+            or sum(p.tag == qn('w:p') and heading(text_of(p)) == 'cement' for p in body) != 1
+            or table.tag != qn('w:tbl') or len(list(table.iter(qn('w:tbl')))) != 1):
+        return False
+    grid, rows = table.find(qn('w:tblGrid')), table.findall(qn('w:tr'))
+    if grid is None or len(grid) != width or any(col.tag != qn('w:gridCol') for col in grid) or len(rows) < 2:
+        return False
+    from c10_corrections import literal
+    try:
+        literal(boundaries[-1], document)
+        literal(table, document)
+    except ValueError:
+        return False
+    cells = rows[0].findall(qn('w:tc'))
+    spans = list(rows[0].iter(qn('w:gridSpan')))
+    if (len(cells) != 1 or text_of(cells[0]) != record['table_anchor']
+            or len(cells[0].findall(qn('w:p'))) != 1 or len(spans) != 1
+            or spans[0].getparent().tag != qn('w:tcPr') or spans[0].get(qn('w:val')) != str(width)):
+        return False
+    if any(n.tag in {qn('w:'+tag) for tag in ('gridBefore','vMerge','hMerge')} for n in table.iter()):
+        return False
+    values = []
+    for row in rows[1:]:
+        cells = row.findall(qn('w:tc'))
+        omit = list(row.iter(qn('w:gridAfter')))
+        if (len(cells) != columns or next(row.iter(qn('w:gridSpan')), None) is not None
+                or any([n.tag for n in cell if n.tag != qn('w:tcPr')] != [qn('w:p')] for cell in cells)):
+            return False
+        if columns == width and omit:
+            return False
+        if columns != width and (len(omit) != 1 or omit[0].getparent().tag != qn('w:trPr')
+                or omit[0].attrib != {qn('w:val'):'1'} or len(omit[0])):
+            return False
+        values.append([text_of(c) for c in cells])
+    if suffix == 'Data':
+        return [tuple(row[::2]) for row in values] == [
+            ('Volume','Slurry Weight'), ('OH-CSG Excess','CSG-CSG Excess'),
+            ('Bottom','Top'), ('Yield','Solution'),
+        ]
+    header = (('Item','Name','Material Type','sks or lbs','lbs / sk') if suffix == 'Blend Data'
+              else ('Item','Name','Material Type','lbs or gal','(lbs or gal)/sk',
+                    '(lbs or gal)/bbl','lbs or gal (with dead Vol.)'))
+    return tuple(map(norm, values[0])) == tuple(map(norm, header))
+
+
+def program_bindings(path, parsed):
+    """Only override a legacy or contested table identity after source-grid proof."""
+    tables = {}
+    for r in parsed['records']:
+        table = r['locator'].get('table')
+        if table is not None:
+            tables.setdefault(table, r)
+    aliases = {key: r for key, r in tables.items() if program_title(r['table_anchor']) != r['table_anchor']}
+    if not aliases:
+        return {}
+    raw = safe_input(path)
+    if sha256(raw).hexdigest() != parsed['source_document_sha256']:
+        raise ValueError('Program document changed during binding')
+    document = Document(BytesIO(raw))
+    group = lambda r: (r['section'], program_title(r['table_anchor']))
+    counts = Counter(map(group, tables.values()))
+    changed = {group(r) for r in aliases.values()}
+    return {key: (group(r)[1] if counts[group(r)] == 1 and _legacy_table_proved(document, r, group(r)[1])
+                  else None)
+            for key, r in tables.items() if group(r) in changed}
+
+
 def compare_document(path, operator):
     parsed = parse_docx(path)
     digest = parsed['source_document_sha256']
@@ -76,6 +163,7 @@ def compare_document(path, operator):
         loc = r['locator']
         if loc.get('table') is not None:
             tables[(loc['body_block'],loc['table'],tuple(loc['table_path']))].append((i,r))
+    bindings=program_bindings(path,parsed)
     mapped=[]
     for table in tables.values():
         rows=defaultdict(list)
@@ -95,7 +183,12 @@ def compare_document(path, operator):
             if len(identities)!=1 or fluid not in ref['slurries'] or any(r['association_state']!='EXPLICIT' for _,r in ordered):
                 for i,r in row:findings[i].update(result='NOT_VERIFIABLE',mapping_state='AMBIGUOUS' if r['association_state']=='AMBIGUOUS' else 'NOT_VERIFIABLE',reason='Unproven/ambiguous or inactive slurry identity')
                 continue
-            s=ref['slurries'][fluid];anchor=ordered[0][1]['table_anchor'];section=ordered[0][1]['section']
+            s=ref['slurries'][fluid];first=ordered[0][1];section=first['section']
+            anchor=bindings.get(first['locator']['table'],first['table_anchor'])
+            if anchor is None:
+                for i,_ in row:findings[i].update(result='NOT_VERIFIABLE',mapping_state='AMBIGUOUS',
+                    reason='Duplicate or unproved physical program title')
+                continue
             if anchor.startswith(fluid+' Cement Slurry ') and section!=s['program_section']:
                 for i,r in row:findings[i].update(result='NOT_VERIFIABLE',reason='Printed program section does not match source report role')
                 continue

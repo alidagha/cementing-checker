@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import re
 
-from checker_parser import parse_docx, norm, FLUIDS
+from checker_parser import parse_docx, norm, FLUIDS, identity
 from comparison_records import ROOT, unique_table, rows, regular_columns, finding, finish
 from engineering_source import request
 from c02_engine import read_json
@@ -24,6 +24,11 @@ PREFLUSH_HEADERS = ['Item','Name','Material Type','lbs or gal','(lbs or gal) / b
 def visible_table(parsed,anchor,section,document):
     """Existing unique-table binding plus the B4 literal section/grid proof."""
     table=unique_table(parsed,anchor,section)
+    if anchor == 'Pre Flush Data' and section == 'preflush':
+        from comparison_records import tables
+        matches = [t for t in tables(parsed) if t[0]['section'] == section
+                   and t[0]['table_anchor'] in ('Pre Flush Data', 'Preflush Data')]
+        table = matches[0] if len(matches) == 1 else None
     source_title=False
     if not table and anchor in ('Spacer Data','Spacer Additives Data') and section=='preflush':
         from comparison_records import tables
@@ -52,13 +57,14 @@ def visible_table(parsed,anchor,section,document):
     return table
 
 
-def material_membership(findings,actual,expected,field,identity_column,role,proved):
+def material_membership(findings,actual,expected,field,identity_column,role,proved, row_identity=None):
     """Membership is proved separately; ambiguous rows never supply values."""
     if not proved:return
-    counts=Counter(r[identity_column]['raw_text'] for r in actual);wanted=Counter(expected)
+    label = row_identity or (lambda row: row[identity_column]['raw_text'])
+    counts=Counter(label(r) for r in actual);wanted=Counter(expected)
     for name in sorted(set(counts)|set(wanted)):
         if counts[name]==wanted[name]==1:continue
-        matches=[r[identity_column] for r in actual if r[identity_column]['raw_text']==name]
+        matches=[r[identity_column] for r in actual if label(r)==name]
         f=finding(matches[0] if matches else None,field,wanted[name],wanted[name],'',
             'Original source active/material row identities',numeric=False)
         f.update(fluid=role,material=name,result='DISCREPANCY',expected_count=wanted[name],reported_count=counts[name],
@@ -82,12 +88,27 @@ def compare_document(docx, operator):
     candidates = [r for r in rows(table) if regular_columns(r)] if table else []
     headers = [r for r in candidates if [norm(c['raw_text']) for c in r] == [norm(x) for x in FLUID_HEADERS]]
     valid = candidates if len(headers) == 1 else []
-    seen = []
+    def fluid_identity(row):
+        raw = row[0]['raw_text']
+        if raw == 'Preflush':
+            return 'Pre Flush'
+        if raw in FLUIDS:
+            return raw
+        names = identity(raw, fluid_row=True)
+        if raw.endswith(' Slurry') and len(names) == 1 and all(
+                c['association'] == names[0] and c['association_state'] == 'EXPLICIT' for c in row):
+            return names[0]
+        return raw
+
+    physical_rows = [r for r in valid if len(r) == 7
+                     and r[0]['locator']['row'] > headers[0][0]['locator']['row']]
     for name, values in ref['word_fluids'].items():
-        matches = [r for r in valid if len(r) == 7 and r[0]['raw_text'] == name]
-        row = matches[0] if len(matches) == 1 and all(c['association'] == name and c['association_state'] == 'EXPLICIT' for c in matches[0]) else None
-        if row:
-            seen.append((row[0]['locator']['row'], name))
+        matches = [r for r in physical_rows if fluid_identity(r) == name]
+        row = matches[0] if len(matches) == 1 and (
+            all(c['association'] == name and c['association_state'] == 'EXPLICIT' for c in matches[0])
+            or (name == 'Pre Flush' and matches[0][0]['raw_text'] == 'Preflush'
+                and all(c['association'] is None and c['association_state'] == 'NOT_VERIFIABLE' for c in matches[0]))
+        ) else None
         for col, key in ((1, 'material_name'), (2, 'density'), (3, 'volume'), (4, 'pump_rate'), (5, 'duration_str'), (6, 'cumul_time_str')):
             if blocked and key in ('duration_str','cumul_time_str'):continue
             numeric = key == 'volume' and not (name=='Displacement Fluid' and str(values[key]).endswith('*'))
@@ -96,24 +117,27 @@ def compare_document(docx, operator):
                 'project_state.refresh_fluids / phase_10_procedure._word_quantity_context', numeric=numeric)
             f.update(fluid=name, unit={'density': 'lb/ft3', 'volume': 'bbl', 'pump_rate': 'bbl/min', 'duration_str': 'hr:mn', 'cumul_time_str': 'hr:mn'}.get(key, 'text'))
             findings.append(f)
-    actual=[r for r in valid if len(r)==7 and r[0]['locator']['row']>headers[0][0]['locator']['row'] and not (blocked and r[0]['raw_text']=='Spacer')] if valid else []
-    material_membership(findings,actual,ref['order'],'fluid.row_membership',0,None,bool(valid))
+    actual = [r for r in physical_rows if not (blocked and fluid_identity(r) == 'Spacer')]
+    material_membership(findings,actual,ref['order'],'fluid.row_membership',0,None,bool(valid),fluid_identity)
     for name in ref['order']:
-        matches=[r for r in actual if r[0]['raw_text']==name]
+        matches=[r for r in actual if fluid_identity(r)==name]
         f=finding(matches[0][0] if len(matches)==1 else None,'fluid.type',name,name,'',
-            'project_state.refresh_fluids',numeric=False);f.update(fluid=name,read_only=True,correction_eligible=False);findings.append(f)
+            'project_state.refresh_fluids',numeric=False)
+        if len(matches)==1 and matches[0][0]['raw_text']!=name:
+            f.update(result='MATCH', reason='Exact supported printed fluid type; partial finding only')
+        f.update(fluid=name,read_only=True,correction_eligible=False);findings.append(f)
     printed = [r[0]['raw_text'] for r in actual]
-    for name in {r[0]['raw_text'] for r in valid if len(r)==7 and r[0]['locator']['row']>headers[0][0]['locator']['row']} - set(operator['fluids']):
-        record = next(r[0] for r in valid if r[0]['raw_text'] == name)
+    semantic_order = [fluid_identity(r) for r in actual]
+    for name in {fluid_identity(r) for r in physical_rows} - set(operator['fluids']):
+        record = next(r[0] for r in physical_rows if fluid_identity(r) == name)
         f = finding(record, 'fluid.active_selection', 'inactive', 'inactive', 'identity', 'project_state.refresh_fluids', numeric=False)
         f.update(fluid=name, result='DISCREPANCY', reason='Printed canonical fluid is independently inactive')
         findings.append(f)
-    order = [name for _, name in sorted(seen)]
     findings.append({'field': 'fluid.execution_order', 'locator': table[0]['locator'] if table else None,
         'section': 'fluids', 'slurry': None, 'raw_reported_text': printed,
         'source_rounded_expected': ref['order'], 'full_precision_expected': ref['order'], 'unit': 'ordered identities',
         'source_function': 'materials_db.HYDRAULIC_EXECUTION_ORDER / project_state.refresh_fluids',
-        'result': ('MATCH' if printed==ref['order'] else 'DISCREPANCY') if valid and len(printed)==len(set(printed)) and set(printed)==set(ref['order']) else 'NOT_VERIFIABLE',
+        'result': ('MATCH' if semantic_order==ref['order'] else 'DISCREPANCY') if valid and len(semantic_order)==len(set(semantic_order)) and set(semantic_order)==set(ref['order']) else 'NOT_VERIFIABLE',
         'reason': 'Complete unique active-fluid rows required; not a program PASS', 'association_proof': 'One labeled Fluids table', 'delta': None, 'tolerance': None})
     if blocked:
         findings[-1].update(result='NOT_VERIFIABLE',source_rounded_expected=None,full_precision_expected=None,reason='Complete train order withheld at Spacer system boundary')

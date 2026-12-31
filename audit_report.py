@@ -129,6 +129,14 @@ def _material_label(material,identity,locator,records,header=1):
 def _context(f,record,vocabulary,records,active):
     field=f.get('field') or '';role=f.get('slurry') or f.get('fluid') or f.get('association') or (record or {}).get('association') or ''
     section=f.get('section') or (record or {}).get('section');title=_words((record or {}).get('table_anchor'))
+    if f.get('result') in ('MATCH', 'DISCREPANCY'):
+        if section == 'cement' and (field in ('yield','density','sacks','field_additive')
+                                    or field.startswith('cement_program.')):
+            from c02_compare import program_title
+            title=program_title(title)
+        elif section == 'preflush' and field.startswith('preflush.') and title == 'Preflush Data':
+            title='Pre Flush Data'
+
     for source,contract in vocabulary.items():
         expected=source.replace('{{ s.name }}',str(role))
         if title!=expected:continue
