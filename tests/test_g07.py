@@ -2252,3 +2252,161 @@ def test_operational_lead_title_read_only_binding_keeps_legacy_preview_closed(mo
             assert result==(['DISCREPANCY'] if mode=='wrong-value' else [])
             assert any(f['slurry']=='Tail' and f['field']=='density' and f['result']=='MATCH' for f in findings)
         assert source.read_bytes()==before
+
+
+def revision_inputs():
+    """Independent synthetic ordinary design; no operational or approval data."""
+    return {
+        'job_type': 'CSG 20"', 'well_data': {'mud_type': 'WBM'},
+        'mud_density': '75', 'bhct': 150,
+        'well_geometry': {'version': 1, 'type': 'Vertical', 'td_m': 1000},
+        'geothermal_config': {'version': 1, 'source': 'BHST', 'surface_temp': 80, 'value': 180},
+        'fluids_config': {'active': ['Main', 'Tail', 'Pre Flush'], 'params': {
+            'Main': {'volume': 50, 'density': 104, 'pump_rate': 2},
+            'Tail': {'volume': 20, 'density': 118, 'pump_rate': 2},
+            'Pre Flush': {'volume': 10, 'density': 62.4, 'pump_rate': 2, 'material_name': 'Fresh Water'}}},
+        'preflush_config': {'type': 'Fresh Water Only', 'dead_vol': 1},
+        'cement_params': {r: {'auto_calc': True, 'base_cement': 'Cement G Delijan',
+            'cmt_sg': 3.2, 'cmt_sg_source': 'manual', 'dead_vol': 2,
+            'tank_name': 'Mud Reserve Tanks'} for r in ('Main', 'Tail')},
+        'cement_additives_dfs': {r: [] for r in ('Main', 'Tail')},
+        'lab_qc_params': {'Tail': {'free_water': 0}},
+    }
+
+
+def test_revision_native_ordinary_dependencies_and_owned_lifecycle(tmp_path):
+    import fluid_revision as revision
+    from docx import Document
+    import subprocess
+    import sys
+
+    original = tmp_path/'original.docx'
+    Document().save(original)
+    raw = original.read_bytes()
+    inputs = revision_inputs()
+    receipt = {'run': 'SYNTHETIC_OLD_CHECK', 'status': 'INPUT_INCOMPLETE'}
+    frozen_inputs, frozen_receipt = deepcopy(inputs), deepcopy(receipt)
+    model = revision.Revision(raw, inputs, receipt)
+    before = model.current(model.owner, model.head)
+    assert before['status'] == 'DRAFT' and not before['word_generated']
+    assert before['source']['report_gate']['ready'] is False
+    assert 'Phase VII' in before['source']['report_gate']['reason']
+    assert before['source']['verified_source_files'] == 176
+    assert 'project_state.py:prepare_calculations' in before['source']['source_calls']
+    assert 'phase_7_lab.py:build_lab_df_from_phase5' in before['source']['source_calls']
+
+    changed = deepcopy(inputs)
+    changed['fluids_config']['params']['Main'].update(volume=55, density=110)
+    changed['cement_additives_dfs']['Main'] = [
+        {'Name': 'Revision powder', 'Material Type': 'Custom Powder',
+         'Physical State': 'Powder', 'Mix Method': 'In Mix Water',
+         'User Input': 1.25, 'Density': 1.4}]
+    after = model.revise(model.owner, before['revision'], changed)
+    assert after['parent'] == before['revision'] and after['input_sha256'] != before['input_sha256']
+    b, a = before['source'], after['source']
+    assert a['slurries']['Tail'] == b['slurries']['Tail']
+    assert a['measurement_drafts'] == b['measurement_drafts'] == inputs['lab_qc_params']
+    assert a['review_current'] is False and after['lab_review'] == 'REVIEW_REQUIRED'
+    for field in ('mix_water', 'solution', 'yield', 'total_sacks'):
+        assert a['slurries']['Main']['parameters'][field] != b['slurries']['Main']['parameters'][field]
+    assert a['slurries']['Main']['additives'] and a['slurries']['Main']['lab_recipe'] != b['slurries']['Main']['lab_recipe']
+    assert a['fluid_data']['Main']['duration_min'] != b['fluid_data']['Main']['duration_min']
+    assert a['fluid_data']['Tail']['cumul_time_min'] != b['fluid_data']['Tail']['cumul_time_min']
+    assert 'Fresh Water' in a['slurries']['Main']['preparation_note']
+
+    # Separate direct native invocation, with the same independent data and
+    # native material migration, checks exact recipe/water/solution parity.
+    script = """
+import sys,json
+import pandas as pd
+sys.path.insert(0,'snapshot')
+import project_state as ps,phase_5_cement as cement,phase_7_lab as lab
+p=json.load(sys.stdin)
+p['cement_additives_dfs']={k:pd.DataFrame(v,columns=[*cement.REQUIRED_ADDITIVE_COLUMNS,'Density']) for k,v in p['cement_additives_dfs'].items()}
+ps.migrate_material_properties(p)
+ps.refresh_well_derived(p);ps.refresh_fluids(p)
+assert not cement.refresh_cement_calculations(p)
+result={}
+for role in ('Main','Tail'):
+    c=p['cement_params'][role]
+    result[role]={'parameters':c,'blend':p['cement_blend_'+role].to_dict('records'),
+      'additives':p['cement_calc_'+role].to_dict('records'),'preparation_note':p['cement_note_'+role],
+      'lab_recipe':lab.build_lab_df_from_phase5(p['cement_additives_dfs'][role],base_cement=c['base_cement'],
+      slurry_weight_pcf=p['fluid_data'][role]['effective_density'],slurry_volume_bbl=p['fluid_data'][role]['volume'],
+      cmt_sg=c['cmt_sg'],recalculate_mass=True).to_dict('records')}
+print(json.dumps(result,allow_nan=False))
+"""
+    for independent, observed in ((inputs, b), (changed, a)):
+        direct = subprocess.run([sys.executable, '-B', '-c', script],
+            input=json.dumps(independent), capture_output=True, text=True, cwd=g.ROOT, check=True)
+        assert json.loads(direct.stdout) == observed['slurries']
+
+    dosed = deepcopy(changed)
+    dosed['cement_additives_dfs']['Main'][0]['User Input'] = 2.0
+    dosage = model.revise(model.owner, after['revision'], dosed)
+    assert dosage['source']['slurries']['Main']['additives'] != a['slurries']['Main']['additives']
+    assert dosage['source']['slurries']['Tail'] == a['slurries']['Tail']
+
+    # A noncement remove/re-add uses current complete inputs, never a cache.
+    without = deepcopy(dosed)
+    without['fluids_config']['active'].remove('Pre Flush')
+    del without['fluids_config']['params']['Pre Flush']
+    del without['preflush_config']
+    removed = model.revise(model.owner, dosage['revision'], without)
+    assert 'Pre Flush' not in removed['source']['fluid_data'] and removed['source']['preflush'] is None
+    again = deepcopy(changed)
+    again['fluids_config']['params']['Pre Flush'].update(volume=12, density=64)
+    again['cement_additives_dfs']['Main'] = []
+    restored = model.revise(model.owner, removed['revision'], again)
+    assert restored['source']['preflush']['volume_bbl'] == 12
+    assert restored['source']['preflush']['effective_density'] == 64
+    assert restored['source']['slurries']['Main']['additives'] == []
+    assert inputs == frozen_inputs and receipt == frozen_receipt and original.read_bytes() == raw
+    assert before['inputs'] == frozen_inputs and before['source'] == b
+    with pytest.raises(ValueError):
+        model.current(model.owner, before['revision'])
+    with pytest.raises(ValueError):
+        model.revise('foreign', restored['revision'], inputs)
+
+
+def test_revision_refuses_untrusted_inputs_and_preserves_predecessor(tmp_path):
+    import fluid_revision as revision
+    from docx import Document
+
+    doc = tmp_path/'source.docx'
+    Document().save(doc)
+    inputs = revision_inputs()
+    model = revision.Revision(doc.read_bytes(), inputs, {})
+    accepted = model.current(model.owner, model.head)
+    cases = []
+    for key in ('fluid_data', 'calculations_prepared', 'lab_source_signatures', 'source_results'):
+        v = deepcopy(inputs); v[key] = {}; cases.append(v)
+    for value in (float('nan'), True, '50', -1):
+        v = deepcopy(inputs); v['fluids_config']['params']['Main']['volume'] = value; cases.append(v)
+    for mode in ('duplicate', 'inactive', 'unknown', 'review', 'derived', 'missing', 'job', 'bad-dose', 'mud', 'pump'):
+        v = deepcopy(inputs)
+        if mode == 'duplicate': v['fluids_config']['active'].append('Main')
+        elif mode == 'inactive': v['fluids_config']['active'].remove('Tail')
+        elif mode == 'unknown': v['fluids_config']['active'].append('Mud')
+        elif mode == 'review': v['lab_qc_params']['Tail']['reviewed'] = True
+        elif mode == 'derived': v['cement_params']['Main']['yield'] = 1.0
+        elif mode == 'missing': del v['cement_params']['Main']['dead_vol']
+        elif mode == 'job': v['job_type'] = 'CMT PLUG WITH CT'
+        elif mode == 'mud': v['well_data']['mud_type'] = 'unknown'
+        elif mode == 'pump': v['fluids_config']['params']['Main']['pump_rate'] = 'bad'
+        else:
+            v['cement_additives_dfs']['Main'] = [{'Name':'Bad','Material Type':'Custom Powder',
+                'Physical State':'Powder','Mix Method':'In Mix Water','User Input':-1,'Density':1.4}]
+        cases.append(v)
+    for invalid in cases:
+        with pytest.raises((ValueError, TypeError)):
+            model.revise(model.owner, accepted['revision'], invalid)
+        assert model.current(model.owner, accepted['revision']) == accepted
+    # Mutating a returned projection cannot reseal or change the owned draft.
+    copied = model.current(model.owner, model.head)
+    copied['source']['review_current'] = True
+    copied['source']['slurries'].clear()
+    assert model.current(model.owner, model.head) == accepted
+    model._current['source']['review_current'] = True
+    with pytest.raises(ValueError, match='drift'):
+        model.current(model.owner, accepted['revision'])
