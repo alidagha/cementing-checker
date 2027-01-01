@@ -530,6 +530,8 @@ def main():
     with st.expander('Coverage and blocked dependencies'):
         for name, status in report.BLOCKED.items(): st.text(name+': '+status)
         st.text('Tubular and Casing Hardware Word claims, cover/document control, survey, centralizer, pore/frac, IOD, images, schematic and charts are excluded. Equipment inputs support source calculations only. The selected C10 copy and separate evidence-only Audit DOCX use owner-only downloads; no automatic sending is available.')
+    from fluid_revision_ui import render as render_revision
+    render_revision(session, catalog, upload)
 
 
 if __name__ == '__main__': main()

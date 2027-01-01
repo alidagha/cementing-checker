@@ -82,6 +82,7 @@ docs/uat/cross-case-matrix.json
 docs/uat/job-manifest.json
 engineering_source.py
 fluid_revision.py
+fluid_revision_ui.py
 g06a_client_volume.py
 g06b_dead_volume.py
 g07_report.py

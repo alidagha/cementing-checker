@@ -2306,7 +2306,7 @@ def test_revision_native_ordinary_dependencies_and_owned_lifecycle(tmp_path):
     b, a = before['source'], after['source']
     assert a['slurries']['Tail'] == b['slurries']['Tail']
     assert a['measurement_drafts'] == b['measurement_drafts'] == inputs['lab_qc_params']
-    assert a['review_current'] is False and after['lab_review'] == 'REVIEW_REQUIRED'
+    assert not any(a['review_current'].values()) and after['lab_review'] == 'REVIEW_REQUIRED'
     for field in ('mix_water', 'solution', 'yield', 'total_sacks'):
         assert a['slurries']['Main']['parameters'][field] != b['slurries']['Main']['parameters'][field]
     assert a['slurries']['Main']['additives'] and a['slurries']['Main']['lab_recipe'] != b['slurries']['Main']['lab_recipe']
@@ -2410,3 +2410,286 @@ def test_revision_refuses_untrusted_inputs_and_preserves_predecessor(tmp_path):
     model._current['source']['review_current'] = True
     with pytest.raises(ValueError, match='drift'):
         model.current(model.owner, accepted['revision'])
+
+
+def revision_single(job='CSG 20"'):
+    """Independent draft with no observed measurements or approval state."""
+    p = revision_inputs()
+    p['job_type'] = job
+    p['fluids_config'] = {'active':['Main'], 'params':{'Main':{'volume':10,'density':104,'pump_rate':2}}}
+    p['cement_params'] = {'Main':p['cement_params']['Main']}
+    p['cement_params']['Main']['tank_name'] = g.catalog()['standalone_spacer']['tanks'][job][0]
+    p['cement_additives_dfs'] = {'Main':[]}
+    p.pop('preflush_config');p['lab_qc_params'] = {}
+    return p
+
+
+def revision_open(tmp_path, project):
+    from docx import Document
+    from fluid_revision import SessionRevision
+    doc=tmp_path/'independent-revision-original.docx'
+    d=Document();d.add_heading('V. Cementing Program',1)
+    d.add_paragraph('Synthetic original. Design inputs supplied independently.');d.save(doc)
+    session=g.PrivateSession()
+    return session, SessionRevision.open(session,doc.name,doc.read_bytes(),project), doc
+
+
+def test_revision_b_all_catalog_jobs_current_native_drafts(tmp_path):
+    from fluid_revision import digest
+    catalog=g.catalog()
+    assert len(catalog['jobs']) == 16
+    evidence = []
+    for job in catalog['jobs']:
+        project=revision_single(job)
+        session,model,original=revision_open(tmp_path,project)
+        try:
+            value=model.current(model.owner,model.head);source=value['source']
+            assert value['schema']=='fluid-revision.2' and value['status']=='DRAFT'
+            assert source['input_sha256']==digest(project) and source['verified_source_files']==176
+            assert source['effective_context_sha256']==source['report_gate_context_sha256']
+            assert source['fluid_data']['Main']['volume']==10
+            assert source['slurries']['Main']['parameters']['cmt_sg']==3.2
+            assert source['slurries']['Main']['lab_recipe'] and not any(source['review_current'].values())
+            assert not value['word_generated'] and not source['simulation_enabled']
+            assert source['report_gate']['ready'] is False
+            assert session.current() is None and model._check['check']['status']=='NO_CHECK_RUN'
+            assert sha256(original.read_bytes()).hexdigest()==value['original_sha256']
+            evidence.append(value)
+        finally:
+            model.close()
+    (tmp_path/'all-job-native-evidence.json').write_text(json.dumps(evidence,allow_nan=False))
+
+
+def test_revision_b_native_modes_and_current_measurement_transition(tmp_path):
+    from fluid_revision import digest
+    from test_c07 import operator as lab_operator
+    project=revision_single()
+    session,model,original=revision_open(tmp_path,project)
+    raw=original.read_bytes();base=deepcopy(project)
+    try:
+        start=model.current(model.owner,model.head)
+        qc=deepcopy(lab_operator()['measurements']['Main'])
+        # The typed UI may supply UCA without selecting the optional crush
+        # test. Native validation fills its internal defaults; raw input stays
+        # unchanged and the actual source confirmation keeps its request key.
+        qc['compressive'].pop('crush')
+        qc['thickening_cell']=2.0
+        computed=deepcopy(project);computed['lab_qc_params']={'Main':qc}
+        computed['cement_lab_lots']={'Main':[{'Material':r['Material'],'Lot No':'SYNTHETIC-A'}
+            for r in start['source']['slurries']['Main']['lab_recipe']]}
+        model.revise(model.owner,model.head,computed)
+        native_review=model.confirm_measurements(model.owner,model.head,'Main',True)
+        assert native_review['source']['review_current']['Main']
+        assert native_review['inputs']==computed
+        assert 'crush' not in native_review['inputs']['lab_qc_params']['Main']['compressive']
+        assert 'lab_grid_dfs' not in native_review['inputs']  # Calculated recipe is not a measurement.
+        lot_change=deepcopy(computed);lot_change['cement_lab_lots']['Main'][0]['Lot No']='SYNTHETIC-B'
+        changed_lot=model.revise(model.owner,model.head,lot_change)
+        assert not changed_lot['source']['review_current']['Main']
+        measured=deepcopy(project);measured['lab_qc_params']={'Main':qc}
+        measured['lab_grid_dfs']={'Main':[
+            {'Material':'CEMENT G DELIJAN','Concentration':'100.0%','Unit':'BWOB','Mass':'582.0','Lot No':'SYNTHETIC'},
+            {'Material':'Base Water','Concentration':'1.0','Unit':'BWOW','Mass':'418.3','Lot No':'SYNTHETIC'}]}
+        observation=model.revise(model.owner,model.head,measured)
+        assert observation['source']['measurement_drafts']=={'Main':qc}
+        assert not observation['source']['review_current']['Main']
+        with pytest.raises(ValueError):model.confirm_measurements(model.owner,model.head,'Main',False)
+        reviewed=model.confirm_measurements(model.owner,model.head,'Main',True)
+        assert reviewed['source']['review_current']['Main']
+        assert reviewed['source']['review_evidence']['Main']['review_signature']
+        assert reviewed['inputs']==measured and reviewed['source']['measurement_drafts']['Main']==qc
+        changed=deepcopy(measured);changed['fluids_config']['params']['Main']['density']=110
+        stale=model.revise(model.owner,model.head,changed)
+        assert not stale['source']['review_current']['Main']
+        assert stale['source']['measurement_drafts']['Main']==qc
+        assert model.measurement_history(model.owner,model.head)[-1]['observations']['Main']==qc
+        with pytest.raises(ValueError):model.confirm_measurements('foreign',model.head,'Main',True)
+        with pytest.raises(ValueError):model.current(model.owner,reviewed['revision'])
+        incomplete=deepcopy(measured);incomplete['lab_qc_params']['Main'].pop('api_fl')
+        pending=model.revise(model.owner,model.head,incomplete)
+        with pytest.raises(ValueError):model.confirm_measurements(model.owner,model.head,'Main',True)
+        assert model.current(model.owner,model.head)==pending
+        assert original.read_bytes()==raw and base==project and session.current() is None
+        assert start['input_sha256']==digest(base)
+        (tmp_path/'native-review-evidence.json').write_text(json.dumps({'pending':observation,'reviewed':reviewed,'invalidated':stale},allow_nan=False))
+    finally:model.close()
+
+
+def test_revision_b_preflush_spacer_switch_and_ct_source_modes(tmp_path):
+    project=revision_single()
+    session,model,_=revision_open(tmp_path,project)
+    catalog=session.source_catalog
+    start_slurry=model.current(model.owner,model.head)['source']['slurries']['Main']
+    try:
+        for kind in catalog['procedure']['preflush_types']:
+            p=deepcopy(project)
+            p['fluids_config']['active'].append('Pre Flush')
+            p['fluids_config']['params']['Pre Flush']={'volume':10,'density':65,'pump_rate':2,'material_name':'Fresh Water'}
+            p['preflush_config']={'type':kind,'dead_vol':2,'nacl_multiplier':126,'wash_multiplier':3}
+            value=model.revise(model.owner,model.head,p)['source']
+            assert value['preflush']['type']==kind and value['preflush']['volume_bbl']==10
+            assert value['preflush']['dead_vol_bbl']==2
+            assert value['fluid_data']['Pre Flush']['volume']==10
+            assert value['slurries']['Main']==start_slurry
+        for mode,density in [('Limestone',90),('Barite',110),('Ferro Bar',140),('Limestone + Barite',110)]:
+            p=deepcopy(project)
+            p['fluids_config']['active'].append('Spacer')
+            p['fluids_config']['params']['Spacer']={'volume':10,'density':density,'pump_rate':2}
+            p['standalone_spacer_config']={'mode':mode,'dead_vol':2,'tank_name':p['cement_params']['Main']['tank_name'],
+                'limestone_available_lb':1500,'barite_available_lb':10000,
+                'o_spacer_dose':10,'surfactant_dose':2,'defoamer_dose':0.5}
+            value=model.revise(model.owner,model.head,p)['source']
+            assert value['spacer']['system']=='Spacer' and value['spacer']['formulation']['density_pcf']==density
+            assert value['spacer']['lab_rows'] and value['fluid_data']['Spacer']['volume']==10
+            assert not value['review_current']['Spacer']
+        from test_c07 import operator as lab_operator
+        rheology = deepcopy(lab_operator()['measurements']['Main']['rheology'])
+        p['lab_qc_params']={'Spacer':{'rheology':rheology}}
+        p['spacer_lab_lots']={r['Material']:'SYNTHETIC' for r in value['spacer']['lab_rows']}
+        model.revise(model.owner,model.head,p)
+        conventional_review=model.confirm_measurements(model.owner,model.head,'Spacer',True)
+        assert conventional_review['source']['review_current']['Spacer']
+        assert conventional_review['source']['review_evidence']['Spacer']['review_signature']
+        p=deepcopy(project);p['mud_density']='147'
+        p['fluids_config']['active']+=['Spacer','Displacement Fluid']
+        p['fluids_config']['params'].update({'Spacer':{'volume':10,'pump_rate':2},'Displacement Fluid':{'volume':20,'pump_rate':2}})
+        p['fluids_config']['spacer_system_config']={'system':'Mud System','dead_vol':2,'thinner_dose':35}
+        mud=model.revise(model.owner,model.head,p)['source']
+        assert model.measurement_history(model.owner,model.head)[-1]['spacer_lots']==conventional_review['inputs']['spacer_lab_lots']
+        assert mud['spacer']['system']=='Mud System' and 'lab_recipe' not in mud['spacer']
+        assert mud['spacer']['formulation']=={'volume_bbl':10,'density_pcf':147,'required_mud_bbl':12,'required_thinner_lb':420}
+        assert mud['fluid_data']['Displacement Fluid']['effective_density']==147
+        p['fluids_config']['spacer_system_config']['thinner_dose']=20
+        changed=model.revise(model.owner,model.head,p)['source']
+        assert changed['spacer']['formulation']['required_thinner_lb']==240
+        p['mud_system_spacer_lab_qc']={'rheology':rheology}
+        model.revise(model.owner,model.head,p)
+        mud_review=model.confirm_measurements(model.owner,model.head,'Spacer',True)
+        assert mud_review['source']['review_current']['Spacer']
+        assert mud_review['source']['review_evidence']['Spacer']['operational_receipt']
+        p['mud_density']='148'
+        changed=model.revise(model.owner,model.head,p)
+        assert not changed['source']['review_current']['Spacer']
+        assert changed['inputs']['mud_system_spacer_lab_qc']=={'rheology':rheology}
+        p['lab_qc_params']={'Displacement Fluid':{'rheology':{'bhct_down':deepcopy(rheology['bhct_down'])}}}
+        model.revise(model.owner,model.head,p)
+        mud_observation=model.confirm_measurements(model.owner,model.head,'Displacement Fluid',True)
+        assert mud_observation['source']['review_current']['Displacement Fluid']
+        p['bhct']=151
+        changed_condition=model.revise(model.owner,model.head,p)
+        assert not changed_condition['source']['review_current']['Displacement Fluid']
+        for volume,count in [(10,None),(20,2),(30,3)]:
+            ct=revision_single('CMT PLUG WITH CT');ct['fluids_config']['params']['Main']['volume']=volume
+            if count is not None:ct['ct_stage_config']={'job_type':ct['job_type'],'main_volume':str(volume),'count':count}
+            value=model.revise(model.owner,model.head,ct)['source']
+            assert value['ct_stages'] and len(value['ct_stages']['cement_bbl'])==(count or 1)
+            assert sum(map(float,value['ct_stages']['cement_bbl']))==volume
+            if count:
+                ct['fluids_config']['params']['Main']['volume']=volume+1
+                with pytest.raises(ValueError,match='stale'):model.revise(model.owner,model.head,ct)
+    finally:model.close()
+
+
+def test_revision_b_full_roles_placement_parity_and_authorization(tmp_path):
+    import subprocess,sys
+    from fluid_revision import SessionRevision
+    from test_c09 import b3_job_operator
+    project=revision_single()
+    session,model,original=revision_open(tmp_path,project)
+    immutable=original.read_bytes()
+    try:
+        full=deepcopy(project);full['well_data']['mud_type']='OBM'
+        cement_roles=[r for r in session.source_catalog['cement_roles']
+                      if r in session.source_catalog['eligible'][project['job_type']]['OBM']]
+        active=[r for r in session.source_catalog['order']
+                if r in {*cement_roles,'Diesel','Spacer Ahead','Spacer Behind','Displacement Fluid'}]
+        full['fluids_config']={'active':active,'params':{}}
+        full['cement_params']={};full['cement_additives_dfs']={}
+        for role in active:
+            record={'volume':10,'pump_rate':2}
+            if role!='Displacement Fluid':record['density']=104 if role in cement_roles else 52 if role=='Diesel' else 75
+            if role in ('Spacer Ahead','Spacer Behind'):record['material_name']='Independent test fluid'
+            full['fluids_config']['params'][role]=record
+            if role in cement_roles:
+                full['cement_params'][role]=deepcopy(project['cement_params']['Main'])
+                full['cement_additives_dfs'][role]=[]
+        full['cement_additives_dfs']['Main']=[
+            {'Material Type':'Custom Powder','Name':'Independent powder','Physical State':'Powder',
+             'Mix Method':'Dry Blend','User Input':1,'Density':1.4},
+            {'Material Type':'Anti Foam','Name':'TA-47','Physical State':'Liquid',
+             'Mix Method':'In Mix Water','User Input':0.03},
+            {'Material Type':'Nacl','Name':'SALT','Physical State':'Powder',
+             'Mix Method':'In Mix Water','User Input':2}]
+        value=model.revise(model.owner,model.head,full)['source']
+        assert list(value['fluid_data'])==active and set(value['slurries'])==set(cement_roles)
+        assert value['slurries']['Main']['blend'] and value['slurries']['Main']['additives']
+        assert value['fluid_data']['Diesel']['material_name']=='Diesel'
+        assert value['fluid_data']['Displacement Fluid']['effective_density']==75
+        # Independent direct source invocation checks the same native field data,
+        # automatic formulas and preparation, without this adapter's worker/state.
+        direct_script='''
+import sys,json,pandas as pd
+sys.path.insert(0,'snapshot')
+import project_state as ps,phase_5_cement as cement
+p=json.load(sys.stdin);p['material_property_schema']=ps.MATERIAL_PROPERTY_SCHEMA
+p['cement_additives_dfs']={k:pd.DataFrame(v,columns=[*cement.REQUIRED_ADDITIVE_COLUMNS,'Density']) for k,v in p['cement_additives_dfs'].items()}
+ps.restore_canonical_fields(p);ps.migrate_material_properties(p)
+ps.refresh_well_derived(p);ps.refresh_fluids(p)
+assert not cement.refresh_cement_calculations(p)
+print(json.dumps({'fluids':p['fluid_data'],'slurries':{r:{'parameters':p['cement_params'][r],
+'blend':p['cement_blend_'+r].to_dict('records'),'additives':p['cement_calc_'+r].to_dict('records'),
+'note':p.get('cement_note_'+r)} for r in p['cement_params']}},allow_nan=False))
+'''
+        direct=json.loads(subprocess.run([sys.executable,'-B','-c',direct_script],input=json.dumps(full),
+            capture_output=True,text=True,cwd=g.ROOT,check=True).stdout)
+        assert direct['fluids']==value['fluid_data']
+        for role,v in direct['slurries'].items():
+            assert v['parameters']==value['slurries'][role]['parameters']
+            assert v['blend']==value['slurries'][role]['blend']
+            assert v['additives']==value['slurries'][role]['additives']
+            assert v['note']==value['slurries'][role]['preparation_note']
+        prior=deepcopy(value['slurries']['Tail'])
+        changed=deepcopy(full);changed['cement_additives_dfs']['Main'][0]['User Input']=2
+        after=model.revise(model.owner,model.head,changed)['source']
+        assert after['slurries']['Main']!=value['slurries']['Main'] and after['slurries']['Tail']==prior
+        without=deepcopy(changed)
+        without['fluids_config']['active'].remove('Scavenger');without['fluids_config']['params'].pop('Scavenger')
+        without['cement_params'].pop('Scavenger');without['cement_additives_dfs'].pop('Scavenger')
+        removed=model.revise(model.owner,model.head,without)['source']
+        assert 'Scavenger' not in removed['slurries'] and 'Scavenger' not in removed['fluid_data']
+        incomplete=deepcopy(without);incomplete['fluids_config']['active'].append('Scavenger')
+        with pytest.raises(ValueError):model.revise(model.owner,model.head,incomplete)
+        restored=model.revise(model.owner,model.head,changed)['source']
+        assert restored['slurries']['Scavenger']==value['slurries']['Scavenger']
+        for job in ['LNR 7"','TIE BACK LNR 7"','CMT PLUG','CMT SQUEEZE']:
+            p=revision_single(job)
+            if job.startswith('TIE BACK') or job=='CMT SQUEEZE':program=b3_job_operator(job)['program']
+            else:program=b2_program(job)
+            p.update(hardware_table=deepcopy(program['hardware']),
+                placement_config=deepcopy(program['placement_config']),
+                executive_summary_config=deepcopy(program['executive_summary_config']))
+            p['cement_params']['Main'].update(program['tops']['Main'])
+            out=model.revise(model.owner,model.head,p)['source']
+            assert out['hardware_choices'] and out['placement']['Main']['bottom_depth'] is not None
+            assert not out['placement']['Main'].get('issue')
+        accepted=model.current(model.owner,model.head)
+        # Failed admission preserves the accepted predecessor, never its currency
+        # for a different input. Role/derived/cache/condition injection is refused.
+        bad=[]
+        for role in ('Diesel','Tail'):
+            p=revision_single('CMT PLUG WITH CT') if role=='Tail' else revision_single()
+            p['fluids_config']['active'].append(role);p['fluids_config']['params'][role]={'volume':1,'density':75,'pump_rate':2}
+            bad.append(p)
+        p=deepcopy(accepted['inputs']);p['lab_qc_params']={'Main':{'rheology':{'x':{'review_signature':'forged'}}}};bad.append(p)
+        p=deepcopy(accepted['inputs']);p['placement_config']['job_type']='CSG 20"';bad.append(p)
+        p=deepcopy(full);p['fluids_config']['params']['Displacement Fluid']['density']=80;bad.append(p)
+        for invalid in bad:
+            with pytest.raises((ValueError,TypeError)):model.revise(model.owner,model.head,invalid)
+            assert model.current(model.owner,model.head)==accepted
+        foreign=g.PrivateSession()
+        assert foreign.session_id!=session.session_id
+        second=SessionRevision.open(session,'replacement.docx',immutable,project)
+        with pytest.raises(ValueError):model.current(model.owner,model.head)
+        second.close()
+        assert original.read_bytes()==immutable and session.current() is None
+    finally:model.close()

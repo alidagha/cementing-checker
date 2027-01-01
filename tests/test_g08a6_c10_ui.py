@@ -501,3 +501,125 @@ def test_r4_same_name_rows_use_printed_material_identity(tmp_path):
 
     assert s.current()==baseline and source.read_bytes()==original and path.read_bytes()==raw and g.digest(op)==input_sha
     (tmp_path/'same-name-review.docx').write_bytes(artifact['bytes'])
+
+
+def test_revision_design_keeps_authenticated_check_copy_and_audit_separate(checked,proof):
+    from fluid_revision import SessionRevision
+    from test_g07 import revision_single
+    s,path,before=checked
+    copy=deepcopy(proof['copies']['yield']);retain_copy(s,copy)
+    audit=s.generate_audit();original=path.read_bytes()
+    model=SessionRevision.open(s,'independent-original.docx',original,revision_single())
+    try:
+        start=model.current(model.owner,model.head)
+        assert model._check['check']==before['receipt']
+        assert model._check['session_id']==s.session_id
+        changed=deepcopy(start['inputs']);changed['fluids_config']['params']['Main']['volume']=12
+        value=model.revise(model.owner,model.head,changed)
+        assert value['source']['fluid_data']['Main']['volume']==12
+        assert s.current()==before and s.current_created_copy(ids(proof,'yield'),True)==copy
+        assert s.current_audit()==audit and path.read_bytes()==original
+        unrelated=g.PrivateSession()
+        with pytest.raises(ValueError):
+            SessionRevision.open(unrelated,'arbitrary.docx',b'not a DOCX',changed)
+        with pytest.raises(ValueError):model.current(unrelated.session_id,model.head)
+        s.invalidate(g.digest({'new_check_inputs':True}))
+        with pytest.raises(ValueError):model.current(model.owner,model.head)
+        assert path.read_bytes()==original
+    finally:model.close()
+
+
+def test_revision_typed_ui_commits_native_draft_and_hides_stale_outputs():
+    from streamlit.testing.v1 import AppTest
+    script='''
+from io import BytesIO
+from docx import Document
+import streamlit as st
+import g07_report as g
+import fluid_revision_ui as ui
+if '_private' not in st.session_state:
+    st.session_state['_private']=g.PrivateSession()
+    stream=BytesIO();d=Document();d.add_heading('V. Cementing Program',1);d.save(stream)
+    st.session_state['_original']=stream.getvalue()
+class Upload(BytesIO):name='synthetic-independent.docx'
+s=st.session_state['_private']
+ui.render(s,s.source_catalog,Upload(st.session_state['_original']))
+'''
+    app=AppTest.from_string(script,default_timeout=90).run()
+    def widget(kind,label):return next(x for x in getattr(app,kind) if x.label==label)
+    def enter_main(volume):
+        widget('multiselect','Design active fluids').set_value(['Main']).run()
+        for label,value in [('Main — Programmed volume (bbl)',volume),('Main — Target density (pcf)',104.0),
+                            ('Main — Dead Volume (bbl)',2.0),('Design BHCT (°F)',150.0),
+                            ('Design total depth (m MD)',1000.0),('Design surface temperature (°F)',80.0),
+                            ('Design BHST or temperature gradient',180.0)]:
+            widget('number_input',label).set_value(value).run()
+        for label,value in [('Main — Pump rate (bbl/min; source range syntax allowed)','2'),
+                            ('Design Mud Weight (pcf; source range syntax allowed)','75')]:
+            widget('text_input',label).set_value(value).run()
+        for label,value in [('Main — Base cement','Cement G Delijan'),('Main — Mixing tank','Mud Reserve Tanks'),
+                            ('Design well profile','Vertical'),('Design temperature source','BHST')]:
+            widget('selectbox',label).select(value).run()
+        widget('checkbox','Main — Explicit neat cement formulation').check().run()
+    try:
+        app.selectbox(key='revision:job').select('CSG 20"').run()
+        app.selectbox(key='revision:mud').select('WBM').run()
+        enter_main(50.0)
+        assert not app.exception
+        typed=deepcopy(app.session_state['revision:typed'])
+        assert typed['fluids_config']['params']['Main']=={'volume':50.0,'pump_rate':'2','density':104.0}
+        assert typed['cement_params']['Main']['cmt_sg_source']=='catalog'
+        widget('button','Recalculate design').click().run()
+        assert not app.exception
+        assert not app.error, [x.value for x in app.error]
+        model=app.session_state['revision:model'];value=model.current(model.owner,model.head)
+        from fluid_revision import digest as revision_digest
+        assert value['inputs']==typed
+        assert value['input_sha256']==revision_digest(typed)
+        assert value['source']['fluid_data']['Main']['volume']==50
+        assert value['source']['slurries']['Main']['parameters']['cmt_sg_source']=='catalog'
+        assert value['source']['slurries']['Main']['parameters']['cmt_sg']>0
+        injected=deepcopy(typed);injected['cement_params']['Main']['cmt_sg']=999
+        with pytest.raises(ValueError,match='source-owned'):model.revise(model.owner,model.head,injected)
+        assert model.current(model.owner,model.head)==value
+        assert any(x.value=='Calculated design draft' for x in app.success)
+        assert app.session_state['_private'].current() is None
+        assert all('Generate Word' not in x.label for x in app.button)
+        widget('number_input','Main — Programmed volume (bbl)').set_value(55.0).run()
+        assert not app.success and model.current(model.owner,model.head)==value
+        widget('button','Recalculate design').click().run()
+        assert not app.exception
+        changed=model.current(model.owner,model.head)
+        assert changed['source']['fluid_data']['Main']['volume']==55 and changed['parent']==value['revision']
+        widget('checkbox','Main — Enter measured laboratory data').check().run()
+        widget('button','Recalculate design').click().run()
+        assert not app.exception and not app.error and app.success
+        changed=model.current(model.owner,model.head)
+        assert 'cement_lab_lots' not in changed['inputs']  # Untouched placeholders are not observations.
+        assert not changed['source']['review_current']['Main']
+        widget('number_input','Main — Target density (pcf)').set_value(None).run()
+        widget('button','Recalculate design').click().run()
+        assert not app.exception and not app.success
+        assert model.current(model.owner,model.head)==changed
+        app.selectbox(key='revision:job').select('CMT PLUG WITH CT').run()
+        assert not app.exception and widget('multiselect','Design active fluids').value==[]
+        assert 'revision:accepted' not in app.session_state
+        with pytest.raises(ValueError):model.current(model.owner,model.head)
+        enter_main(20.0)
+        widget('button','Recalculate design').click().run()
+        assert not app.exception and not app.error
+        assert widget('selectbox','Design CT Main stage count').options==['2','3']
+        widget('selectbox','Design CT Main stage count').select(2).run()
+        widget('button','Recalculate design').click().run()
+        ct=app.session_state['revision:model'];v=ct.current(ct.owner,ct.head)
+        assert len(v['source']['ct_stages']['cement_bbl'])==2
+        widget('number_input','Main — Programmed volume (bbl)').set_value(30.0).run()
+        assert not app.success
+        widget('button','Recalculate design').click().run()
+        assert not app.exception and not app.error
+        assert widget('selectbox','Design CT Main stage count').value is None
+        widget('selectbox','Design CT Main stage count').select(3).run()
+        widget('button','Recalculate design').click().run()
+        assert len(ct.current(ct.owner,ct.head)['source']['ct_stages']['cement_bbl'])==3
+    finally:
+        if 'revision:model' in app.session_state:app.session_state['revision:model'].close()
